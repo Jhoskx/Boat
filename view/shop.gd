@@ -15,16 +15,16 @@ const ICON := 80
 const ENERGY := "Energía y luz"
 const GREEN := Color(0.55, 0.9, 0.5)
 const MACHINES := "Máquinas" # se ven desde el principio y se venden desde la etapa 2
-const OBJECTS := "Objetos"
+const SELL := "Vender" # lo comprado y el objeto que se lleva en la mano
 const NEXT := "Siguiente etapa" # solo se ve al acabar la etapa
 const CATEGORIES := {
-	"Cavar": ["shovel", "wide_shovel", "motor"],
-	"Llevar": ["barrow", "double_barrow", "cart"],
+	"Cavar": ["shovel", "wide_shovel", "motor", "vacuum"],
+	"Llevar": ["backpack", "barrow", "double_barrow", "cart"],
 	ENERGY: ["panel", "turbine", "lamp"],
 	"Arena y túneles": ["prop", "vibrator", "tarp"],
 	MACHINES: GameState.MACHINES,
 	"Buscar": ["detector"],
-	OBJECTS: [],
+	SELL: [],
 	NEXT: [],
 }
 const ABOUT_STAGE := {
@@ -32,6 +32,8 @@ const ABOUT_STAGE := {
 }
 const ABOUT := {
 	shovel = "Más arena en cada palada.",
+	vacuum = "Llega a 9 m sin meterte debajo. Mojada, se atasca.",
+	backpack = "Cavas lejos de la carretilla y vendes sin ella.",
 	wide_shovel = "Hoja más grande: sustituye a la pala.",
 	barrow = "Menos viajes al kiosko.",
 	double_barrow = "Dos ruedas: lleva más y va un 23 % más rápida.",
@@ -60,6 +62,7 @@ var category: String = CATEGORIES.keys()[0]
 var purse: Label
 var pictures := {} # lo que se compra o se vende -> Texture2D
 var tabs := {} # categoría -> Button
+var scroll := ScrollContainer.new()
 var list := VBoxContainer.new()
 var buttons := {} # lo que se compra, "sell" o "dismantle" -> Button
 
@@ -105,9 +108,12 @@ func _ready() -> void:
 		var tab := Ui.button(side, name_, show_category.bind(name_))
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tabs[name_] = tab
-	list.custom_minimum_size = Vector2(720, 400)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 10)
-	columns.add_child(list)
+	scroll.custom_minimum_size = Vector2(740, 400)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	columns.add_child(scroll)
+	scroll.add_child(list)
 	_paint(Ui.button(page, "Cerrar (E o Esc)", close), ROW)
 
 
@@ -128,7 +134,7 @@ func open() -> void:
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	show_category(OBJECTS if state.held_item else NEXT if state.can_advance() else category if category not in [OBJECTS, NEXT] else CATEGORIES.keys()[0])
+	show_category(SELL if state.held_item else NEXT if state.can_advance() else category if category not in [SELL, NEXT] else CATEGORIES.keys()[0])
 
 
 func close() -> void:
@@ -154,8 +160,9 @@ func show_category(name_: String) -> void:
 			_upgrade_row(id)
 		else:
 			_buildable_row(id)
-	if category == OBJECTS:
-		_object_rows()
+	if category == SELL:
+		_sell_rows()
+	_fit_list.call_deferred()
 	if category == NEXT and state.can_advance():
 		var next := state.stage + 1
 		_row("stage", "Etapa %d: %s" % [next, GameState.STAGES[next - 1].name.to_lower()], ABOUT_STAGE[next], "Empezar", true, stage_requested.emit)
@@ -171,17 +178,12 @@ func _upgrade_row(id: String) -> void:
 	if level >= data.max:
 		_row(id, title, "%s\nTienes %s." % [ABOUT[id], _amount(state.stat(id), data.unit)], "Al máximo", false, Callable())
 		return
-	var missing := state.missing(id)
-	var detail := ""
-	if missing and state.stage > 1 or missing and id not in GameState.MACHINES:
-		detail = "Antes: %s%s." % [GameState.UPGRADES[missing].name.to_lower(), "" if id in ["hopper", "tracks"] else " con sus 3 mejoras"]
-	else:
-		var now := state.stat(data.get("replaces", id)) if level == 0 else state.effect(id, level)
-		var next := state.effect(id, level + 1)
-		detail = "%s  →  %s  (+%d %%)" % [_amount(now, data.unit), _amount(next, data.unit), roundi((next / now - 1.0) * 100)] if now > 0.0 else _amount(next, data.unit)
+	var now := state.stat(data.get("replaces", id)) if level == 0 else state.effect(id, level)
+	var next := state.effect(id, level + 1)
+	var detail := "%s  →  %s  (+%d %%)" % [_amount(now, data.unit), _amount(next, data.unit), roundi((next / now - 1.0) * 100)] if now > 0.0 else _amount(next, data.unit)
 	var price := "$ %s" % Hud.money(state.cost(id)) + (" + %d piezas" % state.parts_cost(id) if state.parts_cost(id) else "")
 	if state.locked(id):
-		price = "En la etapa 2" if state.stage < 2 and id in GameState.MACHINES else "Bloqueada"
+		price = "En la etapa 2" if state.stage < 2 and id in GameState.MACHINES else "Falta excavadora"
 	_row(id, title, "%s\n%s" % [ABOUT[id], detail], price, state.can_buy(id), state.buy.bind(id))
 
 
@@ -202,14 +204,27 @@ func _buildable_row(id: String) -> void:
 		"$ %s" % Hud.money(state.buildable_cost(id)), state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
 
 
-func _object_rows() -> void:
-	if not state.held_item:
-		Ui.label(list, "No llevas ningún objeto.\nLos hay en los contenedores enterrados.", 20).modulate = DIM
-		return
-	var item: Dictionary = GameState.ITEMS[state.held_item]
-	_row("sell", item.name, "Véndelo entero.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item, state.held_item)
-	_row("dismantle", "Desmontar", "Las piezas sirven para comprar el carro." if item.parts else "De esto no salen piezas.",
-		"+ %d piezas" % item.parts, item.parts > 0, state.dismantle, "scrap")
+## Todo lo que se puede vender: el objeto de la mano, las herramientas compradas y lo que se lleva sin colocar.
+func _sell_rows() -> void:
+	if state.held_item:
+		var item: Dictionary = GameState.ITEMS[state.held_item]
+		_row("sell", item.name, "Véndelo entero.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item, state.held_item)
+		_row("dismantle", "Desmontar", "Las piezas sirven para comprar el carro." if item.parts else "De esto no salen piezas.",
+			"+ %d piezas" % item.parts, item.parts > 0, state.dismantle, "scrap")
+	for id: String in GameState.UPGRADES:
+		if state.levels[id] > 0:
+			var about := "Ya no la usas: tienes una mejor." if state.outdated(id) else "La estás usando."
+			if id not in GameState.FROM_NOTHING:
+				about += " Vendes sus mejoras y te la quedas."
+			var driving := player.driving and id in GameState.MACHINES
+			_row("sell:" + id, GameState.UPGRADES[id].name, "Bájate antes de venderla." if driving else about,
+				"Vender por $ %s" % Hud.money(state.resale(id)), not driving, state.sell_tool.bind(id), id)
+	for kind: String in state.stock:
+		if state.stock[kind] > 0:
+			_row("sell:" + kind, "%s   ×%d" % [GameState.BUILDABLES[kind].name, state.stock[kind]], "Los que llevas encima. Los colocados, recógelos antes con E.",
+				"Vender por $ %s" % Hud.money(state.buildable_resale(kind)), true, state.sell_buildable.bind(kind), kind)
+	if list.get_child_count() == 0:
+		Ui.label(list, "Aquí vendes a mitad de precio lo que hayas comprado,\ny los objetos de los contenedores enterrados.", 20).modulate = DIM
 
 
 ## picture: de qué es la imagen, si no es de id.
@@ -248,6 +263,12 @@ func _row(id: String, title: String, about: String, action: String, enabled: boo
 	button.disabled = not enabled
 	_paint(button, ORANGE)
 	buttons[id] = button
+
+
+## La lista crece con lo que contiene y, si no cabe en la pantalla, se desplaza.
+func _fit_list() -> void:
+	scroll.custom_minimum_size.x = list.get_combined_minimum_size().x + 14
+	scroll.custom_minimum_size.y = clampf(list.get_combined_minimum_size().y, 400, 560)
 
 
 static func _paint(button: Button, color: Color) -> void:

@@ -30,6 +30,7 @@ var jobs := {} # trozo -> tarea en segundo plano
 var results := {} # trozo -> malla calculada; se usa con el cerrojo
 var lock := Mutex.new()
 var wait := 0.0
+var hum: AudioStreamPlayer # aspiradora
 var rubble := 0.0 # bloques caídos hace poco
 
 
@@ -55,6 +56,7 @@ func _build_ground() -> void:
 
 
 func _ready() -> void:
+	hum = effects.loop(0.5, 0.35)
 	_build_ground()
 	while state.field.dirty or jobs: # la pantalla principal está en pausa: se dibuja todo ya
 		_start_jobs()
@@ -76,6 +78,7 @@ func _process(delta: float) -> void:
 	if wait <= 0.0:
 		wait = REDRAW_SECONDS
 		_start_jobs()
+	hum.volume_linear = move_toward(hum.volume_linear, 0.35 if player.sucking else 0.0, delta * 3.0)
 	rubble = move_toward(rubble, 0.0, delta * BIG_FALL)
 	_tell_news()
 
@@ -99,7 +102,10 @@ func _tell_news() -> void:
 
 
 func _dig(point: Vector3) -> bool:
+	if player.selected == "vacuum" and not player.driving:
+		return _suck(point)
 	var powered := player.driving or state.dig_speed() > 1.0
+	var to := _store_place(point)
 	if (state.scoop(point) if player.driving else state.dig(point)) == 0.0:
 		return false
 	effects.play("dig")
@@ -107,8 +113,23 @@ func _dig(point: Vector3) -> bool:
 		effects.play("motor")
 	if state.weather.wet < Grains.WET: # mojada no levanta polvo
 		effects.burst(point, COLOR)
-	grains.throw(point, state.excavator_pos + Vector3(0, 2.2, 0) if player.driving else state.barrow_pos + Vector3(0, 0.9, 0))
+	grains.throw(point, to)
 	return true
+
+
+func _suck(point: Vector3) -> bool:
+	if state.suck(point, Player.SUCK_SECONDS) == 0.0:
+		return false
+	if randf() < 0.4:
+		grains.throw(point, player.position + Vector3(0, 1.2, 0))
+	return true
+
+
+## Hacia dónde vuela la arena.
+func _store_place(point: Vector3) -> Vector3:
+	if player.driving:
+		return state.excavator_pos + Vector3(0, 2.2, 0)
+	return state.barrow_pos + Vector3(0, 0.9, 0) if state.store_for(point) == "barrow" else player.position + Vector3(0, 1.2, 0)
 
 
 func _prompt() -> String:
@@ -118,10 +139,14 @@ func _prompt() -> String:
 		return "Mantén clic: cavar    E: bajar" + ("    Sin batería: va despacio" if state.battery < state.scoop_energy() else "")
 	if player.hands_busy():
 		return "Tienes las manos ocupadas"
-	if state.barrow_full():
-		return "Carretilla llena: llévala al kiosko"
-	if not state.barrow_near(player.ray.get_collision_point()):
-		return "Acerca la carretilla para cavar aquí"
+	var point := player.ray.get_collision_point()
+	if not state.store_for(point):
+		if state.levels.backpack > 0:
+			return "Mochila llena: vende la arena en el kiosko"
+		return "Carretilla llena: llévala al kiosko" if state.barrow_near(point) else "Acerca la carretilla, o compra una mochila en el kiosko"
+	if player.selected == "vacuum":
+		var trouble := state.vacuum_trouble()
+		return trouble + "    1: volver a la pala" if trouble else "Mantén clic: aspirar    1: volver a la pala"
 	return "Mantén clic: cavar" + ("    Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else "")
 
 

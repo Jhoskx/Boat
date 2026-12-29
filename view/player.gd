@@ -23,6 +23,8 @@ const RADIUS := 0.35
 const CAB_TALL := 2.75 # subido a la excavadora
 const CAB_RADIUS := 1.15
 const CAB_REACH := 8.5
+const VACUUM_REACH := 9.0 # para sacar arena sin meterse debajo
+const SUCK_SECONDS := 0.1 # entre tirones de la aspiradora
 
 signal buried
 signal scooped(seconds: float) # palada de la excavadora
@@ -44,8 +46,10 @@ var sunk := 0.0 # segundos con la cabeza bajo la arena
 var last_step := CAMP
 var swing: Tween
 var detecting := false # detector encendido, con T
-var selected := "" # lo elegido en el inventario; vacío es la pala
+var selected := "" # lo elegido en el inventario; vacío es la pala, y vacuum, la aspiradora
 var motor: MeshInstance3D
+var vacuum := Node3D.new()
+var sucking := false # la aspiradora está sacando arena
 var foot := 0.12 # pie que toca, a un lado u otro
 
 
@@ -67,7 +71,11 @@ func _init(game_state: GameState, the_settings: Settings) -> void:
 	shovel.position = SHOVEL_REST
 	camera.add_child(shovel)
 	motor = build_shovel(shovel)
-	for part: MeshInstance3D in shovel.get_children():
+	vacuum.position = SHOVEL_REST
+	vacuum.visible = false
+	camera.add_child(vacuum)
+	build_vacuum(vacuum)
+	for part: MeshInstance3D in shovel.get_children() + vacuum.get_children():
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -76,6 +84,13 @@ static func build_shovel(parent: Node3D) -> MeshInstance3D:
 	Build.box(parent, Vector3(0.05, 0.05, 0.9), Vector3.ZERO, Color(0.55, 0.38, 0.22), false).rotation = Vector3(0.35, 0.2, 0)
 	Build.box(parent, Vector3(0.26, 0.03, 0.32), Vector3(-0.1, 0.2, -0.55), Color(0.7, 0.72, 0.76), false).rotation = Vector3(0.35, 0.2, 0)
 	return Build.box(parent, Vector3(0.09, 0.09, 0.16), Vector3(-0.05, 0.1, -0.24), Color(0.85, 0.35, 0.2), false)
+
+
+static func build_vacuum(parent: Node3D) -> void:
+	var tube := Build.box(parent, Vector3(0.09, 0.09, 1.0), Vector3(-0.08, 0.05, -0.25), Color(0.3, 0.32, 0.36), false)
+	tube.rotation = Vector3(0.12, 0.15, 0)
+	Build.box(parent, Vector3(0.3, 0.07, 0.14), Vector3(-0.16, 0.11, -0.78), Color(0.95, 0.62, 0.22), false).rotation = tube.rotation
+	Build.box(parent, Vector3(0.16, 0.18, 0.26), Vector3(-0.02, 0.0, 0.16), Color(0.2, 0.5, 0.6), false).rotation = tube.rotation
 
 
 static func blade(of: Node3D) -> Node3D:
@@ -87,11 +102,14 @@ func _process(delta: float) -> void:
 	camera.h_offset = randf_range(-shake, shake)
 	camera.v_offset = randf_range(-shake, shake)
 	shovel.visible = not hands_busy() and selected == ""
+	vacuum.visible = not hands_busy() and selected == "vacuum"
+	vacuum.position = SHOVEL_REST + (Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004 if sucking else Vector3.ZERO)
 	motor.visible = state.levels.motor > 0
 	blade(shovel).scale.x = WIDE if state.tier("shovel") > 0 else 1.0
 
 
 func _physics_process(delta: float) -> void:
+	ray.target_position.z = -(CAB_REACH if driving else VACUUM_REACH if selected == "vacuum" else REACH)
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).normalized()
@@ -120,7 +138,9 @@ func _physics_process(delta: float) -> void:
 		state.touch()
 	if cooldown < -1.0:
 		blocked = false
-	if digging and cooldown <= 0.0:
+	if not digging:
+		sucking = false
+	elif cooldown <= 0.0:
 		_use_tool()
 
 
@@ -146,7 +166,6 @@ func drive() -> void:
 	velocity = Vector3.ZERO
 	capsule.radius = CAB_RADIUS
 	_set_height(CAB_TALL)
-	ray.target_position.z = -CAB_REACH
 
 
 func _leave_cab() -> void:
@@ -154,7 +173,6 @@ func _leave_cab() -> void:
 	digging = false
 	capsule.radius = RADIUS
 	_set_height(STAND)
-	ray.target_position.z = -REACH
 
 
 ## Baja por el primer lado que esté libre; si no hay ninguno, al techo.
@@ -202,8 +220,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * 0.0025 * settings.sensitivity)
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.0025 * settings.sensitivity, -1.4, 1.4)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		digging = event.pressed and selected == ""
-		if event.pressed and selected:
+		digging = event.pressed and not placing()
+		if event.pressed and placing():
 			_place()
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_scroll(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
@@ -219,9 +237,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			detecting = not detecting
 
 
-## Lo que lleva para colocar, en el orden del inventario.
+## La aspiradora y lo que lleva para colocar, en el orden del inventario.
 func carried() -> Array[String]:
 	var kinds: Array[String] = []
+	if state.levels.vacuum > 0:
+		kinds.append("vacuum")
 	for kind: String in state.stock:
 		if state.stock[kind] > 0:
 			kinds.append(kind)
@@ -246,9 +266,14 @@ func _scroll(way: int) -> void:
 	digging = false
 
 
+## Lo elegido, si es para colocarlo; o vacío.
+func placing() -> String:
+	return selected if selected in GameState.BUILDABLES else ""
+
+
 ## Si apunta a un sitio donde tiene sentido probar a colocar lo elegido.
 func can_aim_placement() -> bool:
-	return selected != "" and not hands_busy() and ray.is_colliding() and not (target() and target().interact.is_valid())
+	return placing() != "" and not hands_busy() and ray.is_colliding() and not (target() and target().interact.is_valid())
 
 
 ## Cómo quedaría lo elegido donde apunta, o vacío si no cabe.
@@ -290,6 +315,7 @@ func hands_busy() -> bool:
 
 func _use_tool() -> void:
 	var t := target()
+	sucking = false
 	if not t or not t.use_tool.is_valid() or hands_busy() and not driving:
 		return
 	if driving:
@@ -297,6 +323,11 @@ func _use_tool() -> void:
 		blocked = not t.use_tool.call(ray.get_collision_point())
 		if not blocked:
 			scooped.emit(cooldown)
+		return
+	if selected == "vacuum" and t.collision_layer == 2: # solo aspira arena
+		cooldown = SUCK_SECONDS
+		blocked = not t.use_tool.call(ray.get_collision_point())
+		sucking = not blocked
 		return
 	var speed := state.dig_speed()
 	cooldown = GameState.DIG_SECONDS / speed

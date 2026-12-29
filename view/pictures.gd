@@ -54,6 +54,14 @@ static func model(id: String) -> Node3D:
 			motor.visible = id == "motor"
 			Player.blade(made).scale.x = 1.0 if id == "shovel" else Player.WIDE
 			made.rotation = Vector3(0.9, 0.9, 0)
+		"vacuum":
+			Player.build_vacuum(made)
+			made.rotation = Vector3(0.7, 0.9, 0)
+		"backpack":
+			Build.box(made, Vector3(0.7, 0.9, 0.36), Vector3.ZERO, Color(0.45, 0.5, 0.3))
+			Build.box(made, Vector3(0.74, 0.2, 0.42), Vector3(0, 0.42, 0), Color(0.36, 0.4, 0.24))
+			Build.box(made, Vector3(0.48, 0.34, 0.14), Vector3(0, -0.18, 0.22), Color(0.36, 0.4, 0.24))
+			Build.ball(made, 0.3, Vector3(0, 0.48, 0), Color(0.93, 0.78, 0.5))
 		"barrow":
 			return Barrow.build(0)
 		"double_barrow":

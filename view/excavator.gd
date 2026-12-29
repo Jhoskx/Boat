@@ -59,7 +59,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	visible = state.levels.excavator > 0
+	visible = state.has("excavator")
 	if tier != state.tier("excavator"):
 		_dress()
 	body.shape.disabled = player.driving or not visible

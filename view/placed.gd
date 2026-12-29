@@ -79,7 +79,7 @@ func _build(thing: Dictionary) -> void:
 
 ## Silueta de lo elegido en el inventario, donde quedaría: verde si cabe y roja si no.
 func _show_ghost() -> void:
-	var kind := player.selected
+	var kind := player.placing()
 	var spot := player.placement()
 	var tall: float = spot.get("tall", 1.2 if kind == "prop" else GameState.BUILDABLES[kind].tall if kind else 0.0)
 	if ghost and (ghost_kind != kind or not is_equal_approx(ghost_tall, tall)):

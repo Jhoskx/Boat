@@ -31,25 +31,28 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 	_build_kiosk(kiosk)
 
 
-## Con la carretilla o la excavadora se vende la arena sin abrir nada; si no, se abre la tienda.
+## Lo que se lleva se vende sin abrir nada; sin arena, se abre la tienda.
 func _use() -> void:
-	if player.driving and state.hopper_kg > 0.0:
-		var tons := state.hopper_kg
-		hud.say("Vendidos %s de arena  +$ %s" % [Hud.weight(tons), Hud.money(state.sell_hopper())], 3.0)
-		effects.play("coin")
-	elif not player.pushing:
-		shop.open()
-	elif state.load_kg > 0.0:
-		var kg := state.load_kg
-		hud.say("Vendidos %s de arena  +$ %s" % [Hud.weight(kg), Hud.money(state.sell_sand())], 3.0)
-		effects.play("coin")
+	var kg := _carried_kg()
+	if kg == 0.0:
+		if not player.pushing:
+			shop.open()
+		return
+	var earned := state.sell_hopper() if player.driving else state.sell_sand() if player.pushing else state.sell_pack()
+	hud.say("Vendidos %s de arena  +$ %s" % [Hud.weight(kg), Hud.money(earned)], 3.0)
+	effects.play("coin")
+
+
+## Arena que se vendería ahora: la de la tolva, la de la carretilla y la mochila, o la de la mochila sola.
+func _carried_kg() -> float:
+	return state.hopper_kg if player.driving else state.pack_kg + (state.load_kg if player.pushing else 0.0)
 
 
 func _prompt() -> String:
-	if player.driving and state.hopper_kg > 0.0:
-		return "E: vender la arena por $ %s" % Hud.money(state.hopper_kg * GameState.PRICE)
+	if _carried_kg() > 0.0:
+		return "E: vender la arena por $ %s" % Hud.money(_carried_kg() * GameState.PRICE)
 	if player.pushing:
-		return "E: vender la arena por $ %s" % Hud.money(state.load_kg * GameState.PRICE) if state.load_kg > 0.0 else "La carretilla está vacía"
+		return "La carretilla está vacía"
 	return "E: vender o desmontar lo que llevas" if state.held_item else "E: abrir la tienda"
 
 

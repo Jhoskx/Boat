@@ -69,6 +69,8 @@ func _process(_delta: float) -> void:
 	var load_kg := state.hopper_kg if player.driving else state.load_kg
 	var room := state.hopper_size() if player.driving else state.stat("barrow")
 	stats.text = "$ %s\nPiezas: %d\n%s: %s de %s" % [money(state.money), state.parts, "Tolva" if player.driving else "Carretilla", weight(load_kg), weight(room)]
+	if state.levels.backpack > 0 and not player.driving:
+		stats.text += "    Mochila: %s de %s" % [weight(state.pack_kg), weight(state.stat("backpack"))]
 	barrow_bar.value = load_kg / room
 	power.text = ""
 	if state.battery_size() > 0.0:

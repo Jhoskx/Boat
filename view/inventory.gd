@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Inventario: lo comprado para colocar. Empieza vacío. Se elige con los números o la rueda del ratón.
+## Inventario: la aspiradora y lo comprado para colocar. Empieza vacío. Se elige con los números o la rueda del ratón.
 
 const GameState = preload("res://model/game_state.gd")
 const Player = preload("res://view/player.gd")
@@ -29,7 +29,7 @@ func _ready() -> void:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.offset_top = -ICON - 34
 	bar.offset_bottom = -14
-	for kind: String in state.stock:
+	for kind: String in ["vacuum"] + state.stock.keys():
 		_build_slot(kind)
 	_process(0.0)
 
@@ -40,7 +40,7 @@ func _process(_delta: float) -> void:
 		slots[kind].visible = kind in kinds
 		slots[kind].get_theme_stylebox("panel").border_color = ORANGE if player.selected == kind else Color.TRANSPARENT
 		numbers[kind].text = str(kinds.find(kind) + 1)
-		counts[kind].text = "×%d" % state.stock[kind]
+		counts[kind].text = "×%d" % state.stock[kind] if state.stock.has(kind) else ""
 
 
 func _build_slot(kind: String) -> void:

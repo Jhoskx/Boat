@@ -101,13 +101,13 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1 y la cubierta con sus cuestas en la 2; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
 
-Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y no está llena; se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel`.
+Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y le cabe, y si no, a la mochila (`store_for()`); se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel`.
 
-**Cada herramienta tiene 3 mejoras y después hace falta otra mejor** (decisión del usuario). La nueva dice a cuál sustituye con `replaces` y exige tenerla con sus 3 mejoras; `stat("shovel")` da siempre la mejor de esa línea, así que añadir una no obliga a tocar lo demás. Comprar una herramienta es su nivel 1 (`FROM_NOTHING`), por eso su `max` es 4. No hay mejoras de velocidad para la carretilla: cada una tiene la suya (`PUSH_SPEED`).
+**Cada herramienta tiene 3 mejoras y después hace falta otra mejor** (decisión del usuario). La nueva dice a cuál sustituye con `replaces`; `stat("shovel")` da siempre la mejor de esa línea, así que añadir una no obliga a tocar lo demás. Se compra cualquiera sin tener las anteriores (decisión del usuario), salvo las máquinas, que esperan a la etapa 2 (`locked()`): para saber si hay una de una línea usa `has()`, no `levels`. Comprar una herramienta es su nivel 1 (`FROM_NOTHING`), por eso su `max` es 4. Todo se vende por la mitad de lo pagado (`resale()`), en la categoría Vender. No hay mejoras de velocidad para la carretilla: cada una tiene la suya (`PUSH_SPEED`).
 
  Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
 
-La simulación de `test.gd` exige que la etapa 1 cueste entre 100 y 250 paladas. Si cambias costes o cantidades, mira las cifras que imprime.
+La simulación de `test.gd` exige que la etapa 1 cueste entre 150 y 400 paladas. Si cambias costes o cantidades, mira las cifras que imprime.
 
 ### Etapas
 
@@ -135,9 +135,13 @@ Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su mod
 
 El detector (T) señala contenedores tapados con `metal_near()`; cada nivel entierra otros `CRATES_PER_DETECTOR`, porque los cinco de la duna se encuentran sin él.
 
+### Aspiradora
+
+Se elige en el inventario, como lo que se coloca (`Player.placing()` distingue lo uno de lo otro). `suck()` se llama cada `SUCK_SECONDS` mientras se mantiene el clic: usa la mochila o la carretilla, gasta `watts` y no cuenta como palada. Llega más lejos que la pala y se atasca con la arena mojada (`CLOG_WET`).
+
 ### Excavadora
 
-La excavadora, sus dos sucesoras, la tolva y las orugas (`MACHINES`) se ven siempre en la tienda, pero solo se venden desde la etapa 2 (`locked()` da el motivo), y el nivel 0 de `excavator` es no tenerla. Al subir (`Player.drive()`), el jugador se mueve con ella: cápsula ancha, cámara de la cabina y más alcance; `excavator.gd` solo la dibuja donde esté. `scoop()` llena su tolva sin necesitar la carretilla y gasta `scoop_energy()`; sin batería va más despacio, no se para. Aparcada, la arena puede enterrarla (`excavator_buried()`): hay que quitársela para subir.
+La excavadora, sus dos sucesoras, la tolva y las orugas (`MACHINES`) se ven siempre en la tienda, pero solo se venden desde la etapa 2 (`locked()`), y el nivel 0 de `excavator` es no tenerla. Al subir (`Player.drive()`), el jugador se mueve con ella: cápsula ancha, cámara de la cabina y más alcance; `excavator.gd` solo la dibuja donde esté. `scoop()` llena su tolva sin necesitar la carretilla y gasta `scoop_energy()`; sin batería va más despacio, no se para. Aparcada, la arena puede enterrarla (`excavator_buried()`): hay que quitársela para subir.
 
 `_simulate_deck()` exige que la etapa 2 dure entre 35 y 70 minutos.
 

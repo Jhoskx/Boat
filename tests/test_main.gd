@@ -23,7 +23,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _run() -> void:
-	create_timer(85.0).timeout.connect(func() -> void:
+	create_timer(90.0).timeout.connect(func() -> void:
 		printerr("FALLA: la prueba no terminó")
 		quit(1))
 	# Archivos propios de cada ejecución: la partida y los ajustes del jugador no se tocan.
@@ -132,13 +132,20 @@ func _run() -> void:
 	await press(KEY_ESCAPE)
 	check(not main.shop.visible and not paused and not main.menu.visible, "Esc cierra la tienda, sin abrir la pausa")
 	state.money = 200.0
-	await shop("motor")
-	check(state.levels.motor == 0 and main.shop.buttons.motor.text == "Bloqueada", "la pala a motor espera a la ancha")
-	state.levels.merge({shovel = 3, wide_shovel = 4}, true)
+	for id in ["shovel", "wide_shovel"]:
+		await shop(id)
 	for id in ["barrow", "tarp", "motor"]:
 		await shop(id)
 	check(state.levels.barrow == 1 and state.levels.tarp == 1 and state.levels.motor == 1, "se compran las mejoras")
-	check(not main.shop.buttons.has("shovel"), "la pala sustituida ya no se muestra")
+	await aim(kiosk(), Vector3(0, 0, -2.5))
+	await press(KEY_E)
+	main.shop.tabs["Cavar"].pressed.emit()
+	check(not main.shop.buttons.has("shovel") and main.shop.buttons.has("wide_shovel"), "la pala sustituida ya no se ofrece")
+	main.shop.tabs[main.shop.SELL].pressed.emit()
+	var money: float = state.money
+	main.shop.buttons["sell:shovel"].pressed.emit()
+	check(absf(state.money - money - 1.25) < 0.01 and not main.shop.buttons.has("sell:shovel") and state.stat("shovel") == 7.5, "en Vender se vende la pala vieja a mitad de precio")
+	await press(KEY_ESCAPE)
 	for id in ["prop", "panel", "turbine"]:
 		await shop(id)
 	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0}, "se compran puntal, panel y molino")
@@ -170,6 +177,7 @@ func _run() -> void:
 	await check_weather()
 	await check_burial()
 	await check_tools()
+	await check_pack()
 
 	state.removed = 1999.0
 	main._physics_process(0.0)
@@ -393,6 +401,41 @@ func check_tools() -> void:
 	await press(KEY_1)
 	await click()
 	check(state.placed.size() == 3 and main.placed.get_child(1).get_meta("model").has_meta("light") and state.vibrating(state.placed[2]), "se ponen la lámpara y el vibrador, que sacude")
+
+
+func check_pack() -> void:
+	var state = main.state
+	var player = main.player
+	state.weather.wet = 0.0
+	state.money = 50.0
+	state.load_kg = 0.0
+	state.barrow_pos = Vector3(3, 0, 13)
+	await look(Vector3(-12, 0, -10), Vector3(0, 0, 3))
+	check("mochila" in main.hud.prompt.text, "lejos de la carretilla se propone la mochila")
+	for id in ["backpack", "vacuum"]:
+		await shop(id)
+	check(state.levels.backpack == 1 and state.levels.vacuum == 1, "se compran mochila y aspiradora")
+	await look(Vector3(-12, 0, -10), Vector3(0, 0, 3))
+	await click()
+	check(state.pack_kg > 3.0 and state.load_kg == 0.0 and "Mochila:" in main.hud.stats.text, "la palada va a la mochila")
+	await press(KEY_1)
+	check(player.selected == "vacuum" and player.vacuum.visible and not player.shovel.visible and "aspirar" in main.hud.prompt.text, "la aspiradora se elige en el inventario")
+	state.battery = state.battery_size()
+	var kg: float = state.pack_kg
+	hold(true)
+	await wait(0.5)
+	check(player.sucking and state.using() >= 300.0, "aspira mientras se mantiene el clic")
+	hold(false)
+	await wait(0.1)
+	check(state.pack_kg > kg + 3.0 and not player.sucking, "y llena la mochila")
+	await press(KEY_1)
+	check(player.selected == "", "el mismo número vuelve a la pala")
+	await aim(kiosk(), Vector3(0, 0, -2.5))
+	await press(KEY_E)
+	check(state.pack_kg == 0.0 and not main.shop.visible, "en el kiosko se vende la mochila sin abrir la tienda")
+	await press(KEY_E)
+	check(main.shop.visible, "y sin arena, la abre")
+	await press(KEY_ESCAPE)
 
 
 func check_burial() -> void:
