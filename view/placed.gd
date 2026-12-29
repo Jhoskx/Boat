@@ -1,5 +1,5 @@
 extends Node3D
-## Lo que el jugador coloca: puntales, paneles solares y molinos. Lo muestra donde dicen las reglas y deja recogerlo.
+## Lo que el jugador coloca: puntales, paneles, molinos, lámparas y vibradores. Lo muestra donde dicen las reglas y deja recogerlo.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
@@ -12,12 +12,20 @@ const STEEL := Color(0.55, 0.58, 0.62)
 var state: GameState
 var player: Player
 var effects: Effects
+var shaker_sound: AudioStreamPlayer
+var ghost: Node3D
+var ghost_kind := ""
+var ghost_tall := 0.0
+var ghost_material := StandardMaterial3D.new()
 
 
 func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> void:
 	state = game_state
 	player = the_player
 	effects = the_effects
+	ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ghost_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shaker_sound = effects.loop(0.5, 0.05)
 
 
 func _ready() -> void:
@@ -33,60 +41,135 @@ func _process(delta: float) -> void:
 			old.queue_free()
 		for thing in state.placed:
 			_build(thing)
+	var shaking := false
 	for i in get_child_count():
 		var body := get_child(i)
 		body.position.y = state.placed[i].pos.y + state.placed[i].tall / 2 # caen si se cava debajo
-		if body.has_meta("blades"):
-			body.get_meta("blades").rotation.z += delta * state.wind() * 9.0
+		var made: Node3D = body.get_meta("model")
+		if made.has_meta("blades"):
+			made.get_meta("blades").rotation.z += delta * state.wind() * 9.0
+		elif made.has_meta("light"):
+			var on := state.lit(state.placed[i])
+			made.get_meta("light").visible = on
+			made.get_meta("bulb").mesh.material.emission_enabled = on
+		elif made.has_meta("shaker"):
+			var on := state.vibrating(state.placed[i])
+			made.get_meta("shaker").position = Vector3(randf_range(-0.03, 0.03), 0, randf_range(-0.03, 0.03)) if on else Vector3.ZERO
+			shaking = shaking or on
+	shaker_sound.volume_linear = move_toward(shaker_sound.volume_linear, 0.7 if shaking else 0.0, delta * 4.0)
+	if player.is_inside_tree():
+		_show_ghost()
 
 
 func _build(thing: Dictionary) -> void:
 	var tall: float = thing.tall
-	var size: Vector3 = {prop = Vector3(0.3, tall, 0.3), panel = Vector3(1.6, tall, 1.0), turbine = Vector3(0.5, tall, 0.5)}[thing.kind]
+	var size: Vector3 = {prop = Vector3(0.3, tall, 0.3), panel = Vector3(1.6, tall, 1.0), turbine = Vector3(0.5, tall, 0.5), lamp = Vector3(0.35, tall, 0.35), vibrator = Vector3(0.45, tall, 0.45)}[thing.kind]
 	var body := Interactable.new(self, size, thing.pos + Vector3(0, tall / 2, 0))
-	if thing.kind == "prop":
+	if thing.kind in ["prop", "lamp"]:
 		body.collision_layer = 4 # se puede apuntar, pero no estorba al pasar por un túnel estrecho
 	body.rotation.y = thing.yaw
 	body.prompt = _prompt.bind(thing)
 	body.interact = func() -> void:
 		if not player.hands_busy():
 			state.take(thing)
-	match thing.kind:
+	var made := model(thing.kind, tall)
+	body.add_child(made)
+	body.set_meta("model", made)
+
+
+## Silueta de lo elegido en el inventario, donde quedaría: verde si cabe y roja si no.
+func _show_ghost() -> void:
+	var kind := player.selected
+	var spot := player.placement()
+	var tall: float = spot.get("tall", 1.2 if kind == "prop" else GameState.BUILDABLES[kind].tall if kind else 0.0)
+	if ghost and (ghost_kind != kind or not is_equal_approx(ghost_tall, tall)):
+		ghost.queue_free()
+		ghost = null
+	if not kind:
+		return
+	if not ghost:
+		ghost = model(kind, tall)
+		ghost_kind = kind
+		ghost_tall = tall
+		if ghost.has_meta("light"):
+			ghost.get_meta("light").visible = false
+		for mesh: MeshInstance3D in ghost.find_children("*", "MeshInstance3D", true, false):
+			mesh.material_override = ghost_material
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		player.add_sibling(ghost)
+	ghost.visible = player.can_aim_placement()
+	ghost_material.albedo_color = Color(0.3, 1.0, 0.45, 0.45) if spot else Color(1.0, 0.3, 0.2, 0.4)
+	ghost.position = (spot.pos if spot else player.ray.get_collision_point()) + Vector3(0, tall / 2, 0)
+	ghost.rotation.y = player.rotation.y
+
+
+static func model(kind: String, tall: float) -> Node3D:
+	var made := Node3D.new()
+	match kind:
 		"prop":
-			Build.box(body, Vector3(0.13, tall, 0.13), Vector3.ZERO, WOOD)
-			Build.box(body, Vector3(1.0, 0.08, 0.26), Vector3(0, tall / 2 - 0.04, 0), WOOD.darkened(0.12))
-			Build.box(body, Vector3(0.34, 0.06, 0.34), Vector3(0, 0.03 - tall / 2, 0), WOOD.darkened(0.2))
+			Build.box(made, Vector3(0.13, tall, 0.13), Vector3.ZERO, WOOD)
+			Build.box(made, Vector3(1.0, 0.08, 0.26), Vector3(0, tall / 2 - 0.04, 0), WOOD.darkened(0.12))
+			Build.box(made, Vector3(0.34, 0.06, 0.34), Vector3(0, 0.03 - tall / 2, 0), WOOD.darkened(0.2))
 		"panel":
 			for x in [-0.6, 0.6]:
-				Build.box(body, Vector3(0.08, tall * 0.8, 0.08), Vector3(x, -tall * 0.1, 0), STEEL)
+				Build.box(made, Vector3(0.08, tall * 0.8, 0.08), Vector3(x, -tall * 0.1, 0), STEEL)
 			var tilted := Node3D.new()
 			tilted.position.y = tall * 0.28
 			tilted.rotation.x = 0.45
-			body.add_child(tilted)
+			made.add_child(tilted)
 			Build.box(tilted, Vector3(1.6, 0.06, 1.0), Vector3.ZERO, STEEL)
 			for x in 3:
 				for z in 2:
 					Build.box(tilted, Vector3(0.48, 0.03, 0.44), Vector3((x - 1) * 0.51, 0.04, (z - 0.5) * 0.47), Color(0.1, 0.18, 0.42), false)
 		"turbine":
-			Build.box(body, Vector3(0.5, 0.12, 0.5), Vector3(0, 0.06 - tall / 2, 0), STEEL.darkened(0.2))
-			Build.box(body, Vector3(0.12, tall, 0.12), Vector3.ZERO, Color(0.9, 0.9, 0.88))
-			Build.box(body, Vector3(0.22, 0.22, 0.5), Vector3(0, tall / 2, 0.05), Color(0.9, 0.9, 0.88))
+			Build.box(made, Vector3(0.5, 0.12, 0.5), Vector3(0, 0.06 - tall / 2, 0), STEEL.darkened(0.2))
+			Build.box(made, Vector3(0.12, tall, 0.12), Vector3.ZERO, Color(0.9, 0.9, 0.88))
+			Build.box(made, Vector3(0.22, 0.22, 0.5), Vector3(0, tall / 2, 0.05), Color(0.9, 0.9, 0.88))
 			var blades := Node3D.new()
 			blades.position = Vector3(0, tall / 2, 0.36)
-			body.add_child(blades)
+			made.add_child(blades)
 			Build.ball(blades, 0.12, Vector3.ZERO, Color(0.85, 0.35, 0.2))
 			for i in 3:
 				var blade := Node3D.new()
 				blade.rotation.z = i * TAU / 3
 				blades.add_child(blade)
 				Build.box(blade, Vector3(0.16, 1.0, 0.04), Vector3(0, 0.55, 0), Color(0.95, 0.95, 0.93))
-			body.set_meta("blades", blades)
+			made.set_meta("blades", blades)
+
+
+		"lamp":
+			Build.box(made, Vector3(0.3, 0.05, 0.3), Vector3(0, 0.03 - tall / 2, 0), STEEL.darkened(0.3))
+			Build.box(made, Vector3(0.06, tall * 0.8, 0.06), Vector3(0, -0.1, 0), STEEL.darkened(0.2))
+			var bulb := Build.ball(made, 0.13, Vector3(0, tall / 2 - 0.12, 0), Color(1.0, 0.9, 0.65))
+			bulb.mesh.material.emission = Color(1.0, 0.8, 0.45)
+			bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var light := OmniLight3D.new()
+			light.position.y = tall / 2 - 0.1
+			light.light_color = Color(1.0, 0.82, 0.55)
+			light.light_energy = 1.6
+			light.omni_range = 7.0
+			made.add_child(light)
+			made.set_meta("light", light)
+			made.set_meta("bulb", bulb)
+		"vibrator":
+			var shaker := Node3D.new()
+			made.add_child(shaker)
+			Build.box(shaker, Vector3(0.1, tall * 0.7, 0.1), Vector3(0, -tall * 0.15, 0), STEEL)
+			Build.box(shaker, Vector3(0.4, 0.34, 0.34), Vector3(0, tall * 0.3, 0), Color(0.9, 0.65, 0.15))
+			for x in [-0.3, 0.3]:
+				Build.box(shaker, Vector3(0.22, 0.06, 0.06), Vector3(x, tall * 0.42, 0), STEEL.darkened(0.4))
+			made.set_meta("shaker", shaker)
+	return made
 
 
 func _prompt(thing: Dictionary) -> String:
 	if player.hands_busy():
 		return "Tienes las manos ocupadas"
 	var text := "E: recoger"
-	if thing.kind != "prop":
+	if thing.kind == "vibrator":
+		text = "Vibrando: aléjate" if state.vibrating(thing) else "E: recoger    Vuelve a clavarlo para sacudir otra vez"
+	elif thing.kind == "lamp":
+		text += "" if state.battery > 0.0 else "    Sin batería"
+	elif thing.kind != "prop":
 		text = "Tapado por la arena    " + text if state.buried(thing) else "%d W ahora    " % state.watts(thing) + text
 	return text

@@ -132,24 +132,38 @@ func _run() -> void:
 	state.money = 200.0
 	for id in ["shovel", "barrow", "wheel", "tarp", "motor"]:
 		await shop(id)
-	check(state.levels.values() == [1, 1, 1, 1, 1], "se compran las cinco mejoras")
+	check(state.levels.values() == [1, 1, 1, 1, 1, 0], "se compran las cinco mejoras")
 	for id in ["prop", "panel", "turbine"]:
 		await shop(id)
-	check(state.stock == {prop = 1, panel = 1, turbine = 1}, "se compran puntal, panel y molino")
+	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0}, "se compran puntal, panel y molino")
 	await look(Vector3(15, 0, 9), Vector3(0, 0, 3))
-	check("F: poner panel solar    R: cambiar" in main.hud.prompt.text, "al aire libre se ofrecen panel y molino, no el puntal")
-	await press(KEY_R)
-	await press(KEY_F)
-	check(state.placed.size() == 1 and state.placed[0].kind == "turbine", "R cambia y F pone el molino")
+	check(slots_shown() == ["prop", "panel", "turbine"], "el inventario muestra solo lo comprado")
+	await press(KEY_1)
+	check(main.player.selected == "prop" and "no cabe" in main.hud.prompt.text, "el puntal no cabe al aire libre, y se avisa")
+	var dug_before: int = state.digs
+	await click()
+	check(state.placed.is_empty() and state.digs == dug_before, "con él elegido, el clic ni lo pone ni cava")
+	await press(KEY_1)
+	check(main.player.selected == "", "el mismo número vuelve a la pala")
+	await press(KEY_3)
+	check(main.placed.ghost.visible and "Clic: poner molino" in main.hud.prompt.text, "se ve la silueta del molino")
+	await click()
+	check(state.placed.size() == 1 and state.placed[0].kind == "turbine" and main.player.selected == "", "el clic lo pone, y sin más molinos vuelve la pala")
+	await wait(0.05)
+	check(slots_shown() == ["prop", "panel"], "y su hueco desaparece")
 	await look(Vector3(-17.5, 0, 9), Vector3(0, 0, 3))
-	await press(KEY_F)
-	check(state.placed.size() == 2 and state.placed[1].kind == "panel" and main.hud.power.visible, "F pone el panel, también fuera de la arena")
+	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	check(main.player.selected == "panel", "la rueda pasa por lo que se lleva")
+	await click()
+	check(state.placed.size() == 2 and state.placed[1].kind == "panel" and "Batería" in main.hud.power.text, "se pone el panel, también fuera de la arena")
 	await look(main.placed.get_child(1).global_position, Vector3(0, 0, 2.5))
 	await press(KEY_E)
 	check(state.placed.size() == 1 and state.stock.panel == 1, "E lo recoge")
 
 	await check_weather()
 	await check_burial()
+	await check_tools()
 
 	state.removed = 1999.0
 	main._physics_process(0.0)
@@ -173,12 +187,14 @@ func start_game() -> void:
 func check_empty_title() -> void:
 	await start_game()
 	check(main.title.visible and paused and not main.title.continue_button.visible, "sin partida, la pantalla principal no ofrece continuar")
+	check(not main.inventory.visible, "ni muestra el inventario")
 	await press(KEY_ESCAPE)
 	check(main.title.visible and not main.menu.visible, "Esc no abre la pausa en la pantalla principal")
 	main.title.new_button.pressed.emit()
 	await wait(0.4)
 	main = current_scene
 	check(not main.title.visible and not paused and main.player.camera.current, "Partida nueva entra al juego")
+	check(main.inventory.visible and slots_shown().is_empty(), "y el inventario empieza vacío")
 
 
 func clean() -> void:
@@ -253,6 +269,7 @@ func check_pause() -> void:
 	await press(KEY_ESCAPE)
 	main.menu.title_requested.emit()
 	await wait(0.2)
+	check(not main.inventory.visible, "al volver a la pantalla principal, el inventario se oculta")
 	check(main.title.visible and paused and FileAccess.file_exists(SaveFile.path), "la pausa lleva a la pantalla principal y guarda")
 	main.title.new_button.pressed.emit()
 	await wait(0.1)
@@ -275,6 +292,30 @@ func push_and_sell() -> void:
 ## Punto de la superficie de la arena.
 func at(x: float, z: float) -> Vector3:
 	return Vector3(x, main.state.field.surface(Vector3(x, 0, z)), z)
+
+
+func check_tools() -> void:
+	var state = main.state
+	state.money = 100.0
+	var crates: int = find(CRATE).size()
+	await shop("detector")
+	check(find(CRATE).size() == crates + 4, "el detector revela cuatro contenedores")
+	main.player.position = Vector3(state.loose[-1].pos.x, 0.05, state.loose[-1].pos.z)
+	await press(KEY_T)
+	await wait(0.2)
+	check(main.player.detecting and "■" in main.hud.power.text, "T enciende el detector, y hay señal encima de uno")
+	await press(KEY_T)
+	for id in ["lamp", "vibrator"]:
+		await shop(id)
+	state.stock.merge({prop = 0, panel = 0, turbine = 0}, true)
+	state.battery = state.battery_size()
+	await look(Vector3(-17.5, 0, 9), Vector3(0, 0, 3))
+	await press(KEY_1)
+	await click()
+	await look(Vector3(-16.6, 0, 9), Vector3(0, 0, 3))
+	await press(KEY_1)
+	await click()
+	check(state.placed.size() == 3 and main.placed.get_child(1).get_meta("model").has_meta("light") and state.vibrating(state.placed[2]), "se ponen la lámpara y el vibrador, que sacude")
 
 
 func check_burial() -> void:
@@ -321,9 +362,10 @@ func check_burial() -> void:
 	check(state.digs == digs + 1 and state.battery < state.battery_size(), "y dentro se puede seguir cavando, con el motor")
 	state.stock.prop = 1
 	await wait(0.1)
-	check("F: poner puntal" in main.hud.prompt.text, "dentro se ofrece poner un puntal")
-	await press(KEY_F)
-	check(state.placed.size() == 2 and state.stock.prop == 0 and main.placed.get_child_count() == 2, "F pone un puntal")
+	await press(KEY_1)
+	check("Clic: poner puntal" in main.hud.prompt.text, "dentro se ofrece poner un puntal")
+	await click()
+	check(state.placed.size() == 2 and state.stock.prop == 0 and main.placed.get_child_count() == 2, "el clic pone un puntal")
 	var prop: Node3D = main.placed.get_child(1)
 	var toward: Vector3 = prop.global_position - player.camera.global_position
 	player.rotation.y = atan2(-toward.x, -toward.z)
@@ -389,6 +431,18 @@ func click() -> void:
 	await wait(0.05)
 	hold(false)
 	await wait(0.4) # lo que tarda la pala
+
+
+func slots_shown() -> Array:
+	return main.inventory.slots.keys().filter(func(kind: String) -> bool: return main.inventory.slots[kind].visible)
+
+
+func wheel(button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = true
+	Input.parse_input_event(event)
+	await wait(0.05)
 
 
 func hold(pressed: bool) -> void:

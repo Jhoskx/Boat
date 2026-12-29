@@ -30,18 +30,26 @@ Regla: **al principio nada avanza solo; la automatización se gana y gasta energ
 - [x] Paneles solares y molinos de viento que se colocan donde se quiera, y pala a motor
 - [x] Tienda con categorías en el kiosko, en lugar de los puestos
 - [ ] Más herramientas con energía, y quizá combustible
-- [ ] Venta automática de arena (idea del usuario): cinta que lleva la arena al kiosko
 
-## Etapa 2: la cubierta (498 toneladas)
+## Etapa 2: la cubierta (498 toneladas, de 40 a 60 minutos)
 
-- [ ] Etapas con su propia meta y su propio terreno, en lugar de un único `GOAL_KG`
-- [ ] Excavadora pequeña que se conduce y se detiene al llenarse
-- [ ] La cubierta del barco, con sus contenedores
+Cada herramienta debe resolver un problema distinto: una que solo sea «la pala, pero más rápida» acorta el juego.
+
+- [x] Lámpara, vibrador y detector de metales
+- [x] Inventario para elegir y colocar lo comprado
+- [ ] Pasar de etapa sin perder dinero ni mejoras, con un terreno nuevo de unos 64 × 56 m
+- [ ] Excavadora que se conduce en primera persona; se detiene al llenarse y puede quedar enterrada
+- [ ] Cinta con tolva que lleva la arena al kiosko, por tramos
+- [ ] Aspiradora para rincones y túneles, que se atasca con la arena mojada
+- [ ] Primer robot: cava solo la zona que se le marca, mientras tenga energía
+- [ ] La cubierta del barco, con escotillas, grúas y contenedores
 
 ## Etapa 3: el casco (49.500 toneladas)
 
 - [ ] Excavadora gigante
-- [ ] Explosivos
+- [ ] Explosivos y tuneladora
+- [ ] Grúa para los contenedores enormes
+- [ ] Quizá una manguera: exige calcular la humedad por zonas
 
 ## Etapa 4: el camino al mar (950.000 toneladas)
 

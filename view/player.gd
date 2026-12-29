@@ -37,7 +37,8 @@ var shake := 0.0
 var sunk := 0.0 # segundos con la cabeza bajo la arena
 var last_step := CAMP
 var swing: Tween
-var chosen := "" # lo que se coloca con F
+var detecting := false # detector encendido, con T
+var selected := "" # lo elegido en el inventario; vacío es la pala
 var motor: MeshInstance3D
 var foot := 0.12 # pie que toca, a un lado u otro
 
@@ -70,7 +71,7 @@ func _process(delta: float) -> void:
 	shake = move_toward(shake, 0.0, delta * 0.12)
 	camera.h_offset = randf_range(-shake, shake)
 	camera.v_offset = randf_range(-shake, shake)
-	shovel.visible = not hands_busy()
+	shovel.visible = not hands_busy() and selected == ""
 	motor.visible = state.levels.motor > 0
 
 
@@ -147,37 +148,67 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * 0.0025 * settings.sensitivity)
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.0025 * settings.sensitivity, -1.4, 1.4)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		digging = event.pressed
+		digging = event.pressed and selected == ""
+		if event.pressed and selected:
+			_place()
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_scroll(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_E:
 			state.touch()
 			_interact()
 		elif event.physical_keycode == KEY_Q and aims_at_dune():
 			state.toggle_tarp(ray.get_collision_point())
-		elif event.physical_keycode == KEY_F and choice():
-			state.touch()
-			state.place(choice(), _place_point(), rotation.y)
-		elif event.physical_keycode == KEY_R and choice():
-			var kinds := options()
-			chosen = kinds[(kinds.find(choice()) + 1) % kinds.size()]
+		elif event.physical_keycode >= KEY_1 and event.physical_keycode < KEY_1 + carried().size():
+			select(carried()[event.physical_keycode - KEY_1])
+		elif event.physical_keycode == KEY_T and state.levels.detector > 0:
+			detecting = not detecting
 
 
-## Lo que lleva y cabe donde apunta.
-func options() -> Array[String]:
+## Lo que lleva para colocar, en el orden del inventario.
+func carried() -> Array[String]:
 	var kinds: Array[String] = []
-	if hands_busy() or not ray.is_colliding() or target() and target().interact.is_valid():
-		return kinds
-	var point := _place_point()
 	for kind: String in state.stock:
-		if state.stock[kind] > 0 and state.fit(kind, point) and (kind == "prop" or position.distance_to(point) > 1.3):
+		if state.stock[kind] > 0:
 			kinds.append(kind)
 	return kinds
 
 
-## De eso, lo que pondría F: lo último elegido con R, si cabe.
-func choice() -> String:
-	var kinds := options()
-	return "" if not kinds else chosen if chosen in kinds else kinds[0]
+## Elige algo del inventario; elegirlo otra vez, o elegir vacío, vuelve a la pala.
+func select(kind: String) -> void:
+	selected = "" if kind == selected else kind
+	digging = false
+
+
+## Pasa a lo siguiente o lo anterior; la pala va antes de lo primero.
+func _scroll(way: int) -> void:
+	var kinds := carried()
+	var i := posmod(kinds.find(selected) + 1 + way, kinds.size() + 1)
+	selected = "" if i == 0 else kinds[i - 1]
+	digging = false
+
+
+## Si apunta a un sitio donde tiene sentido probar a colocar lo elegido.
+func can_aim_placement() -> bool:
+	return selected != "" and not hands_busy() and ray.is_colliding() and not (target() and target().interact.is_valid())
+
+
+## Cómo quedaría lo elegido donde apunta, o vacío si no cabe.
+func placement() -> Dictionary:
+	if not can_aim_placement():
+		return {}
+	var point := _place_point()
+	if selected != "prop" and position.distance_to(point) < 1.3: # no encima del jugador
+		return {}
+	return state.fit(selected, point)
+
+
+func _place() -> void:
+	if placement():
+		state.touch()
+		state.place(selected, _place_point(), rotation.y)
+		if state.stock[selected] == 0:
+			selected = ""
 
 
 ## Un poco separado de la pared, el suelo o el techo que señala.

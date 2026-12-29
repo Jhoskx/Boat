@@ -12,6 +12,7 @@ func _init() -> void:
 	sounds.groan = _sound(1.8, func(t: float) -> float: return signf(sin(t * (330 + 50 * sin(t * 9)))) * sin(t / 1.8 * PI) * 0.22 + randf_range(-1, 1) * 0.06)
 	sounds.knock = _sound(0.18, func(t: float) -> float: return (sin(t * 1150) + sin(t * 1890) * 0.4) * exp(-t * 38) * 0.4) # madera
 	sounds.motor = _sound(0.3, func(t: float) -> float: return (sin(t * 560) + sin(t * 1120) * 0.3) * sin(t / 0.3 * PI) * 0.14) # zumbido grave
+	sounds.beep = _sound(0.09, func(t: float) -> float: return sin(t * 4400) * sin(t / 0.09 * PI) * 0.13)
 	sounds.coin = _sound(0.3, func(t: float) -> float: return sin(t * (5500 if t < 0.08 else 8300)) * exp(-t * 9) * 0.25)
 	sounds.creak = _sound(0.8, _rough(0.08, func(t: float) -> float: return sin(t / 0.8 * PI) * (0.6 + 0.4 * sin(t * 45)) * 1.0))
 	sounds.collapse = _sound(1.4, _rough(0.06, func(t: float) -> float: return 3.0 * sin(minf(t * 6, 1.0) * PI / 2) * exp(-t * 2.5)))

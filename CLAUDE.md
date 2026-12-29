@@ -48,10 +48,11 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `camp.gd`: el kiosko, donde se vende la arena y se abre la tienda.
   - `shop.gd`: la tienda, con lo que se compra por categorías. El juego está en pausa mientras está abierta. Todo lo que se venda va aquí, en `CATEGORIES` y `ABOUT`: el usuario no quiere puestos físicos.
   - `tarp.gd`: lona sobre la duna.
-  - `placed.gd`: lo que coloca el jugador: puntales, paneles y molinos.
+  - `placed.gd`: lo que coloca el jugador: puntales, paneles, molinos, lámparas y vibradores, y la silueta de dónde quedarán.
+  - `inventory.gd`: la barra de inventario; las imágenes son fotos de los propios modelos.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
   - `weather.gd`: día y noche, nubes, lluvia y tormentas, con su luz y su sonido.
-  - `loot.gd`: contenedores y objetos, enterrados y en la mano.
+  - `loot.gd`: contenedores y objetos, enterrados y en la mano, y el pitido del detector.
   - `player.gd`: movimiento, salto, agacharse, huellas, quedar sepultado, cámara, pala y si empuja la carretilla.
   - `hud.gd`: interfaz, mensajes y formato de números.
   - `effects.gd`: sonidos y polvo.
@@ -88,6 +89,7 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 - **Avalanchas (`_settle_tops`)**: una cuesta aguanta hasta `DRY_HOLD` (38°) y, si empieza a caer, no para hasta `DRY_REST` (34°); mojada aguanta mucho más. Solo recorre los bloques de `awake`.
 - **Derrumbes (`_settle_roofs`)**: `roofs` guarda los bloques con hueco debajo. Un techo necesita apoyo en dos lados opuestos, como un arco, a una distancia que crece con su grosor y con la humedad (`_roof_reach`). Si no lo tiene, cruje unos segundos y cae.
 - **Puntales (`posts`)**: cada uno sostiene el techo hasta `POST_REACH` bloques a su alrededor, también si ya crujía. `GameState.placed` los guarda y `_set_posts()` los pasa a la arena: llámala tras cualquier cambio. Si se cava debajo, bajan y dejan de sostener.
+- **Vibrador (`shake`)**: las columnas de `shaken` aguantan solo `SHAKEN` de lo normal, en cuestas y en techos.
 - **Pisadas (`press`)**: hunden y apartan la arena, sueltan cuestas empinadas y rompen techos finos.
 - `surface()` da lo más alto de la columna; dentro de un túnel usa `ground_at()`.
 - `slides`, `falls` y `creaks` son novedades para que las vistas suelten granos y suenen.
@@ -112,9 +114,13 @@ El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con des
 
 ### Energía y cosas que se colocan
 
-`BUILDABLES` son las que se compran por unidades y se ponen donde se quiera (F, con R para cambiar; E las recoge): puntales bajo un techo de arena, paneles y molinos al aire libre. `stock` son las que lleva el jugador y `placed`, las puestas. `fit()` decide si caben.
+`BUILDABLES` son las que se compran por unidades y se ponen donde se quiera (E las recoge): puntales bajo un techo de arena, paneles y molinos al aire libre, y lámparas y vibradores en los dos sitios. `stock` son las que lleva el jugador y `placed`, las puestas. `fit()` decide si caben. El jugador las elige en el inventario (`inventory.gd`, con números o la rueda) y las pone con clic. La barra empieza vacía y solo muestra lo que lleva; sin nada elegido, usa la pala.
 
-`tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena, y solo si el jugador ha hecho algo hace poco. Cada palada a motor gasta `DIG_ENERGY`; sin carga se cava a mano, nunca se bloquea. Una herramienta nueva que use energía debe seguir ese modelo.
+Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su modelo en `placed.gd`, `FRAMING` en `inventory.gd`, y `CATEGORIES` y `ABOUT` en `shop.gd`.
+
+`tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena, y solo si el jugador ha hecho algo hace poco. Cada palada a motor gasta `DIG_ENERGY`; sin carga se cava a mano, nunca se bloquea. Las lámparas gastan solo donde está oscuro (`lit()`), y un vibrador trabaja `VIBRATOR_SECONDS` cada vez que se clava. Una herramienta nueva que use energía debe seguir ese modelo.
+
+El detector (T) señala contenedores tapados con `metal_near()`; cada nivel entierra otros `CRATES_PER_DETECTOR`, porque los cinco de la duna se encuentran sin él.
 
 ### Guardado
 

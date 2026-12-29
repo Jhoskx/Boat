@@ -26,6 +26,7 @@ func _init() -> void:
 	_test_weather()
 	_test_tunnels()
 	_test_energy()
+	_test_tools()
 	for seed_ in 6:
 		_simulate(seed_)
 	quit(1 if failed else 0)
@@ -34,7 +35,7 @@ func _init() -> void:
 ## Quieto 10 minutos con todo comprado y la duna a medio cavar: nada avanza.
 func _test_idle() -> void:
 	var s := GameState.new()
-	s.levels = {shovel = 7, barrow = 7, wheel = 4, tarp = 4, motor = 4}
+	s.levels = {shovel = 7, barrow = 7, wheel = 4, tarp = 4, motor = 4, detector = 3}
 	for kind in ["panel", "turbine"]:
 		s.stock[kind] = 1
 		check(s.place(kind, Vector3(12 if kind == "panel" else 9, 0.3, 11), 0.0), "se coloca: " + kind)
@@ -105,7 +106,7 @@ func _test_save() -> void:
 	var copy := GameState.new()
 	check(SaveFile.load_into(copy) == SaveFile.Result.OK and copy.to_dict() == s.to_dict(), "la partida cargada es igual a la guardada")
 
-	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {placed = [{pos = 3}]}, {stock = {prop = 1}}]:
+	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {placed = [{pos = 3}]}, {stock = {prop = 1}}, {stock = "nada"}]:
 		var data := s.to_dict()
 		data.merge(change, true)
 		var fresh := GameState.new()
@@ -150,6 +151,12 @@ func _test_save() -> void:
 	seven.battery = 5.0
 	seven.levels.merge({panel = 3, motor = 2})
 	seven.props = [{pos = Vector3(9, -2, 9), tall = 1.2, yaw = 0.0}]
+	var eight := s.to_dict().duplicate(true)
+	eight.version = 8
+	eight.levels.erase("detector")
+	eight.stock = {prop = 1, panel = 2, turbine = 0}
+	copy = GameState.new()
+	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
 	copy = GameState.new()
 	check(copy.from_dict(seven) and copy.stock.panel == 3 and copy.levels.motor == 2 and not copy.levels.has("panel") and copy.placed[0].kind == "prop", "se convierte una partida de la versión 7: el panel fijo pasa a paneles sueltos")
 	copy = GameState.new()
@@ -318,6 +325,7 @@ func _simulate(seed_: int) -> void:
 				if not s.dismantle():
 					s.sell_item()
 		var ids := s.levels.keys()
+		ids.erase("detector") # la simulación no busca contenedores
 		ids.sort_custom(func(a: String, b: String) -> bool: return s.cost(a) < s.cost(b))
 		for id: String in ids:
 			if s.buy(id) and first_buy == 0:
@@ -459,6 +467,68 @@ func _test_energy() -> void:
 	check(winds.max() - winds.min() > 0.25, "el viento cambia")
 	s._start_weather("storm")
 	check(s.wind() == 1.0 and s.watts(s.placed[2]) == 90.0, "en la tormenta el molino da el máximo")
+
+
+func _test_tools() -> void:
+	# Lámpara: solo gasta donde está oscuro, y se apaga sin batería.
+	var s := GameState.new()
+	s.stock.merge({panel = 1, lamp = 2}, true)
+	s.weather.clouds = 0.0
+	s.weather.goal = 0.0
+	s.weather.shift = 999.0
+	check(s.place("panel", Vector3(12, 0.3, 11), 0.0) and s.place("lamp", Vector3(9, 0.3, 11), 0.0), "se colocan panel y lámpara")
+	s.battery = 100.0
+	check(not s.lit(s.placed[1]), "de día y al aire libre la lámpara está apagada")
+	s.time += GameState.DAY_SECONDS / 2
+	check(s.lit(s.placed[1]), "de noche se enciende")
+	for i in 10:
+		s.touch()
+		s.tick(1.0)
+	check(absf(s.battery - 50.0) < 0.5, "y gasta 5 W")
+	for i in 15:
+		s.touch()
+		s.tick(1.0)
+	check(s.battery == 0.0 and not s.lit(s.placed[1]), "sin batería se apaga")
+	s = GameState.new()
+	s.field.wetness = 1.0
+	s.weather.wet = 1.0
+	_tunnel(s, 3)
+	s.stock.lamp = 1
+	s.battery = 10.0
+	check(s.place("lamp", Vector3(9.5, -2.2, 9), 0.0) and s.lit(s.placed[0]), "cabe en un túnel, y ahí se enciende de día")
+
+	# Vibrador: baja la cuesta sin crear ni quitar arena, y se detiene solo.
+	s = GameState.new()
+	s.stock.merge({panel = 1, vibrator = 1}, true)
+	s.place("panel", Vector3(12, 0.3, 11), 0.0)
+	var all := s.field.total_kg()
+	var spot := _at(s, 3.5, 3.5)
+	var drop_before := _at(s, 2.3, 2.3).y - _at(s, 4.9, 4.9).y
+	check(s.place("vibrator", spot + Vector3(0, 0.3, 0), 0.0) and not s.vibrating(s.placed[1]), "sin batería no vibra")
+	s.battery = 2000.0
+	for i in 600:
+		s.tick(1.0 / 60)
+	check(not s.vibrating(s.placed[1]) and s.battery < 1420.0 and s.battery > 1380.0, "vibra 5 s, gasta 600 J y se detiene (%.0f J)" % s.battery)
+	var drop_after := _at(s, 2.3, 2.3).y - _at(s, 4.9, 4.9).y
+	print("El vibrador deja una cuesta de %.2f m en %.2f m" % [drop_before, drop_after])
+	check(drop_after < drop_before * 0.65, "la cuesta se tiende")
+	check(absf(s.field.total_kg() - all) < 0.5 and s.removed == 0.0, "sacudir solo cambia la arena de sitio")
+
+	# Detector
+	s = GameState.new()
+	s.loose.clear()
+	check(s.metal_near(Vector3(9, 0, 9)) == 0.0, "sin detector no hay señal")
+	s.money = 12.0
+	check(s.buy("detector") and s.loose.size() == GameState.CRATES_PER_DETECTOR, "comprarlo revela contenedores enterrados")
+	var crate := s.loose[0]
+	for drop in s.loose:
+		check(s.field.surface(drop.pos) > drop.pos.y + 0.45, "están tapados por la arena")
+	check(s.metal_near(crate.pos + Vector3(1, 5, 0)) > s.metal_near(crate.pos + Vector3(3, 0, 0)), "la señal sube al acercarse")
+	s.tick(0.1)
+	check(crate.pos.y < -0.9, "enterrados, no se mueven")
+	for drop in s.loose:
+		drop.hits = 0
+	check(s.metal_near(crate.pos) == 0.0, "los abiertos no dan señal")
 
 
 ## Cava por x, de lado a lado width palas. Devuelve los kg.

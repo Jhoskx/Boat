@@ -16,7 +16,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Estado actual
 
-- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 5 mejoras, paneles solares, molinos y pala a motor, kiosko con tienda por categorías, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
+- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 5 mejoras, paneles solares, molinos, pala a motor, lámpara, vibrador y detector, kiosko con tienda por categorías, inventario con silueta, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
 - Simulación: 260 a 300 paladas, 27 a 30 viajes, 10 minutos y 1 o 2 eventos de clima; a mano será algo más.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
@@ -28,12 +28,11 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - Clima al azar de verdad (decisión del usuario): sin patrón ni conteo de paladas, con descanso de 2 a 4 minutos, y nublarse no anuncia lluvia (llueve 1 de cada 4 veces).
 - Física de la arena lo más realista posible (decisión del usuario): arena 3D, y la seca solo aguanta túneles estrechos o hondos. Si sepulta al jugador, reaparece pagando el 20 % de su dinero: duele siempre y nunca deja sin poder seguir. El sol y las nubes están en el modelo porque las herramientas futuras necesitarán energía.
 - La tormenta dura de 30 a 70 s y devuelve del 5 al 12 % de lo quitado, sin tope (el usuario la quiso más fuerte). No toca el dinero, y la lona salva una zona: difícil, pero justo.
-- Unas 200 acciones por etapa: crece lo que mueve cada acción, no el número de clics.
 - Modelo y vista, por componentes (decisión del usuario): reglas comprobables sin gráficos y guardado en un solo sitio.
-- La duna pesa 2.200 kg y la meta es 2.000, para no buscar los últimos granos. Se dibuja más voluminosa que su peso real, para que cada palada se note.
 - La primera palada es de 4 kg y vale 25 centavos (decisiones del usuario): $ 0,0625 por kg.
 - La pala a motor ayuda poco (de 1,15 a 1,5 veces más rápida) y es cara: con 2,6 veces, al usuario se le acababa el juego demasiado pronto.
 - Paneles y molinos se colocan donde se quiera, sin límite, y el molino es más caro porque también sirve de noche (decisión del usuario). Cada uno encarece el siguiente.
+- Herramientas de la fase 2 elegidas con el usuario (lista en `PENDIENTES.md`): cada una resuelve un problema distinto, no es otra pala más rápida. La cinta va en la fase 2 porque en la 1 quitaría los viajes, que son casi todo lo que dura.
 - Todo se compra en un menú con categorías: los puestos en forma de cubo le parecían feos.
 - Un puntal cuesta $ 1 y, como todo lo que se coloca, se recupera: equivocarse de sitio no castiga. No estorba al andar, porque en un túnel estrecho cerraría el paso.
 - Solo la rueda pide piezas, y hay un contenedor por objeto: nadie se queda atascado por mala suerte.
@@ -42,15 +41,13 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 - En la pantalla principal el juego está en pausa: lo que se dibuja en `_process()` no aparece. Dibujar también en `_ready()`.
 - La arena no cae en bolas (lo corrigió el usuario): seca, granos finos; mojada, un pedazo compacto que no rueda.
-- Un techo que cuelga no puede contar como apoyo de otro: deja flecos de arena flotando.
 - El ruido sin filtrar suena a lata: los sonidos de arena pasan por `_rough()` en `effects.gd`. Al cavar siempre caen bloques sueltos: solo tiembla y retumba si caen muchos (`BIG_FALL`).
 - El disco del sol de Godot sale negro con una luz suave: el sol y la luna son una malla propia en `weather.gd`.
-- La carretilla alcanzaba 6 m y la pala se movía sin recoger nada: ahora 12 m, y si no puede cavar, no se mueve y avisa en naranja.
 - Las pruebas usan sus propios archivos de guardado, distintos en cada ejecución, para no pisar la partida real, y siempre con límite de tiempo: si fallan a medias, se cuelgan.
 
 ## Migración de datos
 
-- Formato 8 (arena 3D comprimida y cosas colocadas). Las del 2 al 7 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
+- Formato 9 (arena 3D comprimida y cosas colocadas). Las del 2 al 8 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 

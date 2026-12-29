@@ -13,6 +13,7 @@ var player: Player
 var effects: Effects
 var held_view := Node3D.new()
 var shown_item := ""
+var beep_wait := 0.0
 var shown := {} # nodo -> dato de cada contenedor u objeto en el suelo
 
 
@@ -25,7 +26,12 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> v
 	player.camera.add_child(held_view)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if shown.size() < state.loose.size(): # contenedores nuevos
+		for drop in state.loose:
+			if not shown.values().any(func(other: Dictionary) -> bool: return is_same(other, drop)):
+				add_crate(drop)
+	_beep(delta)
 	for node: Node3D in shown:
 		node.position.y = shown[node].pos.y + (0.0 if shown[node].hits > 0 else 0.1) # caen si se quedan sin arena debajo
 	if shown_item == state.held_item:
@@ -35,6 +41,15 @@ func _process(_delta: float) -> void:
 		c.queue_free()
 	if shown_item:
 		_make_item(held_view, shown_item)
+
+
+## El detector pita más seguido cuanto más cerca está un contenedor.
+func _beep(delta: float) -> void:
+	beep_wait -= delta
+	var near := state.metal_near(player.position) if player.detecting else 0.0
+	if near > 0.0 and beep_wait <= 0.0:
+		beep_wait = lerpf(1.3, 0.14, near)
+		effects.play("beep")
 
 
 ## Coloca lo que dicen las reglas.

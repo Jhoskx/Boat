@@ -4,7 +4,7 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 8 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 9 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 const SAVED := ["time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery"]
 
@@ -17,6 +17,9 @@ const HITS_TO_OPEN := 3
 const RESCUE_SHARE := 0.2 # parte del dinero que cuesta reaparecer
 const DIG_ENERGY := 150.0 # julios por palada a motor
 const BATTERY_SECONDS := 40.0 # segundos de potencia máxima que guarda la batería
+const DARK := 0.15 # con menos luz que esta se encienden las lámparas
+const VIBRATOR_SECONDS := 5.0 # lo que sacude cada vez que se clava
+const CRATES_PER_DETECTOR := 4
 const CAMP_Z := 18.5 # desde aquí está el kiosko
 const PROP_TALL := Vector2(0.7, 3.0) # m que puede medir un puntal
 const CRATE_HALF := 0.45 # media altura de un contenedor
@@ -44,19 +47,22 @@ const STORM_CRATE_CHANCE := 0.5
 
 ## Las claves de UPGRADES e ITEMS identifican cada cosa en la partida: no las renombres.
 ## El efecto de cada nivel es base × factor^nivel.
-const FROM_NOTHING := ["tarp", "motor"] # en el nivel 0 no se tienen
+const FROM_NOTHING := ["tarp", "motor", "detector"] # en el nivel 0 no se tienen
 const UPGRADES := {
 	shovel = {name = "Pala", unit = "kg", base = 4.0, factor = 1.35, cost = 3.0, growth = 1.7, parts = 0, max = 7},
 	barrow = {name = "Carretilla", unit = "kg", base = 40.0, factor = 1.4, cost = 5.0, growth = 1.7, parts = 0, max = 7},
 	wheel = {name = "Rueda", unit = "m/s", base = 3.0, factor = 1.25, cost = 5.0, growth = 1.7, parts = 1, max = 4},
 	tarp = {name = "Lona", unit = "m", base = 1.6, factor = 1.25, cost = 3.0, growth = 1.7, parts = 0, max = 4},
 	motor = {name = "Pala a motor", unit = "×", base = 1.15, factor = 1.1, cost = 15.0, growth = 1.8, parts = 0, max = 4},
+	detector = {name = "Detector de metales", unit = "m", base = 5.0, factor = 1.4, cost = 12.0, growth = 2.0, parts = 0, max = 3},
 }
-## Se compran por unidades y se colocan donde se quiera. watts es la potencia máxima.
+## Se compran por unidades y se colocan donde se quiera. watts es la potencia máxima que da; uses, la que gasta encendido.
 const BUILDABLES := {
 	prop = {name = "Puntal", many = "Puntales", cost = 1.0, growth = 1.0, watts = 0.0, tall = 0.0},
 	panel = {name = "Panel solar", many = "Paneles", cost = 6.0, growth = 1.5, watts = 60.0, tall = 0.9},
 	turbine = {name = "Molino de viento", many = "Molinos", cost = 18.0, growth = 1.5, watts = 90.0, tall = 3.0},
+	lamp = {name = "Lámpara", many = "Lámparas", cost = 2.0, growth = 1.0, watts = 0.0, tall = 0.8, uses = 5.0},
+	vibrator = {name = "Vibrador", many = "Vibradores", cost = 10.0, growth = 1.5, watts = 0.0, tall = 1.1, uses = 120.0},
 }
 ## parts = piezas que da si lo desmontas en vez de venderlo.
 const ITEMS := {
@@ -75,7 +81,7 @@ var money := 0.0
 var parts := 0
 var digs := 0
 var trips := 0
-var levels := {shovel = 0, barrow = 0, wheel = 0, tarp = 0, motor = 0}
+var levels := {shovel = 0, barrow = 0, wheel = 0, tarp = 0, motor = 0, detector = 0}
 ## Contenedores y objetos: {item, hits, pos}. Con hits > 0 es un contenedor cerrado.
 var loose: Array[Dictionary] = []
 var held_item := "" # vacío: nada en la mano
@@ -88,8 +94,8 @@ var barrow_yaw := 0.0
 var weather := {kind = "clear", left = 0.0, kg = 0.0, drifts = [], clouds = 0.1, goal = 0.1, shift = 40.0, wet = 0.0}
 var tarp_pos := Vector3.ZERO
 var tarp_on := false
-var placed: Array[Dictionary] = [] # {kind, pos, tall, yaw}, con pos en el suelo
-var stock := {prop = 0, panel = 0, turbine = 0} # lo que lleva el jugador sin colocar
+var placed: Array[Dictionary] = [] # {kind, pos, tall, yaw}, con pos en el suelo. Un vibrador lleva left: segundos que le quedan
+var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0} # lo que lleva el jugador sin colocar
 var breeze := FastNoiseLite.new()
 var battery := 0.0 # julios
 var active := 0.0 # segundos hasta considerar quieto al jugador
@@ -176,6 +182,8 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		data = data.merged({version = 8, placed = things, stock = {prop = data.get("prop_stock"), panel = old_levels.get("panel", 0), turbine = 0}}, true)
 		old_levels.erase("panel")
 		data.levels = old_levels
+	if data.get("version") == 8 and data.get("levels") is Dictionary and data.get("stock") is Dictionary: # sin lámparas, vibradores ni detector
+		data = data.merged({version = 9, levels = data.levels.merged({detector = 0}), stock = data.stock.merged({lamp = 0, vibrator = 0})}, true)
 	return data
 
 
@@ -192,10 +200,11 @@ func tick(delta: float) -> String:
 	active -= delta
 	_tick_sky(delta)
 	if active > 0.0: # con el jugador quieto no se carga: nada avanza solo
-		battery = minf(battery_size(), battery + power() * delta)
+		battery = clampf(battery + (power() - _lamps_use()) * delta, 0.0, battery_size())
 	var event := _tick_weather(delta)
 	if absf(field.wetness - weather.wet) > 0.03 or weather.wet in [0.0, 1.0] and field.wetness != weather.wet:
 		field.wetness = weather.wet
+	_run_vibrators(delta)
 	field.settle()
 	_drop_loose(delta)
 	_drop_placed(delta)
@@ -320,6 +329,31 @@ func _uncover_crate() -> void:
 			return
 
 
+## Contenedores hondos, fuera de la duna: sin el detector no hay forma de saber dónde están.
+func _bury_crates() -> void:
+	var left := CRATES_PER_DETECTOR
+	for attempt in 400:
+		var pos := Vector3(randf_range(-14.5, 14.5), 0, randf_range(-12.5, 12.5))
+		var free := Vector2(pos.x, pos.z).length() > SandField.RADIUS + 1.0 and field.surface(pos) > -0.3
+		for drop in loose:
+			free = free and Vector2(drop.pos.x - pos.x, drop.pos.z - pos.z).length() > 2.5
+		if free:
+			pos.y = -randf_range(1.0, 2.6)
+			loose.append({item = ITEMS.keys().pick_random(), hits = HITS_TO_OPEN, pos = pos})
+			left -= 1
+			if left == 0:
+				return
+
+
+## Señal del detector, de 0 a 1, según lo cerca que esté un contenedor enterrado. No dice a qué hondura.
+func metal_near(point: Vector3) -> float:
+	var best := 0.0
+	for drop in loose:
+		if drop.hits > 0 and field.surface(drop.pos) > drop.pos.y + CRATE_HALF and stat("detector") > 0.0:
+			best = maxf(best, 1.0 - Vector2(drop.pos.x - point.x, drop.pos.z - point.z).length() / stat("detector"))
+	return best
+
+
 func covered(point: Vector3) -> bool:
 	return tarp_on and absf(point.y - field.surface(point)) < 0.6 and Vector2(point.x - tarp_pos.x, point.z - tarp_pos.z).length() <= stat("tarp")
 
@@ -371,6 +405,35 @@ func power() -> float:
 	for thing in placed:
 		total += watts(thing)
 	return total
+
+
+## Una lámpara se enciende sola de noche o bajo techo, si queda batería.
+func lit(thing: Dictionary) -> bool:
+	return thing.kind == "lamp" and battery > 0.0 and _in_the_dark(thing)
+
+
+func _in_the_dark(thing: Dictionary) -> bool:
+	return sunlight() < DARK or field.ceiling_above(thing.pos + Vector3(0, thing.tall, 0)) > -INF
+
+
+func _lamps_use() -> float:
+	var total := 0.0
+	for thing in placed:
+		if lit(thing):
+			total += BUILDABLES.lamp.uses
+	return total
+
+
+func vibrating(thing: Dictionary) -> bool:
+	return thing.get("left", 0.0) > 0.0 and battery > 0.0
+
+
+func _run_vibrators(delta: float) -> void:
+	for thing in placed:
+		if vibrating(thing):
+			thing.left -= delta
+			battery = maxf(0.0, battery - BUILDABLES.vibrator.uses * delta)
+			field.shake(thing.pos)
 
 
 func buried(thing: Dictionary) -> bool:
@@ -491,7 +554,13 @@ func fit(kind: String, point: Vector3) -> Dictionary:
 	if kind == "prop":
 		if tall < PROP_TALL.x or tall > PROP_TALL.y:
 			return {}
-	elif tall > 0.0 or point.y - foot.y > 0.7 or point.z > CAMP_Z: # hay techo, es una pared o es el kiosko
+	elif point.z > CAMP_Z: # es el kiosko
+		return {}
+	elif kind in ["lamp", "vibrator"]: # también bajo tierra
+		if tall > 0.0 and tall < BUILDABLES[kind].tall + 0.1:
+			return {}
+		tall = BUILDABLES[kind].tall
+	elif tall > 0.0 or point.y - foot.y > 0.7: # hay techo o es una pared
 		return {}
 	else:
 		tall = BUILDABLES[kind].tall
@@ -507,6 +576,8 @@ func place(kind: String, point: Vector3, yaw: float) -> bool:
 	if stock[kind] == 0 or not thing:
 		return false
 	thing.yaw = yaw
+	if kind == "vibrator":
+		thing.left = VIBRATOR_SECONDS
 	stock[kind] -= 1
 	placed.append(thing)
 	_set_posts()
@@ -551,4 +622,6 @@ func buy(id: String) -> bool:
 	money -= cost(id)
 	parts -= UPGRADES[id].parts
 	levels[id] += 1
+	if id == "detector":
+		_bury_crates()
 	return true

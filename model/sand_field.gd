@@ -22,6 +22,8 @@ const ROOFS_PER_STEP := 40
 const THIN := 3 # un techo de menos bloques cae sin avisar
 const CREAK_STEPS := Vector2i(90, 240) # lo que cruje un techo antes de caer, a 60 pasos por segundo
 const MAX_NEWS := 12
+const SHAKEN := 0.3 # parte de su aguante que conserva la arena sacudida
+const SHAKE_REACH := 12 # bloques alrededor de un vibrador
 const POST_REACH := 6 # bloques de techo que sostiene un puntal a su alrededor
 ## Puente del barco, enterrado en el centro. Sigue hacia abajo hasta el fondo.
 const HOUSE := Vector3(5.5, 1.0, 4.5)
@@ -42,6 +44,7 @@ var awake := {} # bloques que podrían resbalar
 var flowing := PackedByteArray() # columnas que ya van cayendo
 var roofs := {} # bloque con hueco debajo -> paso en que cae, o -1 si aguanta
 var posts := {} # columna con un puntal -> bloque del techo en el que se apoya
+var shaken := {} # columna -> paso en que deja de vibrar
 var step := 0
 ## Novedades para la vista: arena que resbala (desde, hasta), techos que caen y techos que crujen.
 var slides: Array[PackedVector3Array] = []
@@ -249,6 +252,21 @@ func _drop_on(v: int, amount: float) -> float:
 	return amount - left
 
 
+## Sacude la arena de alrededor: las cuestas caen con menos pendiente y los techos aguantan menos.
+func shake(point: Vector3) -> void:
+	var center := column(point)
+	if center < 0:
+		return
+	for dz in range(-SHAKE_REACH, SHAKE_REACH + 1):
+		for dx in range(-SHAKE_REACH, SHAKE_REACH + 1):
+			var x := center % NX + dx
+			var z := center / NX + dz
+			if dx * dx + dz * dz <= SHAKE_REACH * SHAKE_REACH and x >= 0 and z >= 0 and x < NX and z < NZ:
+				var c := z * NX + x
+				shaken[c] = step + 10
+				awake[c * NY + top_row[c]] = true
+
+
 ## Una pisada: hunde un poco la arena, la aparta a los lados, suelta las cuestas empinadas y puede romper un techo fino.
 ## Pisar otra vez el mismo hoyo no lo hunde más.
 func press(point: Vector3, depth: float) -> void:
@@ -394,6 +412,9 @@ func moving() -> bool:
 
 func settle() -> void:
 	step += 1
+	for c: int in shaken.keys():
+		if shaken[c] < step:
+			shaken.erase(c)
 	_settle_tops()
 	_settle_roofs()
 
@@ -439,6 +460,10 @@ func _settle_tops() -> void:
 		var x := c % NX
 		var z := c / NX
 		var limit := rest if flowing[c] else hold
+		var goal := rest
+		if shaken.has(c):
+			goal = rest * SHAKEN
+			limit = goal
 		var moved := false
 		for side in AROUND:
 			if fill[v] <= 0.0:
@@ -460,7 +485,7 @@ func _settle_tops() -> void:
 			var fall := y + fill[v] - low - fill[to]
 			if fall <= limit * run:
 				continue
-			var amount := minf(fill[v], (fall - rest * run) * FLOW)
+			var amount := minf(fill[v], (fall - goal * run) * FLOW)
 			if amount < 0.001 and amount < fill[v]: # un resto así de pequeño sí cae entero
 				continue
 			amount = _drop_on(to, amount)
@@ -492,7 +517,7 @@ func _settle_roofs() -> void:
 		var thick := 1
 		while thick < 12 and v % NY + thick < NY and fill[v + thick] > 0.0:
 			thick += 1
-		var reach := _roof_reach(thick)
+		var reach := _roof_reach(thick) * (SHAKEN if shaken.has(v / NY) else 1.0)
 		if _held(v, reach if state < 0 else reach * 0.6):
 			roofs[v] = -1
 		elif state < 0:

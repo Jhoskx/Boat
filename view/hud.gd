@@ -48,8 +48,8 @@ func _ready() -> void:
 	for l: Label in [prompt, message]:
 		l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.offset_top = -90
-	message.offset_top = -220
+	prompt.offset_top = -155
+	message.offset_top = -270
 	for bar: ProgressBar in [barrow_bar, goal_bar]:
 		bar.show_percentage = false
 		bar.max_value = 1.0
@@ -66,11 +66,15 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	stats.text = "$ %s\nPiezas: %d%s\nCarretilla: %s de %s" % [money(state.money), state.parts, _stock_text(), weight(state.load_kg), weight(state.stat("barrow"))]
+	stats.text = "$ %s\nPiezas: %d\nCarretilla: %s de %s" % [money(state.money), state.parts, weight(state.load_kg), weight(state.stat("barrow"))]
 	barrow_bar.value = state.load_kg / state.stat("barrow")
-	power.visible = state.battery_size() > 0.0
-	if power.visible:
+	power.text = ""
+	if state.battery_size() > 0.0:
 		power.text = "Batería: %d %%    Sol: %d %%    Viento: %d %%" % [100.0 * state.battery / state.battery_size(), 100.0 * state.sunlight(), 100.0 * state.wind()]
+	if state.levels.detector > 0:
+		var bars := ceili(state.metal_near(player.position) * 8.0)
+		power.text += "\nT: detector  " + ("■".repeat(bars) + "□".repeat(8 - bars) if player.detecting else "apagado")
+	power.text = power.text.strip_edges()
 	goal.text = "ETAPA 1: EL MÁSTIL\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
 		weight(state.removed), weight(GameState.GOAL_KG), weight(GameState.TOTAL_KG - state.removed)]
 	goal_bar.value = state.removed / GameState.GOAL_KG
@@ -83,28 +87,22 @@ func _prompt_text() -> String:
 	var target := player.target()
 	if player.pushing and not (target and target.works_pushing):
 		return "E: soltar la carretilla"
+	if player.can_aim_placement():
+		return _place_text()
 	if state.covered(player.ray.get_collision_point()) and player.aims_at_dune():
 		return "Q: recoger la lona"
 	if target:
-		return "    ".join([target.prompt.call(), _place_text()]).strip_edges()
+		return target.prompt.call()
 	if state.held_item:
 		return "Llévalo al kiosko"
-	return ("Q: poner aquí la lona    " if state.levels.tarp > 0 and player.aims_at_dune() else "") + _place_text()
+	return "Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else ""
 
 
 func _place_text() -> String:
-	var kind := player.choice()
-	if not kind:
-		return ""
-	return "F: poner %s" % GameState.BUILDABLES[kind].name.to_lower() + ("    R: cambiar" if player.options().size() > 1 else "")
-
-
-func _stock_text() -> String:
-	var text := ""
-	for kind: String in state.stock:
-		if state.stock[kind] > 0:
-			text += "    %s: %d" % [GameState.BUILDABLES[kind].many, state.stock[kind]]
-	return text
+	var thing: String = GameState.BUILDABLES[player.selected].name.to_lower()
+	if player.placement():
+		return "Clic: poner %s    %d: volver a la pala" % [thing, player.carried().find(player.selected) + 1]
+	return "Aquí no cabe: el puntal va dentro de un túnel" if player.selected == "prop" else "Aquí no cabe: %s" % thing
 
 
 func say(text: String, seconds: float) -> void:

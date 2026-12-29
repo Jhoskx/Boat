@@ -13,8 +13,9 @@ const DIM := Color(0.72, 0.75, 0.82)
 const OBJECTS := "Objetos"
 const CATEGORIES := {
 	"Cavar y llevar": ["shovel", "barrow", "wheel", "motor"],
-	"Energía": ["panel", "turbine"],
-	"Protección": ["prop", "tarp"],
+	"Energía y luz": ["panel", "turbine", "lamp"],
+	"Arena y túneles": ["prop", "vibrator", "tarp"],
+	"Buscar": ["detector"],
 	OBJECTS: [],
 }
 const ABOUT := {
@@ -25,6 +26,9 @@ const ABOUT := {
 	tarp = "Protege una zona de las tormentas. Se pone con Q.",
 	prop = "Sostiene el techo de un túnel.",
 	panel = "60 W a pleno sol. De noche, nada.",
+	lamp = "Se enciende sola de noche y en los túneles. Gasta 5 W.",
+	vibrator = "Sacude 5 s: tira las cuestas, y también los túneles.",
+	detector = "Pita cerca de lo enterrado. Cada nivel revela 4 contenedores.",
 	turbine = "90 W a todo viento, también de noche.",
 }
 
@@ -137,7 +141,7 @@ func _upgrade_row(id: String) -> void:
 
 func _buildable_row(id: String) -> void:
 	var placed := state.owned(id) - int(state.stock[id])
-	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. F lo pone, E lo recoge." % [ABOUT[id], state.stock[id], placed],
+	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. Aparece en tu inventario." % [ABOUT[id], state.stock[id], placed],
 		"$ %s" % Hud.money(state.buildable_cost(id)), state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
 
 

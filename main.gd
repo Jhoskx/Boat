@@ -12,6 +12,7 @@ const Ship = preload("res://view/ship.gd")
 const Sand = preload("res://view/sand.gd")
 const Barrow = preload("res://view/barrow.gd")
 const Loot = preload("res://view/loot.gd")
+const Inventory = preload("res://view/inventory.gd")
 const Shop = preload("res://view/shop.gd")
 const Camp = preload("res://view/camp.gd")
 const Grains = preload("res://view/grains.gd")
@@ -39,6 +40,7 @@ var grains := Grains.new(state)
 var sand := Sand.new(state, player, effects, grains)
 var barrow := Barrow.new(state, player)
 var loot := Loot.new(state, player, effects)
+var inventory := Inventory.new(state, player)
 var shop := Shop.new(state, player, effects)
 var camp := Camp.new(state, player, effects, hud, shop)
 var tarp := Tarp.new(state)
@@ -54,7 +56,7 @@ func _ready() -> void:
 	settings.load_file()
 	var loaded := SaveFile.load_into(state)
 	_build_world()
-	for part: Node in [effects, ship, grains, sand, tarp, placed, weather, loot, camp, player, barrow, hud, shop, menu, title]:
+	for part: Node in [effects, ship, grains, sand, tarp, placed, weather, loot, camp, player, barrow, hud, inventory, shop, menu, title]:
 		add_child(part)
 	was_done = state.stage_done()
 	loot.restore()
@@ -114,6 +116,7 @@ func _show_title(has_game: bool, warning := "") -> void:
 	menu.visible = false
 	menu.set_process_unhandled_input(false)
 	hud.visible = false
+	inventory.visible = false
 	player.visible = false
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -124,6 +127,7 @@ func _play() -> void:
 	title.visible = false
 	menu.set_process_unhandled_input(true)
 	hud.visible = true
+	inventory.visible = true
 	player.visible = true
 	player.camera.make_current()
 	menu.close()
