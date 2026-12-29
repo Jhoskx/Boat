@@ -22,6 +22,7 @@ const ROOFS_PER_STEP := 40
 const THIN := 3 # un techo de menos bloques cae sin avisar
 const CREAK_STEPS := Vector2i(90, 240) # lo que cruje un techo antes de caer, a 60 pasos por segundo
 const MAX_NEWS := 12
+const POST_REACH := 6 # bloques de techo que sostiene un puntal a su alrededor
 ## Puente del barco, enterrado en el centro. Sigue hacia abajo hasta el fondo.
 const HOUSE := Vector3(5.5, 1.0, 4.5)
 const AROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
@@ -40,6 +41,7 @@ var version := 0
 var awake := {} # bloques que podrían resbalar
 var flowing := PackedByteArray() # columnas que ya van cayendo
 var roofs := {} # bloque con hueco debajo -> paso en que cae, o -1 si aguanta
+var posts := {} # columna con un puntal -> bloque del techo en el que se apoya
 var step := 0
 ## Novedades para la vista: arena que resbala (desde, hasta), techos que caen y techos que crujen.
 var slides: Array[PackedVector3Array] = []
@@ -136,6 +138,17 @@ func ground_at(point: Vector3) -> float:
 		while y > solid[c] and fill[c * NY + y] <= 0.0:
 			y -= 1
 	return ORIGIN.y + maxf(y + fill[c * NY + y], solid[c]) * CELL
+
+
+## Altura del techo de arena que hay sobre un punto despejado, o -INF si encima está el cielo.
+func ceiling_above(point: Vector3) -> float:
+	var c := column(point)
+	if c < 0:
+		return -INF
+	for y in range(maxi(0, floori((point.y - ORIGIN.y) / CELL)), NY):
+		if fill[c * NY + y] > 0.0:
+			return ORIGIN.y + y * CELL
+	return -INF
 
 
 func total_kg() -> float:
@@ -502,6 +515,9 @@ func _held(v: int, reach: float) -> bool:
 	var y := v % NY
 	var x := v / NY % NX
 	var z := v / NY / NX
+	for c: int in posts:
+		if absi(posts[c] - y) <= 2 and Vector2i(c % NX - x, c / NX - z).length_squared() <= POST_REACH * POST_REACH:
+			return true
 	var overhang := reach / 3.0 * wetness
 	for axis in 4:
 		var sides := 0

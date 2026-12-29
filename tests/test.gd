@@ -100,14 +100,14 @@ func _test_save() -> void:
 	var copy := GameState.new()
 	check(SaveFile.load_into(copy) == SaveFile.Result.OK and copy.to_dict() == s.to_dict(), "la partida cargada es igual a la guardada")
 
-	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}]:
+	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {props = [{pos = 3}]}]:
 		var data := s.to_dict()
 		data.merge(change, true)
 		var fresh := GameState.new()
 		check(not fresh.from_dict(data) and fresh.money == 0.0, "se rechazan datos no válidos: %s" % change)
 
 	# Partidas de las versiones 2, 3 y 4: rejillas de alturas
-	for version in [2, 3, 4]:
+	for version in [2, 3, 4]: # la 5 solo no tenía puntales
 		var side := 69 if version == 4 else 35
 		var old := s.to_dict().duplicate(true)
 		old.version = version
@@ -127,6 +127,13 @@ func _test_save() -> void:
 		check(copy.from_dict(old) and copy.removed == s.removed and copy.levels.barrow == 3, "se convierte una partida de la versión %d" % version)
 		check(absf(copy.field.total_kg() + copy.removed - all) < 1.0, "la arena convertida pesa lo mismo")
 		check(absf(copy.field.surface(Vector3(0.6, 0, -4)) - s.field.surface(Vector3(0.6, 0, -4))) < 0.12, "y conserva su forma")
+
+	var five := s.to_dict().duplicate(true)
+	five.version = 5
+	five.erase("props")
+	five.erase("prop_stock")
+	copy = GameState.new()
+	check(copy.from_dict(five) and copy.sand == s.sand and copy.props.is_empty(), "se convierte una partida de la versión 5")
 
 	_write(func(file: FileAccess) -> void: file.store_var({version = 1, distance = 15.6}))
 	check(SaveFile.load_into(GameState.new()) == SaveFile.Result.OUTDATED, "se reconoce una partida de la versión anterior")
@@ -322,6 +329,31 @@ func _test_tunnels() -> void:
 	print("Túnel de cuatro palas: %d tramos abiertos mojado, %d al secarse" % [before, _open(s)])
 	check(_open(s) < before, "al secarse se derrumba")
 	check(absf(s.field.total_kg() + dug - all) < 0.5 and not s.field.moving(), "el derrumbe conserva la arena y termina")
+
+	# Puntales: el mismo túnel, al secarse, aguanta. Sin ellos, cae.
+	s = GameState.new()
+	check(not s.buy_prop(), "sin dinero no hay puntales")
+	s.money = 5.0
+	for i in 5:
+		s.buy_prop()
+	check(s.money == 0.0 and s.prop_stock == 5, "se compran cinco puntales")
+	check(not s.place_prop(Vector3(9, 0.5, 9), 0.0) and s.prop_stock == 5, "al aire libre no se ponen")
+	s.field.wetness = 1.0
+	_tunnel(s, 4)
+	for i in 5:
+		check(s.place_prop(Vector3(8.0 + i * 0.85, -2, 9), 0.0), "cabe un puntal")
+	check(not s.place_prop(Vector3(8.1, -2, 9), 0.0), "no se ponen dos juntos ni sin tenerlos")
+	s.field.wetness = 0.0
+	for i in 1500:
+		s.field.settle()
+	check(_open(s) == 5, "con puntales, el túnel seco aguanta (%d de 5 tramos)" % _open(s))
+	var copy := GameState.new()
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.props.size() == 5 and copy.field.posts == s.field.posts, "los puntales se guardan y siguen sosteniendo")
+	while s.props:
+		s.take_prop(s.props[0])
+	for i in 1500:
+		s.field.settle()
+	check(s.prop_stock == 5 and _open(s) < 5, "al quitarlos se derrumba (%d de 5 tramos)" % _open(s))
 
 	# Pisadas
 	s = GameState.new()

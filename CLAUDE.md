@@ -43,6 +43,7 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `barrow.gd`: carretilla.
   - `camp.gd`: puestos de venta, desguace y mejoras.
   - `tarp.gd`: lona sobre la duna.
+  - `props.gd`: puntales de madera.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
   - `weather.gd`: día y noche, nubes, lluvia y tormentas, con su luz y su sonido.
   - `loot.gd`: contenedores y objetos, enterrados y en la mano.
@@ -81,6 +82,7 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 - **Avalanchas (`_settle_tops`)**: una cuesta aguanta hasta `DRY_HOLD` (38°) y, si empieza a caer, no para hasta `DRY_REST` (34°); mojada aguanta mucho más. Solo recorre los bloques de `awake`.
 - **Derrumbes (`_settle_roofs`)**: `roofs` guarda los bloques con hueco debajo. Un techo necesita apoyo en dos lados opuestos, como un arco, a una distancia que crece con su grosor y con la humedad (`_roof_reach`). Si no lo tiene, cruje unos segundos y cae.
+- **Puntales (`posts`)**: cada uno sostiene el techo hasta `POST_REACH` bloques a su alrededor, también si ya crujía. `GameState.props` guarda los puestos y `_set_posts()` los pasa a la arena: llámala tras cualquier cambio. Si se cava debajo, bajan y dejan de sostener.
 - **Pisadas (`press`)**: hunden y apartan la arena, sueltan cuestas empinadas y rompen techos finos.
 - `surface()` da lo más alto de la columna; dentro de un túnel usa `ground_at()`.
 - `slides`, `falls` y `creaks` son novedades para que las vistas suelten granos y suenen.
@@ -117,4 +119,4 @@ Las claves de `ITEMS` y `UPGRADES` (`"sofa"`, `"shovel"`) son identificadores qu
 
 ### Coordenadas
 
-1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar está al fondo, en −Z, y los puestos detrás, en `z = 20`. Los puestos miran al revés, así que su orden en X está invertido. La arena que se puede cavar ocupa x de −16 a 16 y z de −14 a 14; fuera, el suelo es fijo. Está en la capa de colisión 2, para que la carretilla no la tome por una pared.
+1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar está al fondo, en −Z, y los puestos detrás, en `z = 20`. Los puestos miran al revés, así que su orden en X está invertido. La arena que se puede cavar ocupa x de −16 a 16 y z de −14 a 14; fuera, el suelo es fijo. Está en la capa de colisión 2, para que la carretilla no la tome por una pared. Los puntales están en la 3: se pueden apuntar, pero no cierran el paso.

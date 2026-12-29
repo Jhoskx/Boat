@@ -44,7 +44,7 @@ func _init(game_state: GameState, the_settings: Settings) -> void:
 	settings = the_settings
 	position = CAMP
 	collision_mask = 3 # la arena está en la capa 2
-	ray.collision_mask = 3
+	ray.collision_mask = 7 # los puntales están en la capa 3
 	capsule.radius = 0.35
 	capsule_node.shape = capsule
 	add_child(capsule_node)
@@ -149,6 +149,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			_interact()
 		elif event.physical_keycode == KEY_Q and aims_at_dune():
 			state.toggle_tarp(ray.get_collision_point())
+		elif event.physical_keycode == KEY_F and can_prop():
+			state.touch()
+			state.place_prop(_prop_point(), rotation.y)
+
+
+## Si puede poner un puntal donde apunta.
+func can_prop() -> bool:
+	return state.prop_stock > 0 and not hands_busy() and ray.is_colliding() and not state.prop_at(_prop_point()).is_empty()
+
+
+## Un poco separado de la pared, el suelo o el techo que señala.
+func _prop_point() -> Vector3:
+	return ray.get_collision_point() + ray.get_collision_normal() * 0.3
 
 
 ## Si apunta a la zona de la duna, donde se puede poner la lona.

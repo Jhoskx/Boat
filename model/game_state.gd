@@ -4,9 +4,9 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 5 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 6 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
-const SAVED := ["time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on"]
+const SAVED := ["time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "props", "prop_stock"]
 
 const TOTAL_KG := 1_000_000_000.0 # todo el juego
 const GOAL_KG := 2000.0 # etapa 1
@@ -15,6 +15,8 @@ const PRICE := 0.0625 # $ por kg: la primera palada (4 kg) vale 25 centavos
 const BARROW_REACH := 12.0 # distancia a la que la pala alcanza la carretilla
 const HITS_TO_OPEN := 3
 const RESCUE_SHARE := 0.2 # parte del dinero que cuesta reaparecer
+const PROP_PRICE := 1.0
+const PROP_TALL := Vector2(0.7, 3.0) # m que puede medir un puntal
 const CRATE_HALF := 0.45 # media altura de un contenedor
 
 const DAY_SECONDS := 600.0
@@ -76,6 +78,8 @@ var barrow_yaw := 0.0
 var weather := {kind = "clear", left = 0.0, kg = 0.0, drifts = [], clouds = 0.1, goal = 0.1, shift = 40.0, wet = 0.0}
 var tarp_pos := Vector3.ZERO
 var tarp_on := false
+var props: Array[Dictionary] = [] # puntales puestos: {pos, tall, yaw}, con pos en el suelo
+var prop_stock := 0 # los que lleva el jugador
 var active := 0.0 # segundos hasta considerar quieto al jugador
 var field := SandField.new(DUNE_KG)
 var sand: PackedByteArray: # comprimida, para guardarla
@@ -119,11 +123,15 @@ func from_dict(data: Dictionary) -> bool:
 	for drop: Variant in data.loose:
 		if not (drop is Dictionary and ITEMS.has(drop.get("item")) and drop.get("hits") is int and drop.get("pos") is Vector3):
 			return false
+	for prop: Variant in data.props:
+		if not (prop is Dictionary and prop.get("pos") is Vector3 and prop.get("tall") is float and prop.get("yaw") is float):
+			return false
 	for key: String in SAVED:
-		if key == "loose":
-			loose.assign(data.loose)
+		if key in ["loose", "props"]:
+			get(key).assign(data[key])
 		else:
 			set(key, data[key])
+	_set_posts()
 	return true
 
 
@@ -139,6 +147,8 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		if old is PackedFloat32Array and old.size() in [35 * 35, 69 * 69] and data.get("removed") is float:
 			var blocks := field.from_heights(old, roundi(sqrt(old.size())), DUNE_KG - data.removed)
 			data = data.merged({version = 5, sand = blocks.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)}, true)
+	if data.get("version") == 5: # sin puntales
+		data = data.merged({version = 6, props = [], prop_stock = 0}, true)
 	return data
 
 
@@ -159,6 +169,7 @@ func tick(delta: float) -> String:
 		field.wetness = weather.wet
 	field.settle()
 	_drop_loose(delta)
+	_drop_props(delta)
 	return event
 
 
@@ -355,6 +366,7 @@ func _drop_loose(delta: float) -> void:
 		if drop.pos.y > ground + 0.01:
 			drop.pos.y = move_toward(drop.pos.y, ground, delta * 4.0)
 
+
 ## Golpea un contenedor. Devuelve true si se abre.
 func hit_crate(crate: Dictionary) -> bool:
 	crate.hits -= 1
@@ -379,6 +391,60 @@ func dismantle() -> bool:
 	parts += ITEMS[held_item].parts
 	held_item = ""
 	return true
+
+
+# --- Puntales ---
+
+func buy_prop() -> bool:
+	if money < PROP_PRICE:
+		return false
+	money -= PROP_PRICE
+	prop_stock += 1
+	return true
+
+
+## El puntal que cabe en un punto despejado bajo un techo de arena, o vacío si no cabe.
+func prop_at(point: Vector3) -> Dictionary:
+	var foot := Vector3(point.x, field.ground_at(point), point.z)
+	var tall := field.ceiling_above(point) - foot.y
+	if foot.y > point.y or tall < PROP_TALL.x or tall > PROP_TALL.y:
+		return {}
+	for prop in props:
+		if Vector2(prop.pos.x - foot.x, prop.pos.z - foot.z).length() < 0.5 and absf(prop.pos.y - foot.y) < 1.0:
+			return {}
+	return {pos = foot, tall = tall, yaw = 0.0}
+
+
+func place_prop(point: Vector3, yaw: float) -> bool:
+	var prop := prop_at(point)
+	if prop_stock == 0 or not prop:
+		return false
+	prop.yaw = yaw
+	prop_stock -= 1
+	props.append(prop)
+	_set_posts()
+	return true
+
+
+func take_prop(prop: Dictionary) -> void:
+	props.erase(prop)
+	prop_stock += 1
+	_set_posts()
+
+
+## Un puntal con el suelo cavado debajo baja, y deja de llegar al techo.
+func _drop_props(delta: float) -> void:
+	for prop in props:
+		var ground := field.ground_at(prop.pos + Vector3(0, 0.3, 0))
+		if prop.pos.y > ground + 0.15:
+			prop.pos.y = move_toward(prop.pos.y, ground, delta * 4.0)
+			_set_posts()
+
+
+func _set_posts() -> void:
+	field.posts.clear()
+	for prop in props:
+		field.posts[field.column(prop.pos)] = roundi((prop.pos.y + prop.tall - SandField.ORIGIN.y) / SandField.CELL)
 
 
 # --- Mejoras ---

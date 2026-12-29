@@ -13,6 +13,7 @@ var state: GameState
 var player: Player
 var effects: Effects
 var hud: Hud
+var props_sign: Label3D
 var signs := {} # id de mejora -> Label3D
 
 
@@ -23,6 +24,7 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 	hud = the_hud
 	_counter("VENDER\narena y objetos", 0.0, Color(0.3, 0.65, 0.4), _sell_prompt, _sell).works_pushing = true
 	_counter("DESMONTAR\nchatarra y motores\ndan piezas", 4.0, Color(0.35, 0.45, 0.65), _dismantle_prompt, _dismantle)
+	props_sign = _counter("PUNTAL\nsostiene un túnel\n$ %s" % Hud.money(GameState.PROP_PRICE), 7.6, Color(0.6, 0.42, 0.24), _prop_prompt, _buy_prop).get_meta("label")
 	var x := -4.0
 	for id: String in GameState.UPGRADES:
 		signs[id] = _counter("", x, Color(0.9, 0.6, 0.2), _buy_prompt.bind(id), _buy.bind(id)).get_meta("label")
@@ -30,6 +32,7 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 
 
 func _process(_delta: float) -> void:
+	props_sign.modulate = Color.WHITE if state.money >= GameState.PROP_PRICE else Color(0.6, 0.62, 0.68)
 	for id: String in signs:
 		var u: Dictionary = GameState.UPGRADES[id]
 		var level: int = state.levels[id]
@@ -85,6 +88,16 @@ func _buy_prompt(id: String) -> String:
 	if state.levels[id] >= GameState.UPGRADES[id].max:
 		return "Ya está al máximo"
 	return "E: comprar" if state.can_buy(id) else "Te falta dinero o piezas"
+
+
+func _buy_prop() -> void:
+	if state.buy_prop():
+		effects.play("coin")
+		hud.say("Tienes %d. Dentro de un túnel, F lo pone y E lo quita." % state.prop_stock, 4.0)
+
+
+func _prop_prompt() -> String:
+	return "E: comprar" if state.money >= GameState.PROP_PRICE else "Te falta dinero"
 
 
 func _counter(text: String, x: float, color: Color, prompt: Callable, interact: Callable) -> Interactable:

@@ -64,7 +64,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	stats.text = "$ %s\nPiezas: %d\nCarretilla: %s de %s" % [money(state.money), state.parts, weight(state.load_kg), weight(state.stat("barrow"))]
+	stats.text = "$ %s\nPiezas: %d%s\nCarretilla: %s de %s" % [money(state.money), state.parts, "    Puntales: %d" % state.prop_stock if state.prop_stock else "", weight(state.load_kg), weight(state.stat("barrow"))]
 	barrow_bar.value = state.load_kg / state.stat("barrow")
 	goal.text = "ETAPA 1: EL MÁSTIL\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
 		weight(state.removed), weight(GameState.GOAL_KG), weight(GameState.TOTAL_KG - state.removed)]
@@ -81,7 +81,7 @@ func _prompt_text() -> String:
 	if state.covered(player.ray.get_collision_point()) and player.aims_at_dune():
 		return "Q: recoger la lona"
 	if target:
-		return target.prompt.call()
+		return target.prompt.call() + ("    F: poner un puntal" if player.can_prop() else "")
 	if state.held_item:
 		return "Llévalo a VENDER o a DESMONTAR"
 	return "Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else ""

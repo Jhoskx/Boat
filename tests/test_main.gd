@@ -129,6 +129,9 @@ func _run() -> void:
 		await aim(counter(text), Vector3(0, 0, -2.5))
 		await press(KEY_E)
 	check(state.levels.values() == [1, 1, 1, 1], "se compran las cuatro mejoras")
+	await aim(counter("PUNTAL"), Vector3(0, 0, -2.5))
+	await press(KEY_E)
+	check(state.prop_stock == 1, "se compra un puntal")
 
 	await check_weather()
 	await check_burial()
@@ -300,6 +303,18 @@ func check_burial() -> void:
 	var digs: int = state.digs
 	await click()
 	check(state.digs == digs + 1, "y dentro se puede seguir cavando")
+	state.prop_stock = 1
+	await wait(0.1)
+	check("F: poner un puntal" in main.hud.prompt.text, "dentro se ofrece poner un puntal")
+	await press(KEY_F)
+	check(state.props.size() == 1 and state.prop_stock == 0 and main.props.get_child_count() == 1, "F pone un puntal")
+	var prop: Node3D = main.props.get_child(0)
+	var toward: Vector3 = prop.global_position - player.camera.global_position
+	player.rotation.y = atan2(-toward.x, -toward.z)
+	player.camera.rotation.x = atan2(toward.y, Vector2(toward.x, toward.z).length())
+	await wait(0.1)
+	await press(KEY_E)
+	check(state.props.is_empty() and state.prop_stock == 1, "E lo quita")
 	key(KEY_CTRL, false)
 	await wait(0.2)
 	player.respawn()

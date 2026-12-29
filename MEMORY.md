@@ -16,7 +16,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Estado actual
 
-- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 4 mejoras, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
+- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 4 mejoras, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
 - Simulación: 230 a 300 paladas, 24 a 28 viajes, 9 minutos y 1 o 2 eventos de clima; a mano será algo más.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
@@ -32,6 +32,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - Modelo y vista, por componentes (decisión del usuario): reglas comprobables sin gráficos y guardado en un solo sitio.
 - La duna pesa 2.200 kg y la meta es 2.000, para no buscar los últimos granos. Se dibuja más voluminosa que su peso real, para que cada palada se note.
 - La primera palada es de 4 kg y vale 25 centavos (decisiones del usuario): $ 0,0625 por kg.
+- Un puntal cuesta $ 1 y se recupera al quitarlo: equivocarse de sitio no castiga. No estorba al andar, porque en un túnel estrecho cerraría el paso.
 - Solo la rueda pide piezas, y hay un contenedor por objeto: nadie se queda atascado por mala suerte.
 
 ## Aprendizajes y errores a evitar
@@ -46,7 +47,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Migración de datos
 
-- Formato 5 (arena 3D comprimida). Las del 2, 3 y 4 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
+- Formato 6 (arena 3D comprimida y puntales). Las del 2 al 5 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 
