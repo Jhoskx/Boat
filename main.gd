@@ -29,13 +29,14 @@ const WARNINGS := {
 
 ## Al empezar de nuevo se recarga la escena y se entra directamente al juego.
 static var skip_title := false
+static var next_game := {} # la partida que pasa de etapa: el terreno y las vistas se crean de nuevo
 
 var state := GameState.new()
 var settings := Settings.new()
 var effects := Effects.new()
 var player := Player.new(state, settings)
 var hud := Hud.new(state, player)
-var ship := Ship.new()
+var ship := Ship.new(state)
 var grains := Grains.new(state)
 var sand := Sand.new(state, player, effects, grains)
 var barrow := Barrow.new(state, player)
@@ -54,7 +55,9 @@ var was_done := false
 func _ready() -> void:
 	get_tree().auto_accept_quit = false # al cerrar la ventana, primero se guarda
 	settings.load_file()
-	var loaded := SaveFile.load_into(state)
+	var advanced := state.from_dict(next_game) if next_game else false
+	next_game = {}
+	var loaded := SaveFile.Result.OK if advanced else SaveFile.load_into(state)
 	_build_world()
 	for part: Node in [effects, ship, grains, sand, tarp, placed, weather, loot, camp, player, barrow, hud, inventory, shop, menu, title]:
 		add_child(part)
@@ -68,11 +71,16 @@ func _ready() -> void:
 	title.continue_requested.connect(_play)
 	title.new_game_requested.connect(_new_game)
 	title.quit_requested.connect(_quit)
+	shop.stage_requested.connect(_next_stage, CONNECT_DEFERRED) # cuando la tienda termine lo suyo
 	var autosave := Timer.new()
 	autosave.timeout.connect(_save)
 	add_child(autosave)
 	autosave.start(AUTOSAVE_SECONDS)
-	if skip_title:
+	if advanced:
+		_play()
+		hud.say("Etapa 2. El puente solo era la popa: la cubierta sigue hacia el mar, 5 metros más abajo.", 12.0)
+		_save()
+	elif skip_title:
 		skip_title = false
 		_play()
 		hud.say("Bajo esta duna hay un carguero entero. Tienes una pala.\nCava junto a la carretilla y llévala al kiosko cuando se llene.", 12.0)
@@ -96,8 +104,17 @@ func _physics_process(delta: float) -> void:
 		was_done = true
 		effects.play("groan")
 		player.shake = 0.12
-		hud.say("¡Apareció el puente del barco! Fin de la etapa 1.\n%d paladas y %d viajes. Solo faltan %s." % [
-			state.digs, state.trips, Hud.weight(GameState.TOTAL_KG - state.removed)], 60.0)
+		hud.say("%s Fin de la etapa %d.\n%d paladas y %d viajes. Solo faltan %s.%s" % [
+			["¡Apareció el puente del barco!", "¡La cubierta está a la vista!"][state.stage - 1], state.stage,
+			state.digs, state.trips, Hud.weight(GameState.TOTAL_KG - state.removed),
+			"\nCuando quieras seguir, abre el kiosko." if state.can_advance() else ""], 60.0)
+
+
+func _next_stage() -> void:
+	state.next_stage()
+	next_game = state.to_dict()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func _rescue(reason: String) -> void:
@@ -193,8 +210,10 @@ func _build_world() -> void:
 
 	var color := Sand.COLOR
 	Build.box(self, Vector3(1200, 1, 300), Vector3(0, -0.3, -480), Color(0.15, 0.5, 0.62), false) # el mar, al fondo
-	for wall: Array in [[Vector3(44, 8, 1), Vector3(0, 4, -14)], [Vector3(44, 8, 1), Vector3(0, 4, 24)],
-			[Vector3(1, 8, 40), Vector3(-20, 4, 5)], [Vector3(1, 8, 40), Vector3(20, 4, 5)]]:
+	var side := -state.field.origin.x + 4.0
+	var sea := state.field.origin.z
+	for wall: Array in [[Vector3(90, 8, 1), Vector3(0, 4, sea)], [Vector3(90, 8, 1), Vector3(0, 4, 24)],
+			[Vector3(1, 8, 90), Vector3(-side, 4, 0)], [Vector3(1, 8, 90), Vector3(side, 4, 0)]]:
 		Build.collider(self, wall[0], wall[1])
 	for i in 9: # dunas de fondo
 		Build.ball(self, 16.0, Vector3(-80 + i * 20, -10, 62 + (i % 3) * 6), color.darkened(0.06 * (i % 2)), false)

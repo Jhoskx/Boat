@@ -2,7 +2,6 @@ extends CharacterBody3D
 ## Jugador: moverse, mirar, usar lo que apunta y lo que lleva en la mano.
 
 const GameState = preload("res://model/game_state.gd")
-const SandField = preload("res://model/sand_field.gd")
 const Settings = preload("res://model/settings.gd")
 const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
@@ -17,7 +16,7 @@ const CAMP := Vector3(0, 0.05, 14.5) # donde se empieza y se reaparece, sobre su
 const BURY_SECONDS := 0.8 # con la cabeza bajo la arena
 const CLIMB_SPEED := 1.5 # al salir de la arena que cae encima
 const STEP := 0.45 # m entre pisadas
-const PRINT := 0.3 # hondura de una pisada, en bloques de arena
+const PRINT := 0.075 # m que se hunde cada pisada
 const DIG_SECONDS := 0.35 # entre paladas
 
 signal buried
@@ -86,7 +85,7 @@ func _physics_process(delta: float) -> void:
 	var dir := basis * Vector3(input.x, 0, input.y)
 	var jumping := Input.is_physical_key_pressed(KEY_SPACE) and is_on_floor() and not pushing
 	velocity = Vector3(dir.x * speed, velocity.y - 9.8 * delta if not jumping else JUMP_SPEED, dir.z * speed)
-	if state.field.inside(position + Vector3.UP * (capsule.height - 0.2)) or position.y < SandField.ORIGIN.y - 1.0:
+	if state.field.inside(position + Vector3.UP * (capsule.height - 0.2)) or position.y < state.field.origin.y - 1.0:
 		sunk += delta
 		if sunk > BURY_SECONDS:
 			buried.emit()
@@ -219,7 +218,7 @@ func _place_point() -> Vector3:
 ## Si apunta a la zona de la duna, donde se puede poner la lona.
 func aims_at_dune() -> bool:
 	var point := ray.get_collision_point()
-	return ray.is_colliding() and Vector2(point.x, point.z).length() < SandField.RADIUS
+	return ray.is_colliding() and state.field.in_zone(Vector2(point.x, point.z))
 
 
 func target() -> Interactable:

@@ -33,12 +33,16 @@ func _process(_delta: float) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := SandField.NX
-	var reach := ceili(state.stat("tarp") / SandField.CELL) + 1
+	var reach := ceili(state.stat("tarp") / state.field.cell) + 1
 	var center := state.field.column(state.tarp_pos)
 	var empty := true
 	for dz in range(-reach, reach):
 		for dx in range(-reach, reach):
-			var i := center + dz * n + dx # la duna queda lejos de los bordes de la rejilla
+			var x := center % n + dx
+			var z := center / n + dz
+			if x < 0 or z < 0 or x + 1 >= n or z + 1 >= SandField.NZ:
+				continue
+			var i := z * n + x
 			var corners := [i, i + 1, i + n, i + n + 1].map(_corner)
 			var middle: Vector3 = (corners[0] + corners[3]) / 2.0
 			if Vector2(middle.x - state.tarp_pos.x, middle.z - state.tarp_pos.z).length() <= state.stat("tarp"):

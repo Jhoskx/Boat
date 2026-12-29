@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --path . -s tests/test_main.gd
-## Juega la etapa 1 con teclado y ratón simulados. Busca los objetos por el tamaño de su colisión.
+## Juega la etapa 1, y el paso a la 2, con teclado y ratón simulados. Busca los objetos por el tamaño de su colisión.
 
 const SaveFile = preload("res://model/save_file.gd")
 const Settings = preload("res://model/settings.gd")
@@ -23,7 +23,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _run() -> void:
-	create_timer(60.0).timeout.connect(func() -> void:
+	create_timer(75.0).timeout.connect(func() -> void:
 		printerr("FALLA: la prueba no terminó")
 		quit(1))
 	# Archivos propios de cada ejecución: la partida y los ajustes del jugador no se tocan.
@@ -171,6 +171,7 @@ func _run() -> void:
 	state.removed = 2000.0
 	await wait(0.1)
 	check(main.was_done and "Fin de la etapa 1" in main.hud.message.text, "al llegar a 2.000 kg acaba la etapa")
+	await check_next_stage()
 
 	await check_pause()
 	clean()
@@ -195,6 +196,37 @@ func check_empty_title() -> void:
 	main = current_scene
 	check(not main.title.visible and not paused and main.player.camera.current, "Partida nueva entra al juego")
 	check(main.inventory.visible and slots_shown().is_empty(), "y el inventario empieza vacío")
+
+
+func check_next_stage() -> void:
+	var money: float = main.state.money
+	await aim(kiosk(), Vector3(0, 0, -2.5))
+	await press(KEY_E)
+	check(main.shop.category == main.shop.NEXT and main.shop.buttons.has("stage"), "el kiosko ofrece la etapa 2")
+	main.shop.buttons.stage.pressed.emit()
+	await wait(1.0)
+	main = current_scene
+	var state = main.state
+	check(state.stage == 2 and not main.title.visible and not paused and not main.shop.visible, "se entra directamente a la etapa 2")
+	check(state.money == money and "ETAPA 2: LA CUBIERTA" in main.hud.goal.text, "con el mismo dinero y la meta nueva")
+	await look(Vector3(3, 0, -30), Vector3(0, 0, 3))
+	await wait(0.4)
+	check(main.player.is_on_floor() and absf(main.player.position.y) < 0.3, "se puede andar sobre la proa")
+	state.barrow_pos = Vector3(6, 0, -30)
+	state.load_kg = 0.0
+	var digs: int = state.digs
+	await click()
+	check(state.digs == digs + 1 and state.load_kg > 0.0, "y cavar")
+	state.field.dig(Vector3(0, -2.5, -28), 90000.0)
+	main.player.position = Vector3(0, -4.0, -28)
+	await wait(1.5)
+	check(main.player.position.y > -5.2, "la cubierta sostiene al jugador")
+	var copy = load("res://model/game_state.gd").new()
+	check(SaveFile.load_into(copy) == SaveFile.Result.OK and copy.stage == 2, "la etapa 2 queda guardada")
+	await aim(kiosk(), Vector3(0, 0, -2.5))
+	await press(KEY_E)
+	check(not main.shop.tabs[main.shop.NEXT].visible, "ya no ofrece pasar de etapa")
+	await press(KEY_ESCAPE)
 
 
 func clean() -> void:

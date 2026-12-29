@@ -41,13 +41,12 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 	material.albedo_color = COLOR * DULL
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 1.0
-	_build_ground()
 
 
 ## El suelo que rodea la arena que se puede cavar, y su fondo.
 func _build_ground() -> void:
-	var from := SandField.ORIGIN
-	var to := from + Vector3(SandField.NX, SandField.NY, SandField.NZ) * SandField.CELL
+	var from := state.field.origin
+	var to := from + Vector3(SandField.NX, SandField.NY, SandField.NZ) * state.field.cell
 	for edges: Array in [[-450.0, from.x, from.z, to.z, 0.0], [to.x, 450.0, from.z, to.z, 0.0], [-450.0, 450.0, to.z, 550.0, 0.0], [-450.0, 450.0, -350.0, from.z, 0.0], [from.x, to.x, from.z, to.z, from.y]]:
 		var size := Vector3(edges[1] - edges[0], 6.0, edges[3] - edges[2])
 		var center := Vector3((edges[0] + edges[1]) / 2, edges[4] - 3.0, (edges[2] + edges[3]) / 2)
@@ -56,6 +55,7 @@ func _build_ground() -> void:
 
 
 func _ready() -> void:
+	_build_ground()
 	while state.field.dirty or jobs: # la pantalla principal está en pausa: se dibuja todo ya
 		_start_jobs()
 		for chunk: Vector3i in jobs.keys():
@@ -131,8 +131,10 @@ func _start_jobs() -> void:
 		if not jobs.has(chunk):
 			dirty.erase(chunk)
 			var data := _sample(chunk)
+			var cell := state.field.cell
+			var origin := state.field.origin + (Vector3(chunk * SandField.CHUNK) - Vector3.ONE * (PAD - 0.5)) * cell
 			jobs[chunk] = WorkerThreadPool.add_task(func() -> void:
-				var result := _mesh(data, chunk)
+				var result := _mesh(data, origin, cell)
 				lock.lock()
 				results[chunk] = result
 				lock.unlock())
@@ -187,7 +189,7 @@ func _sample(chunk: Vector3i) -> PackedFloat32Array:
 
 
 ## Superficie suave entre bloques llenos y vacíos (surface nets). Devuelve [malla, caras para chocar], o vacío.
-static func _mesh(data: PackedFloat32Array, chunk: Vector3i) -> Array:
+static func _mesh(data: PackedFloat32Array, origin: Vector3, cell: float) -> Array:
 	const SX := N
 	const SZ := N * N
 	var corner := PackedInt32Array([0, 1, SX, SX + 1, SZ, SZ + 1, SZ + SX, SZ + SX + 1])
@@ -203,7 +205,6 @@ static func _mesh(data: PackedFloat32Array, chunk: Vector3i) -> Array:
 				first = y
 		low.append(first)
 		high.append(last)
-	var origin := SandField.ORIGIN + (Vector3(chunk * SandField.CHUNK) - Vector3.ONE * (PAD - 0.5)) * SandField.CELL
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -238,7 +239,7 @@ static func _mesh(data: PackedFloat32Array, chunk: Vector3i) -> Array:
 					elif (a > 0.5) != (b > 0.5):
 						sum += CORNERS[edge.x].lerp(CORNERS[edge.y], (0.5 - a) / (b - a))
 						count += 1
-				var point := origin + (Vector3(x, y, z) + sum / count) * SandField.CELL
+				var point := origin + (Vector3(x, y, z) + sum / count) * cell
 				vertex[i] = points.size()
 				cells.append(i)
 				points.append(point)

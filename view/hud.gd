@@ -75,9 +75,10 @@ func _process(_delta: float) -> void:
 		var bars := ceili(state.metal_near(player.position) * 8.0)
 		power.text += "\nT: detector  " + ("■".repeat(bars) + "□".repeat(8 - bars) if player.detecting else "apagado")
 	power.text = power.text.strip_edges()
-	goal.text = "ETAPA 1: EL MÁSTIL\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
-		weight(state.removed), weight(GameState.GOAL_KG), weight(GameState.TOTAL_KG - state.removed)]
-	goal_bar.value = state.removed / GameState.GOAL_KG
+	goal.text = "ETAPA %d: %s\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
+		state.stage, GameState.STAGES[state.stage - 1].name.to_upper(),
+		weight(state.removed), weight(state.goal()), weight(GameState.TOTAL_KG - state.removed)]
+	goal_bar.value = state.removed / state.goal()
 	weather.text = WEATHER[state.weather.kind]
 	prompt.text = _prompt_text()
 	prompt.modulate = Color(1.0, 0.6, 0.25) if player.blocked else Color.WHITE

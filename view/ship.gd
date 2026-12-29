@@ -1,19 +1,36 @@
 extends Node3D
-## Lo que asoma del carguero en la etapa 1: el mástil y, bajo la duna, el techo del puente.
+## Lo que se desentierra del carguero: el mástil, el puente y, en la etapa 2, la cubierta.
 
+const GameState = preload("res://model/game_state.gd")
 const SandField = preload("res://model/sand_field.gd")
 const Build = preload("res://support/build.gd")
 
+var state: GameState
 var radar := Node3D.new()
 
 
-func _init() -> void:
+## Antes de esto no se sabe la etapa: la partida se carga después de crear las vistas.
+func _ready() -> void:
+	if state.stage < 2:
+		return
+	var deck := SandField.DECK
+	var bottom := state.field.origin.y
+	var size := Vector3(deck.size.x, SandField.DECK_Y - bottom, deck.size.y)
+	var center := Vector3(deck.get_center().x, (SandField.DECK_Y + bottom) / 2, deck.get_center().y)
+	Build.box(self, size, center, Color(0.62, 0.27, 0.2))
+	Build.collider(self, size, center)
+	for i in 4: # tapas de las bodegas
+		Build.box(self, Vector3(9.0, 0.12, 6.5), Vector3(0, SandField.DECK_Y, -8.0 - i * 8.0), Color(0.4, 0.45, 0.5))
+
+
+func _init(game_state: GameState) -> void:
+	state = game_state
 	var white := Color(0.93, 0.93, 0.9)
 	var steel := Color(0.55, 0.58, 0.62)
 	var red := Color(0.8, 0.25, 0.18)
 	var house := SandField.HOUSE
-	var deep := Vector3(house.x, house.y - SandField.ORIGIN.y, house.z) # sigue hacia abajo, hasta donde se puede cavar
-	var center := Vector3(0, (house.y + SandField.ORIGIN.y) / 2, 0)
+	var deep := Vector3(house.x, house.y - SandField.DECK_Y, house.z) # baja hasta la cubierta
+	var center := Vector3(0, (house.y + SandField.DECK_Y) / 2, 0)
 	Build.box(self, deep, center, white)
 	Build.collider(self, deep, center)
 	for z in [-1.0, 1.0]: # ventanas del puente

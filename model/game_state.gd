@@ -4,13 +4,17 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 9 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 10 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
-const SAVED := ["time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery"]
+## stage va primero: decide el tamaño del terreno en el que se carga la arena.
+const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery"]
 
 const TOTAL_KG := 1_000_000_000.0 # todo el juego
-const GOAL_KG := 2000.0 # etapa 1
-const DUNE_KG := 2200.0 # sobra un poco para no tener que buscar los últimos granos
+## goal: kg quitados en toda la partida con los que acaba cada etapa.
+const STAGES := [
+	{name = "El mástil", goal = 2000.0},
+	{name = "La cubierta", goal = 500_000.0},
+]
 const PRICE := 0.0625 # $ por kg: la primera palada (4 kg) vale 25 centavos
 const BARROW_REACH := 12.0 # distancia a la que la pala alcanza la carretilla
 const HITS_TO_OPEN := 3
@@ -75,6 +79,11 @@ const ITEMS := {
 ## Centro de cada contenedor enterrado. Hay uno por objeto.
 const CRATE_SPOTS := [Vector3(3.9, 0.45, 1.2), Vector3(-3.9, 0.45, -1.4), Vector3(0.8, 0.45, 3.6), Vector3(-1.2, 0.45, -3.7), Vector3(1.6, 1.45, 1.0)]
 
+var stage := 1:
+	set(value):
+		if value != stage:
+			stage = value
+			field = SandField.new(stage)
 var time := 0.0
 var removed := 0.0 # kg
 var money := 0.0
@@ -99,7 +108,7 @@ var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0} # lo que
 var breeze := FastNoiseLite.new()
 var battery := 0.0 # julios
 var active := 0.0 # segundos hasta considerar quieto al jugador
-var field := SandField.new(DUNE_KG)
+var field := SandField.new(stage)
 var sand: PackedByteArray: # comprimida, para guardarla
 	get:
 		return field.fill.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)
@@ -131,6 +140,8 @@ func from_dict(data: Dictionary) -> bool:
 	for key: String in SAVED:
 		if typeof(data.get(key)) != typeof(get(key)):
 			return false
+	if data.stage < 1 or data.stage > STAGES.size():
+		return false
 	if _unpacked(data.sand).size() != field.fill.size() or not data.levels.has_all(levels.keys()):
 		return false
 	if not (data.weather.get("kind") in ["clear", "rain", "warning", "storm"] and data.weather.get("left") is float and data.weather.get("kg") is float and data.weather.get("drifts") is Array):
@@ -168,7 +179,7 @@ func _upgraded(data: Dictionary) -> Dictionary:
 	if data.get("version") == 4: # la arena era una rejilla de alturas, de 35 o 69 puntos de lado
 		var old: Variant = data.get("sand")
 		if old is PackedFloat32Array and old.size() in [35 * 35, 69 * 69] and data.get("removed") is float:
-			var blocks := field.from_heights(old, roundi(sqrt(old.size())), DUNE_KG - data.removed)
+			var blocks := field.from_heights(old, roundi(sqrt(old.size())), SandField.DUNE_KG - data.removed)
 			data = data.merged({version = 5, sand = blocks.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)}, true)
 	if data.get("version") == 5: # sin puntales
 		data = data.merged({version = 6, props = [], prop_stock = 0}, true)
@@ -184,6 +195,8 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		data.levels = old_levels
 	if data.get("version") == 8 and data.get("levels") is Dictionary and data.get("stock") is Dictionary: # sin lámparas, vibradores ni detector
 		data = data.merged({version = 9, levels = data.levels.merged({detector = 0}), stock = data.stock.merged({lamp = 0, vibrator = 0})}, true)
+	if data.get("version") == 9: # sin etapas
+		data = data.merged({version = 10, stage = 1}, true)
 	return data
 
 
@@ -300,7 +313,7 @@ func _start_weather(kind: String) -> String:
 			weather.left = randf_range(WARNING_SECONDS.x, WARNING_SECONDS.y)
 		"storm":
 			weather.left = randf_range(STORM_SECONDS.x, STORM_SECONDS.y)
-			weather.kg = removed * randf_range(STORM_SHARE.x, STORM_SHARE.y)
+			weather.kg = (removed - _stage_start()) * randf_range(STORM_SHARE.x, STORM_SHARE.y)
 			weather.drifts = field.dug_spots(6)
 	return kind
 
@@ -312,7 +325,7 @@ func _blow(seconds: float) -> void:
 	var kg: float = weather.kg * seconds / weather.left
 	weather.kg -= kg
 	for spot: Vector3 in weather.drifts:
-		removed = maxf(0.0, removed - field.pile(spot, kg / weather.drifts.size(), tarp_pos, stat("tarp") if tarp_on else 0.0))
+		removed = maxf(_stage_start(), removed - field.pile(spot, kg / weather.drifts.size(), tarp_pos, stat("tarp") if tarp_on else 0.0))
 
 
 ## El viento deja a la vista un contenedor en el suelo, alrededor de la duna.
@@ -333,7 +346,7 @@ func _uncover_crate() -> void:
 func _bury_crates() -> void:
 	var left := CRATES_PER_DETECTOR
 	for attempt in 400:
-		var pos := Vector3(randf_range(-14.5, 14.5), 0, randf_range(-12.5, 12.5))
+		var pos := field.origin + Vector3(randf_range(1.5, SandField.NX * field.cell - 1.5), 0, randf_range(1.5, SandField.NZ * field.cell - 1.5))
 		var free := Vector2(pos.x, pos.z).length() > SandField.RADIUS + 1.0 and field.surface(pos) > -0.3
 		for drop in loose:
 			free = free and Vector2(drop.pos.x - pos.x, drop.pos.z - pos.z).length() > 2.5
@@ -462,7 +475,7 @@ func dig(point: Vector3) -> float:
 		if dig_speed() > 1.0:
 			battery -= DIG_ENERGY
 		load_kg += dug.x
-		removed += dug.y # la arena de fuera de la duna se vende, pero no cuenta para la etapa
+		removed += dug.y # la arena de fuera de la zona se vende, pero no cuenta para la etapa
 		digs += 1
 	return dug.x
 
@@ -484,8 +497,29 @@ func sell_sand() -> float:
 	return earned
 
 
+func goal() -> float:
+	return STAGES[stage - 1].goal
+
+
+## Kg quitados con los que empezó esta etapa.
+func _stage_start() -> float:
+	return STAGES[stage - 2].goal if stage > 1 else 0.0
+
+
 func stage_done() -> bool:
-	return removed >= GOAL_KG
+	return removed >= goal()
+
+
+func can_advance() -> bool:
+	return stage_done() and stage < STAGES.size()
+
+
+## Amplía el terreno alrededor de lo ya cavado. Lo demás se conserva: dinero, mejoras, objetos y cosas colocadas.
+func next_stage() -> void:
+	var old := field
+	stage += 1
+	field.grow(old)
+	_set_posts()
 
 
 # --- Contenedores y objetos ---
@@ -603,7 +637,7 @@ func _set_posts() -> void:
 	field.posts.clear()
 	for thing in placed:
 		if thing.kind == "prop":
-			field.posts[field.column(thing.pos)] = roundi((thing.pos.y + thing.tall - SandField.ORIGIN.y) / SandField.CELL)
+			field.posts[field.column(thing.pos)] = roundi((thing.pos.y + thing.tall - field.origin.y) / field.cell)
 
 
 # --- Mejoras ---

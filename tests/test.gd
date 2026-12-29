@@ -27,6 +27,7 @@ func _init() -> void:
 	_test_tunnels()
 	_test_energy()
 	_test_tools()
+	_test_stages()
 	for seed_ in 6:
 		_simulate(seed_)
 	quit(1 if failed else 0)
@@ -55,7 +56,7 @@ func _test_digging() -> void:
 	var s := GameState.new()
 	var all := s.field.total_kg()
 	s.field.replace(s.field.from_heights(PackedFloat32Array([0, 0, 0, 0]), 2, 0.0))
-	check(absf(all - s.field.total_kg() - GameState.DUNE_KG) < 0.5, "la duna pesa lo previsto")
+	check(absf(all - s.field.total_kg() - GameState.SandField.DUNE_KG) < 0.5, "la duna pesa lo previsto")
 	s = GameState.new()
 	s.field.wake_changed()
 	s.tick(0.1)
@@ -106,7 +107,7 @@ func _test_save() -> void:
 	var copy := GameState.new()
 	check(SaveFile.load_into(copy) == SaveFile.Result.OK and copy.to_dict() == s.to_dict(), "la partida cargada es igual a la guardada")
 
-	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {placed = [{pos = 3}]}, {stock = {prop = 1}}, {stock = "nada"}]:
+	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {placed = [{pos = 3}]}, {stock = {prop = 1}}, {stock = "nada"}, {stage = 3}, {stage = 0}]:
 		var data := s.to_dict()
 		data.merge(change, true)
 		var fresh := GameState.new()
@@ -155,6 +156,11 @@ func _test_save() -> void:
 	eight.version = 8
 	eight.levels.erase("detector")
 	eight.stock = {prop = 1, panel = 2, turbine = 0}
+	var nine := s.to_dict().duplicate(true)
+	nine.version = 9
+	nine.erase("stage")
+	copy = GameState.new()
+	check(copy.from_dict(nine) and copy.stage == 1, "se convierte una partida de la versión 9")
 	copy = GameState.new()
 	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
 	copy = GameState.new()
@@ -395,14 +401,14 @@ func _test_tunnels() -> void:
 	all = s.field.total_kg()
 	var spot := _at(s, 10, 9)
 	for i in 50:
-		s.field.press(spot, 0.18)
+		s.field.press(spot, 0.045)
 		s.field.settle()
 	check(spot.y - s.field.surface(spot) > 0.02 and spot.y - s.field.surface(spot) < 0.08, "pisar deja una huella, y repetir no la ahonda")
 	check(absf(s.field.total_kg() - all) < 0.1, "pisar no crea ni quita arena")
 	s.field.wetness = 1.0
 	_hollow(s.field)
 	check(not s.field.moving() and s.field.surface(Vector3(10, 0, 9)) > -0.1, "un techo fino mojado aguanta solo")
-	s.field.press(Vector3(10, 0, 9), 0.18)
+	s.field.press(Vector3(10, 0, 9), 0.045)
 	for i in 400:
 		s.field.settle()
 	check(s.field.surface(Vector3(10, 0, 9)) < -0.3, "pero se rompe al pisarlo")
@@ -531,6 +537,69 @@ func _test_tools() -> void:
 	check(s.metal_near(crate.pos) == 0.0, "los abiertos no dan señal")
 
 
+func _test_stages() -> void:
+	var s := GameState.new()
+	s.stock.merge({panel = 1, prop = 1}, true)
+	s.place("panel", Vector3(12, 0.3, 11), 0.0)
+	s.field.wetness = 1.0
+	s.weather.wet = 1.0
+	_tunnel(s, 3)
+	check(s.place("prop", Vector3(9.5, -2.2, 9), 0.0), "se pone un puntal en el túnel")
+	for i in 5:
+		s.dig(_at(s, 2, 5))
+	s.levels.shovel = 3
+	s.money = 7.0
+	s.battery = 500.0
+	check(not s.can_advance(), "sin acabar la etapa no se pasa a la siguiente")
+	s.removed = 2010.0
+	check(s.can_advance(), "al acabarla, sí")
+	var spots: Array[Vector3] = [Vector3(3, 0, 5), Vector3(-4, 0, 3), Vector3(0, 0, 5), Vector3(-10, 0, 10), Vector3(5, 0, -4)]
+	var before := spots.map(func(p: Vector3) -> float: # media de las cuatro columnas que forman la nueva
+		var corner := (p / 0.5).floor() * 0.5
+		return [Vector3(0.1, 0, 0.1), Vector3(0.4, 0, 0.1), Vector3(0.1, 0, 0.4), Vector3(0.4, 0, 0.4)].reduce(func(sum: float, q: Vector3) -> float: return sum + s.field.surface(corner + q) / 4.0, 0.0))
+	var crates := s.loose.duplicate(true)
+	s.next_stage()
+	for i in spots.size():
+		check(absf(s.field.surface(spots[i]) - before[i]) < 0.35, "el terreno conserva su forma en %s: %.2f, antes %.2f" % [spots[i], s.field.surface(spots[i]), before[i]])
+	check(s.field.ceiling_above(Vector3(9.5, -2.2, 9)) > -INF and s.field.ground_at(Vector3(9.5, -2.2, 9)) < -2.4, "el túnel sigue ahí")
+	check(s.field.posts.size() == 1 and s.placed.size() == 2 and s.loose == crates, "y lo colocado y los contenedores")
+	check(s.stage == 2 and s.money == 7.0 and s.levels.shovel == 3 and s.battery == 500.0 and s.removed == 2010.0, "y el dinero, las mejoras y la batería")
+	check(not s.stage_done() and not s.can_advance() and s.goal() == 500_000.0, "la meta es otra")
+	var copy := GameState.new()
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.stage == 2 and copy.field.fill == s.field.fill, "la etapa 2 se guarda y se carga")
+
+	# Las mismas reglas valen en el terreno grande.
+	s.placed.clear()
+	s._set_posts()
+	for i in 600:
+		s.tick(1.0 / 60)
+	var all := s.field.total_kg()
+	s.barrow_pos = Vector3(0, 0, -30)
+	s.load_kg = 0.0
+	var removed := s.removed
+	var dug := s.dig(_at(s, 3, -30))
+	check(dug > 0.0 and absf(s.removed - removed - dug) < 0.01, "sobre la proa, la arena cuenta")
+	check(absf(s.field.total_kg() + dug - all) < 1.0, "y no se pierde ni se crea")
+	s.barrow_pos = Vector3(25, 0, -30)
+	removed = s.removed
+	check(s.dig(_at(s, 25, -30)) > 0.0 and s.removed == removed, "lejos del barco se vende, pero no cuenta")
+	var pit := s.field.dig(Vector3(0, -1.5, -20), 60000.0)
+	all = s.field.total_kg()
+	for i in 600:
+		s.tick(1.0 / 60)
+	check(pit.x > 59999.0 and absf(s.field.total_kg() - all) < 2.0, "un hoyo grande se desmorona sin perder arena")
+	s.removed = 2000.0 + 1000.0
+	s.tarp_on = false
+	s._start_weather("storm")
+	check(s.weather.kg <= 1000.0 * GameState.STORM_SHARE.y, "la tormenta solo devuelve arena de esta etapa")
+	s.money = 12.0
+	s.levels.detector = 0
+	var count := s.loose.size()
+	check(s.buy("detector") and s.loose.size() == count + GameState.CRATES_PER_DETECTOR, "el detector también funciona en el terreno grande")
+	s.removed = 500_000.0
+	check(s.stage_done() and not s.can_advance(), "aún no hay etapa 3")
+
+
 ## Cava por x, de lado a lado width palas. Devuelve los kg.
 func _tunnel(s: GameState, width: int) -> float:
 	var kg := 0.0
@@ -578,7 +647,7 @@ func _steepest(s: GameState) -> float:
 	for c in f.NX * (f.NZ - 1):
 		for other in [c + 1, c + f.NX]:
 			if c % f.NX < f.NX - 1 and f.solid[c] == 0 and f.solid[other] == 0:
-				worst = maxf(worst, absf(f.top(c) - f.top(other)) / f.CELL)
+				worst = maxf(worst, absf(f.top(c) - f.top(other)) / f.cell)
 	return worst
 
 

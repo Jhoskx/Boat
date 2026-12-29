@@ -11,12 +11,17 @@ const ROW := Color(0.17, 0.2, 0.28)
 const ORANGE := Color(0.95, 0.62, 0.22)
 const DIM := Color(0.72, 0.75, 0.82)
 const OBJECTS := "Objetos"
+const NEXT := "Siguiente etapa" # solo se ve al acabar la etapa
 const CATEGORIES := {
 	"Cavar y llevar": ["shovel", "barrow", "wheel", "motor"],
 	"Energía y luz": ["panel", "turbine", "lamp"],
 	"Arena y túneles": ["prop", "vibrator", "tarp"],
 	"Buscar": ["detector"],
 	OBJECTS: [],
+	NEXT: [],
+}
+const ABOUT_STAGE := {
+	2: "Bajo el puente hay 44 m de cubierta. El terreno crece\ny abajo la arena está más apretada: cada palada abulta menos.\nConservas el dinero, las mejoras y todo lo que has puesto.",
 }
 const ABOUT := {
 	shovel = "Más arena en cada palada.",
@@ -31,6 +36,8 @@ const ABOUT := {
 	detector = "Pita cerca de lo enterrado. Cada nivel revela 4 contenedores.",
 	turbine = "90 W a todo viento, también de noche.",
 }
+
+signal stage_requested
 
 var state: GameState
 var player: Player
@@ -100,7 +107,7 @@ func open() -> void:
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	show_category(OBJECTS if state.held_item else category if category != OBJECTS else CATEGORIES.keys()[0])
+	show_category(OBJECTS if state.held_item else NEXT if state.can_advance() else category if category not in [OBJECTS, NEXT] else CATEGORIES.keys()[0])
 
 
 func close() -> void:
@@ -112,6 +119,7 @@ func close() -> void:
 func show_category(name_: String) -> void:
 	category = name_
 	purse.text = "$ %s     Piezas: %d" % [Hud.money(state.money), state.parts]
+	tabs[NEXT].visible = state.can_advance()
 	for key: String in tabs:
 		_paint(tabs[key], ORANGE if key == category else ROW)
 	for old in list.get_children():
@@ -125,6 +133,9 @@ func show_category(name_: String) -> void:
 			_buildable_row(id)
 	if category == OBJECTS:
 		_object_rows()
+	if category == NEXT and state.can_advance():
+		var next := state.stage + 1
+		_row("stage", "Etapa %d: %s" % [next, GameState.STAGES[next - 1].name.to_lower()], ABOUT_STAGE[next], "Empezar", true, stage_requested.emit)
 
 
 func _upgrade_row(id: String) -> void:
