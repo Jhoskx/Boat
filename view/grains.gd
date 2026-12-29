@@ -76,12 +76,16 @@ func throw(from: Vector3) -> void:
 	next_lump = (next_lump + 1) % LUMPS
 
 
+## Arena que cae de un techo.
+func drop(from: Vector3) -> void:
+	_pour(from, Vector3.DOWN * 0.5, 0.6, 0.2, 10.0)
+
+
 func _physics_process(delta: float) -> void:
 	var slides := state.field.slides
 	if slides and state.weather.wet < WET and randf() < 0.3:
-		var slide: Vector2i = slides.pick_random()
-		var from := _on_sand(slide.x)
-		_pour(from, (_on_sand(slide.y) - from).normalized() * 0.9, 0.5, 0.2, 25.0)
+		var slide: PackedVector3Array = slides.pick_random()
+		_pour(slide[0] + Vector3.UP * 0.1, (slide[1] - slide[0]).normalized() * 0.9, 0.5, 0.2, 25.0)
 	slides.clear()
 	for i in LUMPS:
 		if life[i] > 0.0:
@@ -103,11 +107,6 @@ func _pour(from: Vector3, velocity: Vector3, seconds: float, width: float, sprea
 	stream.explosiveness = 0.85
 	stream.emission_sphere_radius = width
 	stream.restart()
-
-
-func _on_sand(i: int) -> Vector3:
-	var p := state.field.position_of(i)
-	return Vector3(p.x, state.field.top(i) + 0.03, p.y)
 
 
 static func _material(color: Color) -> StandardMaterial3D:

@@ -13,6 +13,7 @@ var player: Player
 var effects: Effects
 var held_view := Node3D.new()
 var shown_item := ""
+var shown := {} # nodo -> dato de cada contenedor u objeto en el suelo
 
 
 func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> void:
@@ -25,6 +26,8 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> v
 
 
 func _process(_delta: float) -> void:
+	for node: Node3D in shown:
+		node.position.y = shown[node].pos.y + (0.0 if shown[node].hits > 0 else 0.1) # caen si se quedan sin arena debajo
 	if shown_item == state.held_item:
 		return
 	shown_item = state.held_item
@@ -45,6 +48,7 @@ func restore() -> void:
 
 func add_crate(drop: Dictionary) -> void:
 	var crate := Interactable.new(self, Vector3(1.4, 0.9, 0.9), drop.pos)
+	shown[crate] = drop
 	crate.prompt = func() -> String: return "" if player.hands_busy() else "Clic: abrir el contenedor"
 	crate.use_tool = _hit_crate.bind(crate, drop)
 	Build.box(crate, Vector3(1.4, 0.9, 0.9), Vector3.ZERO, Build.CRATE_COLORS.pick_random())
@@ -56,6 +60,7 @@ func _hit_crate(point: Vector3, crate: Interactable, drop: Dictionary) -> bool:
 	effects.play("clang")
 	effects.burst(point, Color(0.8, 0.8, 0.8))
 	if state.hit_crate(drop):
+		shown.erase(crate)
 		_show_item(drop)
 		crate.queue_free()
 	return true
@@ -63,6 +68,7 @@ func _hit_crate(point: Vector3, crate: Interactable, drop: Dictionary) -> bool:
 
 func _show_item(drop: Dictionary) -> void:
 	var body := Interactable.new(self, Vector3(1.1, 1.1, 1.1), drop.pos + Vector3(0, 0.1, 0))
+	shown[body] = drop
 	body.prompt = func() -> String: return "Tienes las manos ocupadas" if player.hands_busy() else "E: recoger"
 	body.interact = _pick_up.bind(body, drop)
 	_make_item(body, drop.item)
@@ -78,6 +84,7 @@ func _show_item(drop: Dictionary) -> void:
 func _pick_up(body: Interactable, drop: Dictionary) -> void:
 	if not player.hands_busy():
 		state.pick_up(drop)
+		shown.erase(body)
 		body.queue_free()
 
 

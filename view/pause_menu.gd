@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Menú de pausa: se abre y se cierra con Esc.
 
 signal title_requested
+signal rescue_requested
 signal quit_requested
 
 const Settings = preload("res://model/settings.gd")
@@ -40,6 +41,9 @@ func _ready() -> void:
 	Ui.label(box, "PAUSA").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	resume = Ui.button(box, "Continuar", close)
 	box.add_child(panel)
+	Ui.button(box, "Volver al campamento (20 % de tu dinero)", func() -> void:
+		close()
+		rescue_requested.emit())
 	Ui.button(box, "Pantalla principal", title_requested.emit)
 	Ui.button(box, "Guardar y salir", quit_requested.emit)
 

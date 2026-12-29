@@ -41,7 +41,7 @@ func _physics_process(delta: float) -> void:
 	body.shape.disabled = player.pushing # que no estorbe al jugador ni a lo que apunta
 	if player.pushing:
 		_follow_player()
-	var ground := state.field.surface(state.barrow_pos)
+	var ground := state.field.ground_at(state.barrow_pos + Vector3(0, 0.5, 0))
 	state.barrow_pos.y = move_toward(state.barrow_pos.y, ground, delta * 6.0)
 	restore()
 
@@ -63,5 +63,9 @@ func _follow_player() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var distance := clampf(from.distance_to(hit.position) - 0.8, 0.2, 1.5) if hit else 1.5
 	var pos := player.position + forward * distance
+	# Una pared de arena también la para: si no, saldría por encima del túnel.
+	while distance > 0.2 and state.field.ground_at(pos + Vector3(0, 0.5, 0)) > player.position.y + 1.0:
+		distance -= 0.1
+		pos = player.position + forward * distance
 	state.barrow_pos = Vector3(pos.x, state.barrow_pos.y, pos.z)
 	state.barrow_yaw = player.rotation.y

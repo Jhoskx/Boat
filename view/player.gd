@@ -13,7 +13,14 @@ const JUMP_SPEED := 4.7 # algo más de 1 m
 const STAND := 1.8
 const CROUCH := 1.0
 const CROUCH_SPEED := 0.5 # parte de la velocidad normal
+const CAMP := Vector3(0, 0.05, 14.5) # donde se empieza y se reaparece, sobre suelo que no se puede cavar
+const BURY_SECONDS := 0.8 # con la cabeza bajo la arena
+const CLIMB_SPEED := 1.5 # al salir de la arena que cae encima
+const STEP := 0.45 # m entre pisadas
+const PRINT := 0.3 # hondura de una pisada, en bloques de arena
 const DIG_SECONDS := 0.35 # entre paladas
+
+signal buried
 
 var state: GameState
 var settings: Settings
@@ -27,12 +34,15 @@ var digging := false # mantiene el clic
 var cooldown := 0.0
 var blocked := false # el último intento de usar la pala no sirvió
 var shake := 0.0
+var sunk := 0.0 # segundos con la cabeza bajo la arena
+var last_step := CAMP
+var foot := 0.12 # pie que toca, a un lado u otro
 
 
 func _init(game_state: GameState, the_settings: Settings) -> void:
 	state = game_state
 	settings = the_settings
-	position = Vector3(0, 0.05, 13)
+	position = CAMP
 	collision_mask = 3 # la arena está en la capa 2
 	ray.collision_mask = 3
 	capsule.radius = 0.35
@@ -70,11 +80,19 @@ func _physics_process(delta: float) -> void:
 	var dir := basis * Vector3(input.x, 0, input.y)
 	var jumping := Input.is_physical_key_pressed(KEY_SPACE) and is_on_floor() and not pushing
 	velocity = Vector3(dir.x * speed, velocity.y - 9.8 * delta if not jumping else JUMP_SPEED, dir.z * speed)
+	if state.field.inside(position + Vector3.UP * (capsule.height - 0.2)) or position.y < SandField.ORIGIN.y - 1.0:
+		sunk += delta
+		if sunk > BURY_SECONDS:
+			buried.emit()
+		return
+	sunk = 0.0
+	if state.field.inside(position + Vector3.UP * 0.3): # con arena hasta las rodillas, sale poco a poco
+		velocity = Vector3.UP * CLIMB_SPEED
+	var falling := -velocity.y
+	var airborne := not is_on_floor()
 	move_and_slide()
-	# La arena que se desmorona encima no debe dejar al jugador debajo.
-	var ground := state.field.surface(position)
-	if position.y < ground - 0.4:
-		position.y = ground
+	if is_on_floor():
+		_tread(falling if airborne else 0.0)
 	cooldown -= delta
 	if input or digging:
 		state.touch()
@@ -82,6 +100,25 @@ func _physics_process(delta: float) -> void:
 		blocked = false
 	if digging and cooldown <= 0.0:
 		_use_tool()
+
+
+## Vuelve al campamento.
+func respawn() -> void:
+	position = CAMP
+	rotation.y = 0.0
+	velocity = Vector3.ZERO
+	pushing = false
+	digging = false
+	sunk = 0.0
+
+
+## Deja huella en la arena; al caer de un salto, más honda.
+func _tread(falling: float) -> void:
+	if falling < 1.0 and position.distance_to(last_step) < STEP:
+		return
+	last_step = position
+	foot = -foot
+	state.field.press(position + basis.x * foot, PRINT * (1.0 + minf(falling, 8.0) * 0.25))
 
 
 ## Ctrl o C. Para levantarse tiene que haber sitio encima.

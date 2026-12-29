@@ -14,11 +14,17 @@ func check(ok: bool, what: String) -> void:
 
 
 func _init() -> void:
+	for argument in OS.get_cmdline_user_args(): # -- 3: solo la simulación número 3
+		_simulate(int(argument))
+	if OS.get_cmdline_user_args():
+		quit(1 if failed else 0)
+		return
 	_test_idle()
 	_test_digging()
 	_test_items()
 	_test_save()
 	_test_weather()
+	_test_tunnels()
 	for seed_ in 6:
 		_simulate(seed_)
 	quit(1 if failed else 0)
@@ -29,34 +35,41 @@ func _test_idle() -> void:
 	var s := GameState.new()
 	s.levels = {shovel = 7, barrow = 7, wheel = 4, tarp = 4}
 	s.digs = 100 # con los eventos ya permitidos
-	s.dig(Vector3(1, 0, 5))
+	s.dig(_at(s, 1, 5))
 	var before := s.to_dict()
 	var kg := s.field.total_kg()
 	for i in 600:
 		check(s.tick(1.0) == "", "quieto no empieza ningún evento")
 	check(s.removed == before.removed and s.money == 0.0 and s.parts == 0 and s.load_kg == before.load_kg, "quieto 10 min no debe dar nada")
 	check(absf(s.field.total_kg() - kg) < 0.1, "desmoronarse no crea ni quita arena")
-	check(not s.field.awake, "la arena acaba quieta")
+	check(not s.field.moving(), "la arena acaba quieta")
 
 
 func _test_digging() -> void:
 	var s := GameState.new()
-	check(absf(s.field.total_kg() - GameState.DUNE_KG) < 0.1, "la duna pesa lo previsto")
+	var all := s.field.total_kg()
+	s.field.replace(s.field.from_heights(PackedFloat32Array([0, 0, 0, 0]), 2, 0.0))
+	check(absf(all - s.field.total_kg() - GameState.DUNE_KG) < 0.5, "la duna pesa lo previsto")
+	s = GameState.new()
+	s.field.wake_changed()
 	s.tick(0.1)
-	check(not s.field.awake, "la duna intacta es estable")
+	check(not s.field.moving(), "la duna intacta es estable")
 	for crate in s.loose:
 		for corner: Vector3 in [Vector3(-0.7, 0, -0.45), Vector3(0.7, 0, -0.45), Vector3(-0.7, 0, 0.45), Vector3(0.7, 0, 0.45)]:
 			check(s.field.surface(crate.pos + corner) > crate.pos.y + 0.45, "contenedor enterrado en %s" % crate.pos)
-	var point := Vector3(2, 0, 5)
-	var height := s.field.surface(point)
+	var point := _at(s, 2, 5)
+	var height := point.y
 	check(absf(s.dig(point) - 4.0) < 0.01 and s.field.surface(point) < height, "la primera palada saca 4 kg y hunde la arena")
 	for i in 9:
-		s.dig(point + Vector3(0, 0, -0.25 * i))
+		s.dig(_at(s, 2, 5 - 0.25 * i))
 	check(is_equal_approx(s.stat("shovel") * GameState.PRICE, 0.25), "la primera palada vale 25 centavos")
 	check(s.barrow_full() and absf(s.removed - 40.0) < 0.05 and s.dig(point) == 0.0, "con la carretilla llena no se cava")
 	check(absf(s.sell_sand() - 2.5) < 0.01 and s.load_kg == 0.0, "40 kg se venden por $ 2,50")
-	check(s.dig(Vector3(-5, 0, -5)) == 0.0, "la carretilla debe estar cerca")
-	check(absf(s.field.total_kg() + s.removed - GameState.DUNE_KG) < 0.2, "lo quitado y lo que queda suman la duna")
+	check(s.dig(_at(s, -5, -5)) == 0.0, "la carretilla debe estar cerca")
+	check(absf(s.field.total_kg() + s.removed - all) < 0.5, "lo quitado y lo que queda suman lo que había")
+	s.barrow_pos = Vector3(12, 0, 8)
+	var removed := s.removed
+	check(s.dig(_at(s, 12, 9)) > 3.9 and s.removed == removed, "fuera de la duna se cava y se vende, pero no cuenta para la etapa")
 
 
 func _test_items() -> void:
@@ -77,7 +90,7 @@ func _test_save() -> void:
 	check(SaveFile.load_into(GameState.new()) == SaveFile.Result.MISSING, "sin archivo no hay partida")
 
 	var s := GameState.new()
-	s.dig(Vector3(2, 0, 5))
+	s.dig(_at(s, 2, 5))
 	s.hit_crate(s.loose[0])
 	s.pick_up(s.loose[1])
 	s.levels.barrow = 3
@@ -87,28 +100,33 @@ func _test_save() -> void:
 	var copy := GameState.new()
 	check(SaveFile.load_into(copy) == SaveFile.Result.OK and copy.to_dict() == s.to_dict(), "la partida cargada es igual a la guardada")
 
-	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedFloat32Array()}, {loose = [{item = "sofa"}]}]:
+	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}]:
 		var data := s.to_dict()
 		data.merge(change, true)
 		var fresh := GameState.new()
 		check(not fresh.from_dict(data) and fresh.money == 0.0, "se rechazan datos no válidos: %s" % change)
 
-	# Partidas de las versiones 2 y 3: rejilla de 35 × 35
-	for version in [2, 3]:
+	# Partidas de las versiones 2, 3 y 4: rejillas de alturas
+	for version in [2, 3, 4]:
+		var side := 69 if version == 4 else 35
 		var old := s.to_dict().duplicate(true)
 		old.version = version
-		old.weather = {kind = "clear", left = 0.0, kg = 0.0, drifts = []}
+		if version < 4:
+			old.weather = {kind = "clear", left = 0.0, kg = 0.0, drifts = []}
 		old.sand = PackedFloat32Array()
-		for z in 35:
-			for x in 35:
-				old.sand.append(s.sand[z * 2 * s.field.SIZE + x * 2])
+		for i in side * side:
+			var p := Vector3(i % side - side / 2, 0, i / side - side / 2) * 17.0 / (side - 1)
+			var in_house := absf(p.x) < 2.75 and absf(p.z) < 2.25
+			old.sand.append(maxf(0.0, s.field.surface(p) - (1.0 if in_house else 0.0)))
 		if version == 2:
 			old.levels.erase("tarp")
 			for key in ["weather", "tarp_pos", "tarp_on"]:
 				old.erase(key)
 		copy = GameState.new()
+		var all := copy.field.total_kg()
 		check(copy.from_dict(old) and copy.removed == s.removed and copy.levels.barrow == 3, "se convierte una partida de la versión %d" % version)
-		check(absf(copy.field.total_kg() + copy.removed - GameState.DUNE_KG) < 0.5, "la arena convertida pesa lo mismo")
+		check(absf(copy.field.total_kg() + copy.removed - all) < 1.0, "la arena convertida pesa lo mismo")
+		check(absf(copy.field.surface(Vector3(0.6, 0, -4)) - s.field.surface(Vector3(0.6, 0, -4))) < 0.12, "y conserva su forma")
 
 	_write(func(file: FileAccess) -> void: file.store_var({version = 1, distance = 15.6}))
 	check(SaveFile.load_into(GameState.new()) == SaveFile.Result.OUTDATED, "se reconoce una partida de la versión anterior")
@@ -177,11 +195,14 @@ func _test_weather() -> void:
 	# Avalancha: un corte se viene abajo hasta el ángulo de la arena seca
 	s = GameState.new()
 	for i in 6:
-		s.field.dig(Vector3(2, 0, 5), 20.0)
+		s.field.dig(_at(s, 2, 5), 20.0)
 	check(_steepest(s) > 1.5, "recién cavado queda empinado")
-	for i in 600:
+	var steps := 0
+	while s.field.moving() and steps < 1500:
 		s.field.settle()
-	check(_steepest(s) < s.field.DRY_HOLD + 0.03 and not s.field.awake, "la arena seca cae hasta su ángulo y se queda quieta")
+		steps += 1
+	print("120 kg cavados de golpe tardan %.0f s en asentarse" % (steps / 60.0))
+	check(_steepest(s) < s.field.DRY_HOLD + 0.03 and not s.field.moving(), "la arena seca cae hasta su ángulo y se queda quieta")
 
 	# Lluvia
 	s = GameState.new()
@@ -190,9 +211,9 @@ func _test_weather() -> void:
 	check(is_equal_approx(s.shovel_kg(), 4.0), "al empezar a llover la arena aún está seca")
 	for i in 150:
 		s.tick(0.1)
-	check(absf(s.dig(Vector3(2, 0, 5)) - 2.4) < 0.01, "empapada, se saca un 40 % menos")
+	check(absf(s.dig(_at(s, 2, 5)) - 2.4) < 0.01, "empapada, se saca un 40 % menos")
 	for i in 14:
-		s.field.dig(Vector3(2, 0, 5), 4.0)
+		s.field.dig(_at(s, 2, 5), 4.0)
 		s.tick(0.1)
 	for i in 60:
 		s.field.settle()
@@ -207,23 +228,24 @@ func _test_weather() -> void:
 	var lost := []
 	for with_tarp in [false, true]:
 		s = GameState.new()
+		var all := s.field.total_kg()
 		s.levels.shovel = 7
 		for i in 20:
 			s.load_kg = 0.0
-			s.dig(Vector3(1 + i % 3 * 0.5, 0, 4))
+			s.dig(_at(s, 1 + i % 3 * 0.5, 4))
 			s.tick(0.02)
 		if with_tarp:
-			check(not s.toggle_tarp(Vector3(1.5, 0, 4)), "sin comprarla no hay lona")
+			check(not s.toggle_tarp(_at(s, 1.5, 4)), "sin comprarla no hay lona")
 			s.levels.tarp = 4
-			s.toggle_tarp(Vector3(1.5, 0, 4))
-			check(s.tarp_on and s.dig(Vector3(1.5, 0, 4)) == 0.0, "la lona tapa y no deja cavar")
+			s.toggle_tarp(_at(s, 1.5, 4))
+			check(s.tarp_on and s.dig(_at(s, 1.5, 4)) == 0.0, "la lona tapa y no deja cavar")
 		var removed := s.removed
 		s.money = 7.0
 		s._start_weather("storm")
 		while s.weather.kind == "storm":
 			s.tick(0.1)
 		lost.append(removed - s.removed)
-		check(absf(s.field.total_kg() + s.removed - GameState.DUNE_KG) < 0.5, "la tormenta devuelve justo lo que descuenta")
+		check(absf(s.field.total_kg() + s.removed - all) < 0.5, "la tormenta devuelve justo lo que descuenta")
 		check(s.money == 7.0, "la tormenta no quita dinero")
 		check(lost[-1] <= removed * GameState.STORM_SHARE.y + 0.1, "la tormenta no pasa de su límite")
 	s = GameState.new()
@@ -273,14 +295,114 @@ func _simulate(seed_: int) -> void:
 	check(first_buy <= 2, "la primera mejora llega como mucho en el segundo viaje")
 
 
+## Túneles a 2 m bajo el suelo llano.
+func _test_tunnels() -> void:
+	# Estrecho: aguanta. Es un hueco con techo.
+	var s := GameState.new()
+	var all := s.field.total_kg()
+	var dug := _tunnel(s, 1)
+	check(_open(s) >= 4, "un túnel estrecho aguanta (%d de 5 tramos)" % _open(s))
+	check(absf(s.field.total_kg() + dug - all) < 0.5, "el túnel no crea ni pierde arena")
+	var inside := Vector3(9.6, -2, 9)
+	check(s.field.ground_at(inside) < -2.2 and s.field.surface(inside) > -0.1, "dentro del túnel, el suelo es el del túnel")
+
+	# Ancho y seco: se hunde. Mojado: aguanta, hasta que se seca.
+	s = GameState.new()
+	_tunnel(s, 6)
+	check(_open(s) <= 1, "un túnel ancho y seco se derrumba (%d de 5 tramos)" % _open(s))
+	s = GameState.new()
+	all = s.field.total_kg()
+	s.field.wetness = 1.0
+	dug = _tunnel(s, 4)
+	check(_open(s) >= 4, "mojado aguanta (%d de 5 tramos)" % _open(s))
+	var before := _open(s)
+	s.field.wetness = 0.0
+	for i in 1500:
+		s.field.settle()
+	print("Túnel de cuatro palas: %d tramos abiertos mojado, %d al secarse" % [before, _open(s)])
+	check(_open(s) < before, "al secarse se derrumba")
+	check(absf(s.field.total_kg() + dug - all) < 0.5 and not s.field.moving(), "el derrumbe conserva la arena y termina")
+
+	# Pisadas
+	s = GameState.new()
+	all = s.field.total_kg()
+	var spot := _at(s, 10, 9)
+	for i in 50:
+		s.field.press(spot, 0.18)
+		s.field.settle()
+	check(spot.y - s.field.surface(spot) > 0.02 and spot.y - s.field.surface(spot) < 0.08, "pisar deja una huella, y repetir no la ahonda")
+	check(absf(s.field.total_kg() - all) < 0.1, "pisar no crea ni quita arena")
+	s.field.wetness = 1.0
+	_hollow(s.field)
+	check(not s.field.moving() and s.field.surface(Vector3(10, 0, 9)) > -0.1, "un techo fino mojado aguanta solo")
+	s.field.press(Vector3(10, 0, 9), 0.18)
+	for i in 400:
+		s.field.settle()
+	check(s.field.surface(Vector3(10, 0, 9)) < -0.3, "pero se rompe al pisarlo")
+
+	# Lo que se queda sin apoyo cae, y reaparecer cuesta dinero.
+	s = GameState.new()
+	var crate := s.loose[0]
+	var y: float = crate.pos.y
+	for i in 12:
+		s.field.dig(crate.pos - Vector3(0, 0.8, 0), 12.0)
+	for i in 100:
+		s.tick(0.02)
+	check(crate.pos.y < y - 0.2, "un contenedor sin arena debajo cae")
+	s.money = 50.0
+	check(is_equal_approx(s.rescue(), 10.0) and is_equal_approx(s.money, 40.0), "reaparecer cuesta el 20 %")
+	s.money = 0.0
+	check(s.rescue() == 0.0 and s.money == 0.0, "sin dinero, reaparecer es gratis")
+
+
+## Cava por x, de lado a lado width palas. Devuelve los kg.
+func _tunnel(s: GameState, width: int) -> float:
+	var kg := 0.0
+	for i in 14:
+		for w in width:
+			kg += s.field.dig(Vector3(8.0 + i * 0.25, -2, 9 + (w - (width - 1) / 2.0) * 0.6), 2.5).x
+		for k in 10:
+			s.field.settle()
+	for i in 900:
+		s.field.settle()
+	return kg
+
+
+## Tramos del túnel que siguen abiertos con el suelo entero encima, de 5.
+func _open(s: GameState) -> int:
+	var open := 0
+	for i in 5:
+		var point := Vector3(8.6 + i * 0.5, -2, 9)
+		if not s.field.inside(point) and s.field.surface(point) > -0.25:
+			open += 1
+	return open
+
+
+## Un hueco de 7 × 7 bloques bajo un techo de 3, en terreno llano alrededor de (10, 9).
+func _hollow(f: GameState.SandField) -> void:
+	var blocks := f.fill.duplicate()
+	for dz in range(-3, 4):
+		for dx in range(-3, 4):
+			var c := f.column(Vector3(10 + dx * 0.25, 0, 9 + dz * 0.25))
+			for y in range(f.GROUND - 7, f.GROUND - 3):
+				blocks[c * f.NY + y] = 0.0
+	f.replace(blocks)
+	for i in 200:
+		f.settle()
+
+
+func _at(s: GameState, x: float, z: float) -> Vector3:
+	return Vector3(x, s.field.surface(Vector3(x, 0, z)), z)
+
+
 ## Mayor pendiente entre columnas vecinas con arena, fuera del puente.
 func _steepest(s: GameState) -> float:
 	var f := s.field
 	var worst := 0.0
-	for i in f.heights.size() - f.SIZE:
-		for j in [i + 1, i + f.SIZE]:
-			if i % f.SIZE < f.SIZE - 1 and f.base[i] == 0.0 and f.base[j] == 0.0:
-				worst = maxf(worst, absf(f.heights[i] - f.heights[j]) / f.CELL)
+	for c in f.NX * (f.NZ - 1):
+		for other in [c + 1, c + f.NX]:
+			if c % f.NX < f.NX - 1 and f.solid[c] == 0 and f.solid[other] == 0:
+				worst = maxf(worst, absf(f.top(c) - f.top(other)) / f.CELL)
 	return worst
 
 
@@ -290,13 +412,17 @@ func _pass(s: GameState, seconds: float) -> int:
 
 
 func _highest(s: GameState, near_barrow: bool) -> Vector3:
+	var f := s.field
 	var best := s.barrow_pos
-	var top := 0.0
-	for i in s.field.heights.size():
-		if s.field.heights[i] > top:
-			var p := s.field.position_of(i)
-			var point := Vector3(p.x, 0, p.y)
-			if not near_barrow or s.barrow_near(point):
-				top = s.field.heights[i]
-				best = point
+	var top := -9.0
+	for z in range(24, 88): # la zona de la duna
+		for x in range(32, 96):
+			var c := z * f.NX + x
+			var height := f.top(c)
+			if height > top and f.fill[c * f.NY + f.top_row[c]] > 0.0:
+				var p := f.center_of(c)
+				var point := Vector3(p.x, height, p.y)
+				if not near_barrow or s.barrow_near(point):
+					top = height
+					best = point
 	return best

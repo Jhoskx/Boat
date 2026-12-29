@@ -19,7 +19,8 @@ dejarlo en la memoria./
 ```bash
 godot --path .                                # jugar
 godot --headless --path . -s tests/test.gd      # pruebas de las reglas (sale con 1 si algo falla)
-godot --headless --path . -s tests/test_main.gd # juega la etapa 1 con entradas simuladas (unos 25 s)
+godot --headless --path . -s tests/test.gd -- 3 # solo la simulación número 3
+godot --headless --path . -s tests/test_main.gd # juega la etapa 1 con entradas simuladas (unos 40 s)
 godot --path . -s /ruta/a/script.gd           # ejecutar un script SceneTree contra el proyecto
 ```
 
@@ -34,18 +35,18 @@ Con el juego quieto, la arena quitada, el dinero y las piezas no cambian, y no e
 Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin gráficos, guardar la partida desde un solo sitio y añadir máquinas sin tocar lo demás. Se descartaron MVC estricto, ECS y los eventos o singletons globales por ser demasiado para este tamaño. No los introduzcas sin consultarlo.
 
 - **Modelo, `model/game_state.gd`**: todas las reglas y todo lo que habrá que guardar, incluidos los contenedores y objetos (`loose`), el de la mano (`held_item`) y la carretilla. No conoce nodos ni vistas.
-- **Arena, `model/sand_field.gd`**: la duna como rejilla de alturas; cavar y desmoronarse.
+- **Arena, `model/sand_field.gd`**: la arena en bloques 3D: cavar, avalanchas, derrumbes y pisadas.
 - **Guardado, `model/save_file.gd`**: escribe y lee la partida (`user://partida.save`). `model/settings.gd` guarda aparte sensibilidad y volumen.
 - **Vistas, `view/`**: muestran el modelo y le piden cambios con sus funciones; no contienen reglas ni economía.
   - `ship.gd`: mástil y techo del puente.
-  - `sand.gd`: malla y colisión de la duna, y cavar.
+  - `sand.gd`: malla y colisión de la arena y del suelo, y cavar.
   - `barrow.gd`: carretilla.
   - `camp.gd`: puestos de venta, desguace y mejoras.
   - `tarp.gd`: lona sobre la duna.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
   - `weather.gd`: día y noche, nubes, lluvia y tormentas, con su luz y su sonido.
   - `loot.gd`: contenedores y objetos, enterrados y en la mano.
-  - `player.gd`: movimiento, salto, agacharse, cámara, pala y si empuja la carretilla.
+  - `player.gd`: movimiento, salto, agacharse, huellas, quedar sepultado, cámara, pala y si empuja la carretilla.
   - `hud.gd`: interfaz, mensajes y formato de números.
   - `effects.gd`: sonidos y polvo.
   - `title_screen.gd`: pantalla principal, con continuar, partida nueva, ajustes y salir. El juego está en pausa detrás.
@@ -76,9 +77,17 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 ### Arena y ciclo de juego
 
-`SandField` guarda la altura de arena de cada columna (`heights`, cada 0,25 m) sobre lo que tapa (`base`, el techo del puente). `dig()` quita kg alrededor de un punto. `settle()` es la física: una columna aguanta hasta `DRY_HOLD` (38°) y, si empieza a caer, no para hasta `DRY_REST` (34°); mojada aguanta mucho más. Solo recorre las columnas de `awake`. `version` sube con cada cambio y `view/sand.gd` solo redibuja entonces. `slides` avisa a `view/grains.gd` de dónde soltar granos, que solo se ven y no cuentan kilos.
+`SandField` es una rejilla 3D de bloques de 0,25 m (`fill`, de 0 a 1), sobre 32 × 28 m y hasta 4,5 m bajo el suelo. `solid` marca el barco. Se puede cavar en cualquier sitio y hacer túneles. Cavar es lo único que quita arena: todo lo demás la cambia de sitio sin perder kilos, y las pruebas lo comprueban.
 
-Como cada columna es una sola altura, **no puede haber túneles ni techos de arena**; está pedido y pendiente en `PENDIENTES.md`.
+- **Avalanchas (`_settle_tops`)**: una cuesta aguanta hasta `DRY_HOLD` (38°) y, si empieza a caer, no para hasta `DRY_REST` (34°); mojada aguanta mucho más. Solo recorre los bloques de `awake`.
+- **Derrumbes (`_settle_roofs`)**: `roofs` guarda los bloques con hueco debajo. Un techo necesita apoyo en dos lados opuestos, como un arco, a una distancia que crece con su grosor y con la humedad (`_roof_reach`). Si no lo tiene, cruje unos segundos y cae.
+- **Pisadas (`press`)**: hunden y apartan la arena, sueltan cuestas empinadas y rompen techos finos.
+- `surface()` da lo más alto de la columna; dentro de un túnel usa `ground_at()`.
+- `slides`, `falls` y `creaks` son novedades para que las vistas suelten granos y suenen.
+
+`view/sand.gd` dibuja por trozos de 16 bloques, en hilos aparte: `_mesh()` trabaja con una copia y no puede tocar el modelo. Solo rehace los trozos de `dirty`, así que un cambio en la arena debe pasar por `_touch()` o `replace()`.
+
+Solo cuenta para la etapa lo que se saca a menos de `RADIUS` del centro; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
 
 Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y no está llena; se empuja hasta VENDER (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel` (`stat()`). Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
 
@@ -108,4 +117,4 @@ Las claves de `ITEMS` y `UPGRADES` (`"sofa"`, `"shovel"`) son identificadores qu
 
 ### Coordenadas
 
-1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar está al fondo, en −Z, y los puestos detrás, en `z = 20`. Los puestos miran al revés, así que su orden en X está invertido. La arena está en la capa de colisión 2, para que la carretilla no la tome por una pared.
+1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar está al fondo, en −Z, y los puestos detrás, en `z = 20`. Los puestos miran al revés, así que su orden en X está invertido. La arena que se puede cavar ocupa x de −16 a 16 y z de −14 a 14; fuera, el suelo es fijo. Está en la capa de colisión 2, para que la carretilla no la tome por una pared.

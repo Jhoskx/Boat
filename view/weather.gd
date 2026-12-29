@@ -10,6 +10,8 @@ var state: GameState
 var player: Player
 var env: Environment
 var sun: DirectionalLight3D
+var disc := MeshInstance3D.new() # el sol, y de noche la luna
+var disc_material := StandardMaterial3D.new()
 var rain := _particles(500, Vector3(0.02, 0.6, 0.02), Color(0.65, 0.78, 0.9))
 var dust := _particles(350, Vector3(0.25, 0.05, 0.05), Color(0.85, 0.66, 0.4))
 var clouds: Array[Node3D] = []
@@ -40,9 +42,11 @@ func _init(game_state: GameState, the_player: Player, effects: Effects) -> void:
 	wind_sound = effects.loop(3.0, 0.03)
 	rain_sound = effects.loop(2.0, 0.6)
 	_build_clouds()
+	_build_disc()
 
 
 func _ready() -> void:
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY # el disco de Godot sale más oscuro que el cielo con una luz tan suave
 	_paint_sky() # la pantalla principal está en pausa
 
 
@@ -81,6 +85,9 @@ func _paint_sky() -> void:
 	var angle := (state.day_time() - 0.25) * TAU
 	var side := cos(angle) if height >= 0.0 else -cos(angle)
 	sun.look_at_from_position(Vector3(side, maxf(absf(height), 0.2), 0.45), Vector3.ZERO)
+	disc.position = player.position + Vector3(side, absf(height), 0.45).normalized() * 520.0
+	disc.scale = Vector3.ONE * (1.0 if height >= 0.0 else 0.55)
+	disc_material.albedo_color = (Color(1, 0.95, 0.8).lerp(Color(1, 0.6, 0.3), dusk) if height >= 0.0 else Color(0.75, 0.8, 0.95)) * (1.0 - 0.85 * cover) * (1.0 - storm_now)
 	var strength := minf(1.0, absf(height) * 6.0) * (1.0 - 0.65 * cover) * (1.0 - 0.5 * storm_now)
 	sun.light_energy = strength * (0.55 if height >= 0.0 else 0.12)
 	sun.light_color = Color(1, 0.95, 0.85).lerp(Color(1, 0.6, 0.35), dusk) if height >= 0.0 else Color(0.6, 0.7, 1.0)
@@ -99,6 +106,31 @@ func _paint_sky() -> void:
 		clouds[i].scale = Vector3.ONE * maxf(amount, 0.02)
 		var start: Vector3 = clouds[i].get_meta("start")
 		clouds[i].position = Vector3(wrapf(start.x + state.time * 1.5, -260, 260), start.y, start.z)
+
+
+func _build_disc() -> void:
+	var glow := Gradient.new()
+	glow.offsets = PackedFloat32Array([0.0, 0.26, 0.3, 1.0])
+	glow.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(0.35, 0.35, 0.35), Color.BLACK])
+	var texture := GradientTexture2D.new()
+	texture.gradient = glow
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.width = 256
+	texture.height = 256
+	disc_material.albedo_texture = texture
+	disc_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disc_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD # solo aclara el cielo, nunca lo mancha
+	disc_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	disc_material.billboard_keep_scale = true
+	disc_material.disable_fog = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 130.0
+	quad.material = disc_material
+	disc.mesh = quad
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(disc)
 
 
 func _build_clouds() -> void:

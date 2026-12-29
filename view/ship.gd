@@ -12,8 +12,10 @@ func _init() -> void:
 	var steel := Color(0.55, 0.58, 0.62)
 	var red := Color(0.8, 0.25, 0.18)
 	var house := SandField.HOUSE
-	Build.box(self, house, Vector3(0, house.y / 2, 0), white)
-	Build.collider(self, house, Vector3(0, house.y / 2, 0))
+	var deep := Vector3(house.x, house.y - SandField.ORIGIN.y, house.z) # sigue hacia abajo, hasta donde se puede cavar
+	var center := Vector3(0, (house.y + SandField.ORIGIN.y) / 2, 0)
+	Build.box(self, deep, center, white)
+	Build.collider(self, deep, center)
 	for z in [-1.0, 1.0]: # ventanas del puente
 		for x in 5:
 			Build.box(self, Vector3(0.75, 0.45, 0.06), Vector3(-2.0 + x, 0.55, z * house.z / 2), Color(0.15, 0.3, 0.42), false)

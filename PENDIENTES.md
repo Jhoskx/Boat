@@ -17,8 +17,10 @@ Regla que no cambia: **nada avanza solo**. Cada etapa se prueba jugando antes de
 - [x] Día y noche, y nubes que van por su cuenta
 - [x] Avalanchas con los ángulos de la arena real, humedad y granos que caen por su peso
 - [x] Saltar y agacharse
-- [ ] Cavar en cualquier lugar y hacer túneles: arena 3D por bloques en lugar de alturas
-- [ ] Derrumbes de túneles que puedan sepultar al jugador, y pagar por reaparecer
+- [x] Cavar en cualquier lugar y hacer túneles: arena 3D por bloques
+- [x] Derrumbes que pueden sepultar al jugador, y pagar el 20 % por reaparecer
+- [x] Huellas, y techos finos que se rompen al pisarlos
+- [ ] Puntales de madera para sostener túneles
 - [ ] Más eventos, si estos funcionan: calor, niebla o derrumbes
 - [ ] Que el usuario la juegue y diga qué divierte y qué cansa
 - [ ] Mejorar cómo se siente cavar: arena que vuela a la carretilla, mejores sonidos

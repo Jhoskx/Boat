@@ -1,9 +1,14 @@
 extends RefCounted
-## La arena de la duna: una rejilla de columnas con su altura en metros sobre lo que tapan.
-## Cavar quita arena; las avalanchas solo la cambian de sitio.
+## La arena en 3D: bloques de 25 cm, cada uno lleno de 0 a 1. Permite cavar en cualquier sitio y hacer túneles.
+## Cavar quita arena; las avalanchas y los derrumbes solo la cambian de sitio.
 
-const SIZE := 69 # columnas por lado
-const CELL := 0.25 # metros entre columnas
+const CELL := 0.25
+const NX := 128
+const NZ := 112
+const NY := 32
+const ORIGIN := Vector3(-16, -4.5, -14) # esquina de abajo; el suelo está en y = 0
+const GROUND := 18 # bloques por debajo del suelo
+const CHUNK := 16 # la vista dibuja por trozos de este tamaño
 const RADIUS := 8.0
 const HEIGHT := 3.2
 ## Arena real: aguanta quieta hasta unos 38°, y cuando se viene abajo no para hasta unos 34°.
@@ -12,215 +17,535 @@ const DRY_REST := 0.67
 const WET_HOLD := 4.0 # mojada se pega y aguanta casi vertical
 const WET_REST := 3.4
 const FLOW := 0.09 # parte del exceso que cae en cada paso
-const FILM := 0.01 # por debajo de esto no queda arena que cavar
-const MAX_SLIDES := 12
-## Techo del puente del barco, enterrado en el centro.
+const TOPS_PER_STEP := 400
+const ROOFS_PER_STEP := 40
+const THIN := 3 # un techo de menos bloques cae sin avisar
+const CREAK_STEPS := Vector2i(90, 240) # lo que cruje un techo antes de caer, a 60 pasos por segundo
+const MAX_NEWS := 12
+## Puente del barco, enterrado en el centro. Sigue hacia abajo hasta el fondo.
 const HOUSE := Vector3(5.5, 1.0, 4.5)
 const AROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
 
-var heights := PackedFloat32Array()
-var base := PackedFloat32Array()
-var original := PackedFloat32Array() # alturas antes de cavar
-var kg_per_meter: float # de una columna
-var version := 0 # cambia cada vez que se mueve arena, para que la vista sepa cuándo redibujar
-var awake := {} # columnas que podrían moverse
+static var _untouched := PackedFloat32Array()
+static var _untouched_tops := PackedByteArray()
+static var _dune_blocks := 0.0
+
+var fill := PackedFloat32Array() # índice: columna * NY + altura; columna: z * NX + x
+var solid := PackedByteArray() # bloques macizos del barco en cada columna, desde el fondo
+var top_row := PackedByteArray() # bloque más alto con arena de cada columna
+var kg_per_block: float
+var changed := {} # columnas distintas de como empezaron
+var dirty := {} # trozos que la vista debe redibujar
+var version := 0
+var awake := {} # bloques que podrían resbalar
 var flowing := PackedByteArray() # columnas que ya van cayendo
-var slides: Array[Vector2i] = [] # caídas recientes (desde, hasta), para que la vista suelte terrones
+var roofs := {} # bloque con hueco debajo -> paso en que cae, o -1 si aguanta
+var step := 0
+## Novedades para la vista: arena que resbala (desde, hasta), techos que caen y techos que crujen.
+var slides: Array[PackedVector3Array] = []
+var falls: Array[Vector3] = []
+var creaks: Array[Vector3] = []
 var wetness := 0.0:
 	set(value):
 		if value < wetness: # al secarse aguanta menos
-			wake_all()
+			wake_changed()
 		wetness = value
 
 
-func _init(total_kg: float) -> void:
-	heights.resize(SIZE * SIZE)
-	base.resize(SIZE * SIZE)
-	flowing.resize(SIZE * SIZE)
-	var sum := 0.0
-	for i in heights.size():
-		var p := position_of(i)
+func _init(dune_kg: float) -> void:
+	solid.resize(NX * NZ)
+	flowing.resize(NX * NZ)
+	for c in NX * NZ:
+		var p := center_of(c)
 		if absf(p.x) < HOUSE.x / 2 and absf(p.y) < HOUSE.z / 2:
-			base[i] = HOUSE.y
-		var dune := HEIGHT * pow(maxf(0.0, 1.0 - p.length_squared() / (RADIUS * RADIUS)), 2)
-		heights[i] = maxf(0.0, dune - base[i])
-		sum += heights[i]
-	kg_per_meter = total_kg / sum
-	original = heights.duplicate()
+			solid[c] = GROUND + roundi(HOUSE.y / CELL)
+	if not _untouched:
+		_build_untouched()
+	fill = _untouched.duplicate()
+	top_row = _untouched_tops.duplicate()
+	kg_per_block = dune_kg / _dune_blocks
+	_dirty_all()
 
 
-func position_of(i: int) -> Vector2:
-	return Vector2(i % SIZE - SIZE / 2, i / SIZE - SIZE / 2) * CELL
+func _build_untouched() -> void:
+	_untouched.resize(NX * NZ * NY)
+	_untouched_tops.resize(NX * NZ)
+	for c in NX * NZ:
+		var dune := HEIGHT * pow(maxf(0.0, 1.0 - center_of(c).length_squared() / (RADIUS * RADIUS)), 2) / CELL
+		var top := GROUND + (dune if dune > 0.04 else 0.0)
+		for y in range(solid[c], ceili(top)):
+			_untouched[c * NY + y] = minf(1.0, top - y)
+			if y >= GROUND:
+				_dune_blocks += minf(1.0, top - y)
+		_untouched_tops[c] = maxi(ceili(top) - 1, 0)
+
+
+# --- Consultas ---
+
+func center_of(c: int) -> Vector2:
+	return Vector2(ORIGIN.x + (c % NX + 0.5) * CELL, ORIGIN.z + (c / NX + 0.5) * CELL)
+
+
+func position_of(v: int) -> Vector3:
+	var p := center_of(v / NY)
+	return Vector3(p.x, ORIGIN.y + (v % NY + 0.5) * CELL, p.y)
+
+
+## Columna de un punto, o -1 si está fuera.
+func column(point: Vector3) -> int:
+	var x := floori((point.x - ORIGIN.x) / CELL)
+	var z := floori((point.z - ORIGIN.z) / CELL)
+	return z * NX + x if x >= 0 and z >= 0 and x < NX and z < NZ else -1
+
+
+## Si el punto está dentro de la arena.
+func inside(point: Vector3) -> bool:
+	var c := column(point)
+	var y := floori((point.y - ORIGIN.y) / CELL)
+	if c < 0 or y < 0 or y >= NY:
+		return false
+	return ORIGIN.y + (y + fill[c * NY + y]) * CELL > point.y
+
+
+## Altura de lo más alto de la columna: arena, barco o fondo.
+func top(c: int) -> float:
+	var y := top_row[c]
+	while y + 1 < NY and fill[c * NY + y + 1] > 0.0:
+		y += 1
+	while y > solid[c] and fill[c * NY + y] <= 0.0:
+		y -= 1
+	top_row[c] = y
+	return ORIGIN.y + (maxf(y + fill[c * NY + y], solid[c])) * CELL
+
+
+func surface(point: Vector3) -> float:
+	var c := column(point)
+	return top(c) if c >= 0 else 0.0
+
+
+## Suelo que corresponde a un punto, también dentro de un túnel: si está en la arena, sube hasta salir de ella; si no, baja.
+func ground_at(point: Vector3) -> float:
+	var c := column(point)
+	if c < 0:
+		return 0.0
+	var y := clampi(floori((point.y - ORIGIN.y) / CELL), 0, NY - 1)
+	if fill[c * NY + y] > 0.0:
+		while y + 1 < NY and fill[c * NY + y + 1] > 0.0:
+			y += 1
+	else:
+		while y > solid[c] and fill[c * NY + y] <= 0.0:
+			y -= 1
+	return ORIGIN.y + maxf(y + fill[c * NY + y], solid[c]) * CELL
 
 
 func total_kg() -> float:
 	var sum := 0.0
-	for h in heights:
-		sum += h
-	return sum * kg_per_meter
-
-
-## Altura de la arena en un punto; 0 si ahí ya no queda.
-func surface(point: Vector3) -> float:
-	var x := roundi(point.x / CELL) + SIZE / 2
-	var z := roundi(point.z / CELL) + SIZE / 2
-	if x < 0 or z < 0 or x >= SIZE or z >= SIZE:
-		return 0.0
-	var i := z * SIZE + x
-	return base[i] + heights[i] if heights[i] > FILM else 0.0
-
-
-## Altura de lo que se ve en una columna: arena, techo o suelo.
-func top(i: int) -> float:
-	return base[i] + (heights[i] if heights[i] > FILM else 0.0)
+	for amount in fill:
+		sum += amount
+	return sum * kg_per_block
 
 
 ## Hasta count puntos al azar donde ya se ha cavado.
 func dug_spots(count: int) -> Array[Vector3]:
 	var dug := []
-	for i in heights.size():
-		if original[i] - heights[i] > 0.3:
-			dug.append(i)
+	for c: int in changed:
+		if _untouched_tops[c] - top_row[c] > 1 and center_of(c).length() < RADIUS:
+			dug.append(c)
 	dug.shuffle()
 	var spots: Array[Vector3] = []
-	for i: int in dug.slice(0, count):
-		var p := position_of(i)
+	for c: int in dug.slice(0, count):
+		var p := center_of(c)
 		spots.append(Vector3(p.x, 0, p.y))
 	return spots
 
 
-## Columnas a menos de radius del punto, con más peso cuanto más cerca.
-func _near(point: Vector3, radius: float) -> Dictionary:
-	var weights := {}
-	var center := Vector2(point.x, point.z)
-	var from := Vector2i(((center - Vector2.ONE * radius) / CELL).floor()) + Vector2i.ONE * (SIZE / 2)
-	var to := Vector2i(((center + Vector2.ONE * radius) / CELL).ceil()) + Vector2i.ONE * (SIZE / 2)
-	for z in range(maxi(0, from.y), mini(SIZE - 1, to.y) + 1):
-		for x in range(maxi(0, from.x), mini(SIZE - 1, to.x) + 1):
-			var i := z * SIZE + x
-			var weight := 1.0 - center.distance_squared_to(position_of(i)) / (radius * radius)
-			if weight > 0.0:
-				weights[i] = weight
-	return weights
+# --- Cambios ---
+
+## Quita hasta kg de arena, empezando por la más cercana al punto.
+## Devuelve (kg en total, kg que eran de la zona de la duna).
+func dig(point: Vector3, kg: float) -> Vector2:
+	var need := kg / kg_per_block
+	var reach := 1.8 * pow(need * 0.2387, 1.0 / 3.0) + 1.0 # en bloques
+	var at := (point - ORIGIN) / CELL - Vector3.ONE * 0.5
+	var shells := {} # por distancia, para no ordenar cientos de bloques
+	for z in range(maxi(0, ceili(at.z - reach)), mini(NZ - 1, floori(at.z + reach)) + 1):
+		for x in range(maxi(0, ceili(at.x - reach)), mini(NX - 1, floori(at.x + reach)) + 1):
+			for y in range(maxi(0, ceili(at.y - reach)), mini(NY - 1, floori(at.y + reach)) + 1):
+				var v := (z * NX + x) * NY + y
+				if fill[v] > 0.0:
+					var distance := at.distance_squared_to(Vector3(x, y, z))
+					if distance <= reach * reach:
+						shells.get_or_add(int(distance * 4.0), PackedInt32Array()).append(v)
+	var order := shells.keys()
+	order.sort()
+	var taken := Vector2.ZERO
+	for shell: int in order:
+		for v: int in shells[shell]:
+			var take := minf(fill[v], need - taken.x)
+			fill[v] = fill[v] - take if take < fill[v] else 0.0
+			taken.x += take
+			if center_of(v / NY).length() < RADIUS:
+				taken.y += take
+			_touch(v)
+			_wake_around(v)
+			if fill[v] <= 0.0:
+				roofs.erase(v)
+				if v % NY + 1 < NY and fill[v + 1] > 0.0:
+					roofs[v + 1] = -1
+			if taken.x >= need - 0.0001:
+				return taken * kg_per_block
+	return taken * kg_per_block
 
 
-## Amontona arena alrededor del punto, salvo lo que caiga dentro de la lona. Devuelve los kg que quedan.
+## Amontona arena en la superficie, salvo lo que caiga dentro de la lona. Devuelve los kg que quedan.
 func pile(point: Vector3, kg: float, cover: Vector3, cover_radius: float) -> float:
-	var weights := _near(point, 1.5)
+	var weights := {}
 	var sum := 0.0
-	for i: int in weights:
-		sum += weights[i]
+	var center := Vector2(point.x, point.z)
+	for dz in range(-6, 7):
+		for dx in range(-6, 7):
+			var c := column(point + Vector3(dx, 0, dz) * CELL)
+			if c >= 0:
+				var near := 1.0 - center.distance_squared_to(center_of(c)) / 2.25
+				if near > 0.0:
+					weights[c] = near
+					sum += near
 	var piled := 0.0
-	for i: int in weights:
-		if position_of(i).distance_to(Vector2(cover.x, cover.z)) > cover_radius:
-			var amount: float = weights[i] / sum * kg / kg_per_meter
-			heights[i] += amount
-			piled += amount
-			awake[i] = true
-	version += 1
-	return piled * kg_per_meter
+	for c: int in weights:
+		if center_of(c).distance_to(Vector2(cover.x, cover.z)) > cover_radius:
+			top(c) # deja top_row al día
+			var v := c * NY + maxi(top_row[c], solid[c])
+			var amount: float = weights[c] / sum * kg / kg_per_block
+			piled += _drop_on(v, amount)
+			awake[v] = true
+	return piled * kg_per_block
 
 
-## Quita hasta kg de arena alrededor del punto. Devuelve lo que sacó de verdad.
-func dig(point: Vector3, kg: float) -> float:
-	var weights := _near(point, 0.55 * pow(kg, 1.0 / 3.0))
-	for i: int in weights.keys():
-		if heights[i] <= 0.0:
-			weights.erase(i)
-	var left := kg / kg_per_meter
-	while left > 0.0001 and weights:
-		var sum := 0.0
-		for i: int in weights:
-			sum += weights[i]
-		var share := left / sum
-		for i: int in weights.keys():
-			var take := minf(heights[i], weights[i] * share)
-			heights[i] -= take
-			left -= take
-			_wake_around(i)
-			if heights[i] <= 0.0001:
-				heights[i] = 0.0
-				weights.erase(i)
-	version += 1
-	return kg - maxf(0.0, left) * kg_per_meter
+## Añade arena sobre el bloque v, que puede estar a medio llenar. Devuelve la que cupo.
+func _drop_on(v: int, amount: float) -> float:
+	var left := amount
+	while left > 0.0:
+		var room := minf(1.0 - fill[v], left)
+		if room > 0.0:
+			fill[v] = 1.0 if fill[v] + room > 0.99999 else fill[v] + room
+			left -= room
+			_touch(v)
+		if left <= 0.0 or v % NY + 1 >= NY or fill[v + 1] >= 1.0:
+			break
+		v += 1
+	return amount - left
 
 
-func wake_all() -> void:
-	for i in heights.size():
-		if heights[i] > 0.0:
-			awake[i] = true
-
-
-func _wake_around(i: int) -> void:
-	awake[i] = true
-	var x := i % SIZE
-	var z := i / SIZE
+## Una pisada: hunde un poco la arena, la aparta a los lados, suelta las cuestas empinadas y puede romper un techo fino.
+## Pisar otra vez el mismo hoyo no lo hunde más.
+func press(point: Vector3, depth: float) -> void:
+	var c := column(point)
+	if c < 0:
+		return
+	var v := _top_from(c * NY + clampi(floori((point.y - ORIGIN.y) / CELL), 0, NY - 1))
+	if v < 0:
+		return
+	var level := v % NY + fill[v]
+	var sides := PackedInt32Array()
+	var mean := 0.0
+	var steep := 0.0
 	for side in AROUND:
-		var nx := x + side.x
-		var nz := z + side.y
-		if nx >= 0 and nz >= 0 and nx < SIZE and nz < SIZE:
-			awake[nz * SIZE + nx] = true
+		var nx := c % NX + side.x
+		var nz := c / NX + side.y
+		if nx < 0 or nz < 0 or nx >= NX or nz >= NZ:
+			return
+		var to := _top_from((nz * NX + nx) * NY + v % NY)
+		if to < 0:
+			continue
+		var fall := level - to % NY - fill[to]
+		steep = maxf(steep, fall)
+		if absf(fall) < 1.5:
+			sides.append(to)
+			mean -= fall
+	if sides and mean / sides.size() < depth:
+		var left := depth
+		while left > 0.0 and fill[v] > 0.0:
+			var take := minf(fill[v], left)
+			fill[v] -= take
+			left -= take
+			_touch(v)
+			if fill[v] <= 0.0:
+				v -= 1
+		var each := (depth - left) / sides.size()
+		for to in sides:
+			var placed := _drop_on(to, each)
+			if placed < each:
+				fill[to] += each - placed # no se pierde arena aunque no quepa
+	if steep > lerpf(DRY_REST, WET_REST, wetness):
+		flowing[c] = 1
+		_wake_around(v)
+	# ¿Hay un hueco debajo?
+	var thick := 1
+	while thick < 9 and v % NY > solid[c] and fill[v - 1] > 0.0:
+		v -= 1
+		thick += 1
+	if thick < 9 and v % NY > solid[c] and roofs.get(v, -1) < 0 and not _held(v, _roof_reach(thick) * 0.6):
+		roofs[v] = step + randi_range(CREAK_STEPS.x, CREAK_STEPS.y) / 3
+		creaks.append(position_of(v))
 
 
-## Un paso de avalancha: cada columna demasiado empinada deja caer arena a sus vecinas. No cambia el total.
+func _touch(v: int) -> void:
+	var c := v / NY
+	changed[c] = true
+	version += 1
+	var x := c % NX
+	var z := c / NX
+	var y := v % NY
+	# Un trozo también usa los bloques vecinos de sus bordes.
+	for cx in [(x - 1) / CHUNK if x > 0 else 0, mini((x + 1) / CHUNK, NX / CHUNK - 1)]:
+		for cy in [(y - 1) / CHUNK if y > 0 else 0, mini((y + 1) / CHUNK, NY / CHUNK - 1)]:
+			for cz in [(z - 1) / CHUNK if z > 0 else 0, mini((z + 1) / CHUNK, NZ / CHUNK - 1)]:
+				dirty[Vector3i(cx, cy, cz)] = true
+
+
+func _wake_around(v: int) -> void:
+	awake[v] = true
+	var x := v / NY % NX
+	var z := v / NY / NX
+	for side in AROUND:
+		if x + side.x >= 0 and z + side.y >= 0 and x + side.x < NX and z + side.y < NZ:
+			awake[v + (side.y * NX + side.x) * NY] = true
+
+
+func wake_changed() -> void:
+	for c: int in changed:
+		awake[c * NY + top_row[c]] = true
+
+
+## Sustituye toda la arena, por ejemplo al cargar una partida.
+func replace(new_fill: PackedFloat32Array) -> void:
+	fill = new_fill
+	changed.clear()
+	awake.clear()
+	roofs.clear()
+	for c in NX * NZ:
+		if fill.slice(c * NY, c * NY + NY) != _untouched.slice(c * NY, c * NY + NY):
+			changed[c] = true
+			top_row[c] = NY - 1
+			top(c)
+			for y in range(solid[c] + 1, NY):
+				if fill[c * NY + y] > 0.0 and fill[c * NY + y - 1] <= 0.0:
+					roofs[c * NY + y] = -1
+		else:
+			top_row[c] = _untouched_tops[c]
+	wake_changed()
+	version += 1
+	_dirty_all()
+
+
+func _dirty_all() -> void:
+	for x in NX / CHUNK:
+		for y in NY / CHUNK:
+			for z in NZ / CHUNK:
+				dirty[Vector3i(x, y, z)] = true
+
+
+## Arena a partir de la rejilla de alturas de las partidas viejas, de side × side puntos sobre 17 m, ajustada a kg.
+func from_heights(heights: PackedFloat32Array, side: int, kg: float) -> PackedFloat32Array:
+	var spacing := 17.0 / (side - 1)
+	var tall := PackedFloat32Array()
+	tall.resize(NX * NZ)
+	var sum := 0.0
+	for c in NX * NZ:
+		var at := center_of(c) / spacing + Vector2.ONE * (side / 2)
+		var x := floori(at.x)
+		var z := floori(at.y)
+		if x >= 0 and z >= 0 and x < side - 1 and z < side - 1:
+			var i := z * side + x
+			tall[c] = lerpf(lerpf(heights[i], heights[i + 1], at.x - x), lerpf(heights[i + side], heights[i + side + 1], at.x - x), at.y - z) / CELL
+			sum += tall[c]
+	var scale := kg / kg_per_block / sum if sum > 0.0 else 0.0
+	var result := _untouched.duplicate()
+	for c in NX * NZ:
+		var bottom := maxi(GROUND, solid[c])
+		for y in range(bottom, NY):
+			result[c * NY + y] = clampf(tall[c] * scale - (y - bottom), 0.0, 1.0)
+	return result
+
+
+# --- Física ---
+
+func moving() -> bool:
+	if awake:
+		return true
+	for v: int in roofs:
+		if roofs[v] >= 0:
+			return true
+	return false
+
+
 func settle() -> void:
+	step += 1
+	_settle_tops()
+	_settle_roofs()
+
+
+## Bloque de la superficie que hay en v, por encima o por debajo; -1 si no hay arena.
+func _top_from(v: int) -> int:
+	var y := v % NY
+	if fill[v] > 0.0:
+		while y + 1 < NY and fill[v + 1] > 0.0:
+			v += 1
+			y += 1
+		return v
+	var bottom := solid[v / NY]
+	while fill[v] <= 0.0:
+		if y <= bottom:
+			return -1
+		v -= 1
+		y -= 1
+	return v
+
+
+## Avalanchas: cada columna demasiado empinada deja caer arena a sus vecinas.
+func _settle_tops() -> void:
 	if not awake:
 		return
 	var current := awake
 	awake = {}
 	var hold := lerpf(DRY_HOLD, WET_HOLD, wetness)
 	var rest := lerpf(DRY_REST, WET_REST, wetness)
-	var changed := false
-	for i: int in current:
-		var limit := rest if flowing[i] else hold
-		var x := i % SIZE
-		var z := i / SIZE
+	var budget := TOPS_PER_STEP
+	var seen := {}
+	for start: int in current:
+		if budget <= 0:
+			awake[start] = true
+			continue
+		var v := _top_from(start)
+		if v < 0 or seen.has(v):
+			continue
+		seen[v] = true
+		budget -= 1
+		var c := v / NY
+		var y := v % NY
+		var x := c % NX
+		var z := c / NX
+		var limit := rest if flowing[c] else hold
 		var moved := false
 		for side in AROUND:
-			if heights[i] <= 0.0:
+			if fill[v] <= 0.0:
 				break
 			var nx := x + side.x
 			var nz := z + side.y
-			if nx < 0 or nz < 0 or nx >= SIZE or nz >= SIZE:
+			if nx < 0 or nz < 0 or nx >= NX or nz >= NZ:
 				continue
-			var j := nz * SIZE + nx
-			var run := CELL if side.x == 0 or side.y == 0 else CELL * 1.4142
-			var fall := base[i] + heights[i] - base[j] - heights[j]
+			var nc := nz * NX + nx
+			var to := nc * NY + y
+			var bottom := solid[nc]
+			if y < bottom or fill[to] >= 1.0:
+				continue # la vecina es más alta
+			var low := y
+			while low > bottom and fill[to] <= 0.0 and fill[to - 1] < 1.0:
+				to -= 1
+				low -= 1
+			var run := 1.0 if side.x == 0 or side.y == 0 else 1.4142
+			var fall := y + fill[v] - low - fill[to]
 			if fall <= limit * run:
 				continue
-			var amount := minf(heights[i], (fall - rest * run) * FLOW)
-			if amount < 0.0002:
+			var amount := minf(fill[v], (fall - rest * run) * FLOW)
+			if amount < 0.001 and amount < fill[v]: # un resto así de pequeño sí cae entero
 				continue
-			heights[i] -= amount
-			heights[j] += amount
-			flowing[j] = 1
-			awake[j] = true
+			amount = _drop_on(to, amount)
+			fill[v] = fill[v] - amount if fill[v] - amount > 0.00001 else 0.0
+			flowing[nc] = 1
+			awake[to] = true
 			moved = true
-			if amount > 0.006 and slides.size() < MAX_SLIDES:
-				slides.append(Vector2i(i, j))
-		flowing[i] = 1 if moved else 0
+			if amount > 0.03 and slides.size() < MAX_NEWS:
+				slides.append(PackedVector3Array([position_of(v), position_of(to)]))
+		flowing[c] = 1 if moved else 0
 		if moved:
-			changed = true
-			_wake_around(i)
-	if changed:
-		version += 1
+			_touch(v)
+			_wake_around(v)
 
 
-## Pasa al detalle actual unas alturas guardadas con columnas cada 0,5 m, sin cambiar su peso.
-func from_coarse(old: PackedFloat32Array, kg: float) -> PackedFloat32Array:
-	var old_size := (SIZE + 1) / 2
-	var fine := PackedFloat32Array()
-	fine.resize(SIZE * SIZE)
-	var sum := 0.0
-	for i in fine.size():
-		var x := i % SIZE
-		var z := i / SIZE
-		var a := z / 2 * old_size + x / 2
-		var b := a + x % 2
-		var down := z % 2 * old_size
-		fine[i] = (old[a] + old[b] + old[a + down] + old[b + down]) / 4.0
-		sum += fine[i]
-	if sum > 0.0:
-		for i in fine.size():
-			fine[i] *= kg / kg_per_meter / sum
-	return fine
+## Derrumbes: un techo sin apoyo cerca cruje un rato y cae.
+func _settle_roofs() -> void:
+	if not roofs:
+		return
+	var count := 0
+	for v: int in roofs.keys():
+		count += 1
+		if count > ROOFS_PER_STEP:
+			break
+		var state: int = roofs[v]
+		roofs.erase(v) # se vuelve a poner al final de la cola
+		if fill[v] <= 0.0 or fill[v - 1] > 0.5 or v % NY <= solid[v / NY]:
+			continue
+		var thick := 1
+		while thick < 12 and v % NY + thick < NY and fill[v + thick] > 0.0:
+			thick += 1
+		var reach := _roof_reach(thick)
+		if _held(v, reach if state < 0 else reach * 0.6):
+			roofs[v] = -1
+		elif state < 0:
+			roofs[v] = step + (randi_range(CREAK_STEPS.x, CREAK_STEPS.y) if thick >= THIN else 0)
+			if thick >= THIN and creaks.size() < MAX_NEWS:
+				creaks.append(position_of(v))
+		elif state > step:
+			roofs[v] = state
+		else:
+			_fall(v)
+
+
+## Bloques que puede separarse un techo de su apoyo: aguanta más cuanto más grueso y más mojado.
+func _roof_reach(thick: int) -> float:
+	return lerpf(minf(4.2, 1.0 + 0.5 * thick), minf(8.8, 1.6 + 1.5 * thick), wetness)
+
+
+## Si hay apoyo a esa distancia o menos por dos lados opuestos, como en un arco. Mojada, también sobresale un poco.
+func _held(v: int, reach: float) -> bool:
+	var y := v % NY
+	var x := v / NY % NX
+	var z := v / NY / NX
+	var overhang := reach / 3.0 * wetness
+	for axis in 4:
+		var sides := 0
+		for k in 2:
+			var way := AROUND[axis * 2 + k]
+			var length := 1.0 if way.x == 0 or way.y == 0 else 1.4142
+			var far := 1
+			while far * length <= reach:
+				var nx := x + way.x * far
+				var nz := z + way.y * far
+				var u := (nz * NX + nx) * NY + y
+				if nx < 0 or nz < 0 or nx >= NX or nz >= NZ or _stands(u):
+					sides += 1
+					if far * length <= overhang:
+						return true
+					break
+				far += 1
+		if sides == 2:
+			return true
+	return false
+
+
+## Si la columna sigue llena hacia abajo: otro trozo de techo no sirve de apoyo.
+func _stands(u: int) -> bool:
+	var y := u % NY
+	for k in mini(8, y - solid[u / NY]):
+		if fill[u - k] <= 0.5:
+			return false
+	return true
+
+
+func _fall(v: int) -> void:
+	var to := v - 1
+	while to % NY > solid[to / NY] and fill[to] <= 0.0 and fill[to - 1] < 1.0:
+		to -= 1
+	var amount := fill[v]
+	fill[v] = 0.0
+	var landed := _drop_on(to, amount)
+	if landed < amount: # no cupo: el hueco ya está lleno
+		fill[v] = amount - landed
+	_touch(v)
+	_wake_around(v)
+	_wake_around(to)
+	if falls.size() < MAX_NEWS:
+		falls.append(position_of(v))
+	if v % NY + 1 < NY and fill[v + 1] > 0.0 and fill[v] <= 0.0:
+		roofs[v + 1] = step + 3

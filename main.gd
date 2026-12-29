@@ -56,6 +56,8 @@ func _ready() -> void:
 	loot.restore()
 	barrow.restore()
 	menu.title_requested.connect(_save_and.bind(_show_title.bind(true)))
+	menu.rescue_requested.connect(_rescue.bind("Te sacaron de ahí."))
+	player.buried.connect(_rescue.bind("¡Te sepultó la arena!"))
 	menu.quit_requested.connect(_save_and.bind(_quit))
 	title.continue_requested.connect(_play)
 	title.new_game_requested.connect(_new_game)
@@ -90,6 +92,11 @@ func _physics_process(delta: float) -> void:
 		player.shake = 0.12
 		hud.say("¡Apareció el puente del barco! Fin de la etapa 1.\n%d paladas y %d viajes. Solo faltan %s." % [
 			state.digs, state.trips, Hud.weight(GameState.TOTAL_KG - state.removed)], 60.0)
+
+
+func _rescue(reason: String) -> void:
+	hud.say("%s Reapareces en el campamento: pagas $ %s." % [reason, Hud.money(state.rescue())], 6.0)
+	player.respawn()
 
 
 func _notification(what: int) -> void:
@@ -176,9 +183,7 @@ func _build_world() -> void:
 	add_child(sun)
 	weather.sun = sun
 
-	var color := Color(0.9, 0.76, 0.5)
-	Build.box(self, Vector3(900, 4, 900), Vector3(0, -2, 100), color, false)
-	Build.collider(self, Vector3(60, 4, 60), Vector3(0, -2, 5))
+	var color := Sand.COLOR
 	Build.box(self, Vector3(1200, 1, 300), Vector3(0, -0.3, -480), Color(0.15, 0.5, 0.62), false) # el mar, al fondo
 	for wall: Array in [[Vector3(44, 8, 1), Vector3(0, 4, -14)], [Vector3(44, 8, 1), Vector3(0, 4, 24)],
 			[Vector3(1, 8, 40), Vector3(-20, 4, 5)], [Vector3(1, 8, 40), Vector3(20, 4, 5)]]:

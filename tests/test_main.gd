@@ -35,12 +35,12 @@ func _run() -> void:
 
 	# Caminar: se sube a la duna sin hundirse.
 	key(KEY_W, true)
-	await wait(1.6)
+	await wait(1.9)
 	key(KEY_W, false)
 	var ground: float = state.field.surface(main.player.position)
 	check(ground > 0.5 and absf(main.player.position.y - ground) < 0.35, "el jugador sube por la duna")
 
-	main.player.position = Vector3(0, 0.05, 14)
+	main.player.position = Vector3(0, 0.05, 15)
 	await wait(0.3)
 	key(KEY_SPACE, true)
 	await wait(0.4)
@@ -93,7 +93,7 @@ func _run() -> void:
 	await press(KEY_E)
 	check(not main.player.pushing and state.barrow_pos.distance_to(Vector3(4, 0, 8.5)) < 0.6, "la carretilla se queda donde se suelta")
 
-	state.dig(Vector3(1, 0, 5))
+	state.dig(at(1, 5))
 	await check_save_and_reload()
 	state = main.state
 
@@ -101,8 +101,8 @@ func _run() -> void:
 	for crate in find(CRATE):
 		await aim(crate, Vector3(0, 0, 2.5))
 		check(main.player.target() != crate, "el contenedor está tapado por la arena")
-	state.sand = empty_sand()
-	await wait(0.2)
+	state.field.replace(state.field.from_heights(PackedFloat32Array([0, 0, 0, 0]), 2, 0.0))
+	await wait(1.5) # se redibuja todo, por partes
 	while not find(CRATE).is_empty() and not failed:
 		var count := find(CRATE).size()
 		var crate: Node3D = find(CRATE)[0]
@@ -131,6 +131,7 @@ func _run() -> void:
 	check(state.levels.values() == [1, 1, 1, 1], "se compran las cuatro mejoras")
 
 	await check_weather()
+	await check_burial()
 
 	state.removed = 1999.0
 	main._physics_process(0.0)
@@ -185,14 +186,14 @@ func check_save_and_reload() -> void:
 
 func check_weather() -> void:
 	var state = main.state
-	state.sand = state.field.original.duplicate()
+	state.field.replace(state.field._untouched.duplicate())
 	state.removed = 0.0
 	state.load_kg = 0.0
 	state.barrow_pos = Vector3(3, 0, 9)
 	state.levels.barrow = 7
 	state.levels.shovel = 7
 	for i in 6:
-		state.dig(Vector3(1, 0, 4))
+		state.dig(at(1, 4))
 		await wait(0.1)
 	await look(Vector3(1, 0, 4), Vector3(0, 0, 3.5))
 	await press(KEY_Q)
@@ -253,10 +254,55 @@ func push_and_sell() -> void:
 	await press(KEY_E)
 
 
-func empty_sand() -> PackedFloat32Array:
-	var none := PackedFloat32Array()
-	none.resize(main.state.sand.size())
-	return none
+## Punto de la superficie de la arena.
+func at(x: float, z: float) -> Vector3:
+	return Vector3(x, main.state.field.surface(Vector3(x, 0, z)), z)
+
+
+func check_burial() -> void:
+	var state = main.state
+	var player = main.player
+	state.money = 10.0
+	player.position = Vector3(10, 0.05, 9)
+	await wait(0.4)
+	check(state.field.surface(Vector3(10, 0, 9)) < 0.0 or state.field.changed.has(state.field.column(Vector3(10.12, 0, 9))), "al pisar queda huella")
+	state.field.pile(Vector3(10, 0, 9), 12.0, Vector3.ZERO, 0.0)
+	await wait(0.8)
+	check(state.money == 10.0 and player.position.y > 0.15, "de un poco de arena encima se sale")
+	state.field.pile(Vector3(10, 0, 9), 400.0, Vector3.ZERO, 0.0)
+	await wait(1.2)
+	check(state.money == 8.0 and player.position.distance_to(player.CAMP) < 0.3, "sepultado, reaparece en el campamento y paga")
+	check("sepultó" in main.hud.message.text, "y se avisa")
+	main.menu.rescue_requested.emit()
+	check(is_equal_approx(state.money, 6.4), "pedir rescate cuesta lo mismo")
+
+	# Un túnel de verdad: dentro se choca con el techo y las paredes, y se puede cavar.
+	state.field.replace(state.field._untouched.duplicate())
+	state.weather.wet = 1.0 # mojada, para que aguante mientras se prueba
+	state.field.wetness = 1.0
+	for i in 14:
+		for y in [-2.6, -2.2, -1.8]:
+			for z in [8.6, 9.0, 9.4]:
+				state.field.dig(Vector3(7.5 + i * 0.25, y, z), 0.7)
+	await wait(1.5)
+	key(KEY_CTRL, true)
+	await wait(0.3)
+	player.position = Vector3(9.4, -2.7, 9)
+	player.rotation.y = 0.0
+	player.camera.rotation.x = 0.0
+	key(KEY_W, true) # contra la pared
+	await wait(0.8)
+	key(KEY_W, false)
+	var above: float = state.field.surface(player.position)
+	check(player.position.y < -2.0 and above > -0.6 and player.position.z > 7.5, "el túnel tiene suelo, pared y techo (%s, arena hasta %.1f)" % [player.position, above])
+	state.barrow_pos = Vector3(9, 0, 12)
+	state.load_kg = 0.0
+	var digs: int = state.digs
+	await click()
+	check(state.digs == digs + 1, "y dentro se puede seguir cavando")
+	key(KEY_CTRL, false)
+	await wait(0.2)
+	player.respawn()
 
 
 ## Lado despejado desde el que mirar algo junto al puente: hacia fuera.

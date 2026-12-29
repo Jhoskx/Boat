@@ -4,7 +4,7 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 4 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 5 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 const SAVED := ["time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on"]
 
@@ -14,6 +14,8 @@ const DUNE_KG := 2200.0 # sobra un poco para no tener que buscar los últimos gr
 const PRICE := 0.0625 # $ por kg: la primera palada (4 kg) vale 25 centavos
 const BARROW_REACH := 12.0 # distancia a la que la pala alcanza la carretilla
 const HITS_TO_OPEN := 3
+const RESCUE_SHARE := 0.2 # parte del dinero que cuesta reaparecer
+const CRATE_HALF := 0.45 # media altura de un contenedor
 
 const DAY_SECONDS := 600.0
 const START_HOUR := 0.36 # se empieza por la mañana
@@ -76,13 +78,11 @@ var tarp_pos := Vector3.ZERO
 var tarp_on := false
 var active := 0.0 # segundos hasta considerar quieto al jugador
 var field := SandField.new(DUNE_KG)
-var sand: PackedFloat32Array:
+var sand: PackedByteArray: # comprimida, para guardarla
 	get:
-		return field.heights
+		return field.fill.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)
 	set(value):
-		field.heights = value
-		field.version += 1
-		field.wake_all()
+		field.replace(_unpacked(value))
 
 
 func _init() -> void:
@@ -107,7 +107,7 @@ func from_dict(data: Dictionary) -> bool:
 	for key: String in SAVED:
 		if typeof(data.get(key)) != typeof(get(key)):
 			return false
-	if data.sand.size() != field.heights.size() or not data.levels.has_all(levels.keys()):
+	if _unpacked(data.sand).size() != field.fill.size() or not data.levels.has_all(levels.keys()):
 		return false
 	if not (data.weather.get("kind") in ["clear", "rain", "warning", "storm"] and data.weather.get("left") is float and data.weather.get("kg") is float and data.weather.get("drifts") is Array):
 		return false
@@ -132,12 +132,21 @@ func _upgraded(data: Dictionary) -> Dictionary:
 	if data.get("version") == 2 and data.get("levels") is Dictionary: # sin clima ni lona
 		data = data.merged({version = 3, weather = weather, tarp_pos = tarp_pos, tarp_on = tarp_on,
 			levels = data.levels.merged({tarp = 0})}, true)
-	if data.get("version") == 3 and data.get("weather") is Dictionary: # arena con la mitad de detalle y sin nubes
+	if data.get("version") == 3 and data.get("weather") is Dictionary: # sin nubes
+		data = data.merged({version = 4, weather = weather.merged(data.weather, true)}, true)
+	if data.get("version") == 4: # la arena era una rejilla de alturas, de 35 o 69 puntos de lado
 		var old: Variant = data.get("sand")
-		if old is PackedFloat32Array and old.size() == 35 * 35 and data.get("removed") is float:
-			data = data.merged({version = 4, weather = weather.merged(data.weather, true),
-				sand = field.from_coarse(old, DUNE_KG - data.removed)}, true)
+		if old is PackedFloat32Array and old.size() in [35 * 35, 69 * 69] and data.get("removed") is float:
+			var blocks := field.from_heights(old, roundi(sqrt(old.size())), DUNE_KG - data.removed)
+			data = data.merged({version = 5, sand = blocks.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)}, true)
 	return data
+
+
+## Vacía si los datos no son válidos.
+func _unpacked(data: PackedByteArray) -> PackedFloat32Array:
+	if data.is_empty():
+		return PackedFloat32Array()
+	return data.decompress(field.fill.size() * 4, FileAccess.COMPRESSION_ZSTD).to_float32_array()
 
 
 ## Devuelve el cambio de clima de este instante: rain, warning, storm, rain_over, storm_over, o vacío.
@@ -149,6 +158,7 @@ func tick(delta: float) -> String:
 	if absf(field.wetness - weather.wet) > 0.03 or weather.wet in [0.0, 1.0] and field.wetness != weather.wet:
 		field.wetness = weather.wet
 	field.settle()
+	_drop_loose(delta)
 	return event
 
 
@@ -246,14 +256,15 @@ func _blow(seconds: float) -> void:
 	var kg: float = weather.kg * seconds / weather.left
 	weather.kg -= kg
 	for spot: Vector3 in weather.drifts:
-		removed -= field.pile(spot, kg / weather.drifts.size(), tarp_pos, stat("tarp") if tarp_on else 0.0)
+		removed = maxf(0.0, removed - field.pile(spot, kg / weather.drifts.size(), tarp_pos, stat("tarp") if tarp_on else 0.0))
 
 
 ## El viento deja a la vista un contenedor en el suelo, alrededor de la duna.
 func _uncover_crate() -> void:
 	for attempt in 20:
 		var angle := randf() * TAU
-		var pos := Vector3(sin(angle), 0, cos(angle)) * randf_range(9.5, 11.5) + Vector3(0, 0.45, 0)
+		var pos := Vector3(sin(angle), 0, cos(angle)) * randf_range(9.5, 11.5)
+		pos.y = field.surface(pos) + CRATE_HALF
 		var free := Vector2(pos.x - barrow_pos.x, pos.z - barrow_pos.z).length() > 2.5
 		for drop in loose:
 			free = free and drop.pos.distance_to(pos) > 2.0
@@ -263,7 +274,7 @@ func _uncover_crate() -> void:
 
 
 func covered(point: Vector3) -> bool:
-	return tarp_on and Vector2(point.x - tarp_pos.x, point.z - tarp_pos.z).length() <= stat("tarp")
+	return tarp_on and absf(point.y - field.surface(point)) < 0.6 and Vector2(point.x - tarp_pos.x, point.z - tarp_pos.z).length() <= stat("tarp")
 
 
 ## Pone la lona, la mueve o, si se señala la lona misma, la recoge.
@@ -306,12 +317,19 @@ func barrow_near(point: Vector3) -> bool:
 func dig(point: Vector3) -> float:
 	if barrow_full() or not barrow_near(point) or covered(point):
 		return 0.0
-	var kg := field.dig(point, minf(shovel_kg(), stat("barrow") - load_kg))
-	if kg > 0.0:
-		load_kg += kg
-		removed += kg
+	var dug := field.dig(point, minf(shovel_kg(), stat("barrow") - load_kg))
+	if dug.x > 0.0:
+		load_kg += dug.x
+		removed += dug.y # la arena de fuera de la duna se vende, pero no cuenta para la etapa
 		digs += 1
-	return kg
+	return dug.x
+
+
+## La arena sepultó al jugador, o pidió que lo saquen. Devuelve lo que paga por reaparecer.
+func rescue() -> float:
+	var fee := money * RESCUE_SHARE
+	money -= fee
+	return fee
 
 
 ## Vende la arena de la carretilla. Devuelve el dinero.
@@ -329,6 +347,13 @@ func stage_done() -> bool:
 
 
 # --- Contenedores y objetos ---
+
+## Lo que se queda sin arena debajo, cae.
+func _drop_loose(delta: float) -> void:
+	for drop in loose:
+		var ground := field.ground_at(drop.pos) + CRATE_HALF
+		if drop.pos.y > ground + 0.01:
+			drop.pos.y = move_toward(drop.pos.y, ground, delta * 4.0)
 
 ## Golpea un contenedor. Devuelve true si se abre.
 func hit_crate(crate: Dictionary) -> bool:

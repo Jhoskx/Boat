@@ -32,21 +32,24 @@ func _process(_delta: float) -> void:
 		return
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := SandField.SIZE
+	var n := SandField.NX
+	var reach := ceili(state.stat("tarp") / SandField.CELL) + 1
+	var center := state.field.column(state.tarp_pos)
 	var empty := true
-	for i in n * (n - 1):
-		if i % n == n - 1:
-			continue
-		var corners := [i, i + 1, i + n, i + n + 1].map(_corner)
-		if state.covered((corners[0] + corners[3]) / 2.0):
-			empty = false
-			for k: int in [0, 1, 2, 1, 3, 2]:
-				tool.add_vertex(corners[k])
+	for dz in range(-reach, reach):
+		for dx in range(-reach, reach):
+			var i := center + dz * n + dx # la duna queda lejos de los bordes de la rejilla
+			var corners := [i, i + 1, i + n, i + n + 1].map(_corner)
+			var middle: Vector3 = (corners[0] + corners[3]) / 2.0
+			if Vector2(middle.x - state.tarp_pos.x, middle.z - state.tarp_pos.z).length() <= state.stat("tarp"):
+				empty = false
+				for k: int in [0, 1, 2, 1, 3, 2]:
+					tool.add_vertex(corners[k])
 	if not empty:
 		tool.generate_normals()
 		tool.commit(mesh)
 
 
 func _corner(i: int) -> Vector3:
-	var p := state.field.position_of(i)
+	var p := state.field.center_of(i)
 	return Vector3(p.x, state.field.top(i) + 0.06, p.y)

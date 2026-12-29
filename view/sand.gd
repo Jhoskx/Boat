@@ -1,26 +1,36 @@
 extends Node3D
-## La duna: dibuja las columnas de arena del modelo y deja cavarlas.
+## La arena: dibuja por trozos los bloques del modelo, en segundo plano, y deja cavarlos.
 
 const GameState = preload("res://model/game_state.gd")
 const SandField = preload("res://model/sand_field.gd")
+const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
 const Grains = preload("res://view/grains.gd")
 const COLOR := Color(0.93, 0.78, 0.5)
-const HIDDEN_Y := -0.05 # donde ya no hay arena, la malla queda bajo el suelo
+const DULL := 0.84 # a pleno sol, más clara se quema y no se ven las huellas
+const MAX_JOBS := 6
+const REDRAW_SECONDS := 0.05
+const BIG_FALL := 40.0 # bloques caídos casi a la vez para que sea un derrumbe y no unos granos
+const PAD := 2 # bloques de los trozos vecinos que hacen falta por cada lado
+const N := SandField.CHUNK + PAD * 2
+const SOLID := 2.0 # bloque del barco: apoya la arena, pero no se dibuja
+## Las 12 aristas de un cubo, como pares de esquinas. Bits de una esquina: 1 = y, 2 = x, 4 = z.
+const EDGES: Array[Vector2i] = [Vector2i(0, 1), Vector2i(2, 3), Vector2i(4, 5), Vector2i(6, 7), Vector2i(0, 2), Vector2i(1, 3), Vector2i(4, 6), Vector2i(5, 7), Vector2i(0, 4), Vector2i(1, 5), Vector2i(2, 6), Vector2i(3, 7)]
+const CORNERS: Array[Vector3] = [Vector3(0, 0, 0), Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(1, 1, 0), Vector3(0, 0, 1), Vector3(0, 1, 1), Vector3(1, 0, 1), Vector3(1, 1, 1)]
 
 var state: GameState
 var player: Player
 var effects: Effects
 var grains: Grains
-var body: Interactable
-var map := HeightMapShape3D.new()
-var mesh := ArrayMesh.new()
 var material := StandardMaterial3D.new()
-var indices := PackedInt32Array()
-var shown_version := -1
-var wait := 0.0 # en una avalancha se redibuja unas 25 veces por segundo
+var chunks := {} # trozo -> Interactable
+var jobs := {} # trozo -> tarea en segundo plano
+var results := {} # trozo -> malla calculada; se usa con el cerrojo
+var lock := Mutex.new()
+var wait := 0.0
+var rubble := 0.0 # bloques caídos hace poco
 
 
 func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_grains: Grains) -> void:
@@ -28,40 +38,64 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 	state = game_state
 	player = the_player
 	effects = the_effects
+	material.albedo_color = COLOR * DULL
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 1.0
-	material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	var view := MeshInstance3D.new()
-	view.mesh = mesh
-	add_child(view)
+	_build_ground()
 
-	body = Interactable.new(self, Vector3.ONE, Vector3.ZERO)
-	body.collision_layer = 2
-	map.map_width = SandField.SIZE
-	map.map_depth = SandField.SIZE
-	body.shape.shape = map
-	body.shape.scale = Vector3.ONE * SandField.CELL
-	body.prompt = _prompt
-	body.use_tool = _dig
 
-	var n := SandField.SIZE
-	for z in n - 1:
-		for x in n - 1:
-			var i := z * n + x
-			indices.append_array([i, i + 1, i + n, i + 1, i + n + 1, i + n])
+## El suelo que rodea la arena que se puede cavar, y su fondo.
+func _build_ground() -> void:
+	var from := SandField.ORIGIN
+	var to := from + Vector3(SandField.NX, SandField.NY, SandField.NZ) * SandField.CELL
+	for edges: Array in [[-450.0, from.x, from.z, to.z, 0.0], [to.x, 450.0, from.z, to.z, 0.0], [-450.0, 450.0, to.z, 550.0, 0.0], [-450.0, 450.0, -350.0, from.z, 0.0], [from.x, to.x, from.z, to.z, from.y]]:
+		var size := Vector3(edges[1] - edges[0], 6.0, edges[3] - edges[2])
+		var center := Vector3((edges[0] + edges[1]) / 2, edges[4] - 3.0, (edges[2] + edges[3]) / 2)
+		Build.box(self, size, center, COLOR, false).mesh.material = material
+		Build.collider(self, size, center)
 
 
 func _ready() -> void:
-	_redraw() # la pantalla principal está en pausa y no llega a _process()
+	while state.field.dirty or jobs: # la pantalla principal está en pausa: se dibuja todo ya
+		_start_jobs()
+		for chunk: Vector3i in jobs.keys():
+			_finish(chunk)
+
+
+func _exit_tree() -> void:
+	for chunk: Vector3i in jobs:
+		WorkerThreadPool.wait_for_task_completion(jobs[chunk])
 
 
 func _process(delta: float) -> void:
+	material.albedo_color = COLOR * DULL * Color.WHITE.lerp(Color(0.62, 0.57, 0.53), state.weather.wet) # mojada, más oscura
+	for chunk: Vector3i in jobs.keys():
+		if WorkerThreadPool.is_task_completed(jobs[chunk]):
+			_finish(chunk)
 	wait -= delta
-	material.albedo_color = Color.WHITE.lerp(Color(0.62, 0.57, 0.53), state.weather.wet) # mojada, más oscura
-	if shown_version != state.field.version and wait <= 0.0:
-		wait = 0.04
-		shown_version = state.field.version
-		_redraw()
+	if wait <= 0.0:
+		wait = REDRAW_SECONDS
+		_start_jobs()
+	rubble = move_toward(rubble, 0.0, delta * BIG_FALL)
+	_tell_news()
+
+
+## Techos que crujen o caen.
+func _tell_news() -> void:
+	var field := state.field
+	if field.creaks:
+		effects.play("creak")
+		grains.drop(field.creaks.pick_random())
+		field.creaks.clear()
+	if field.falls:
+		grains.drop(field.falls.pick_random())
+		rubble += field.falls.size()
+		if rubble > BIG_FALL:
+			if not effects.sounds.collapse.playing:
+				effects.play("collapse")
+			if field.falls[0].distance_to(player.position) < 6.0:
+				player.shake = 0.03
+		field.falls.clear()
 
 
 func _dig(point: Vector3) -> bool:
@@ -81,40 +115,194 @@ func _prompt() -> String:
 		return "Carretilla llena: llévala a VENDER"
 	if not state.barrow_near(player.ray.get_collision_point()):
 		return "Acerca la carretilla para cavar aquí"
-	return "Mantén clic: cavar" + ("    Q: poner aquí la lona" if state.levels.tarp > 0 else "")
+	return "Mantén clic: cavar" + ("    Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else "")
 
 
-func _redraw() -> void:
+# --- Malla ---
+
+func _start_jobs() -> void:
+	var dirty := state.field.dirty
+	for chunk: Vector3i in dirty.keys():
+		if jobs.size() >= MAX_JOBS:
+			return
+		if not jobs.has(chunk):
+			dirty.erase(chunk)
+			var data := _sample(chunk)
+			jobs[chunk] = WorkerThreadPool.add_task(func() -> void:
+				var result := _mesh(data, chunk)
+				lock.lock()
+				results[chunk] = result
+				lock.unlock())
+
+
+func _finish(chunk: Vector3i) -> void:
+	WorkerThreadPool.wait_for_task_completion(jobs[chunk])
+	jobs.erase(chunk)
+	lock.lock()
+	var result: Array = results[chunk]
+	results.erase(chunk)
+	lock.unlock()
+	if not chunks.has(chunk):
+		if not result:
+			return
+		var made := Interactable.new(self, Vector3.ONE, Vector3.ZERO)
+		made.collision_layer = 2
+		made.shape.shape = ConcavePolygonShape3D.new()
+		made.prompt = _prompt
+		made.use_tool = _dig
+		var view := MeshInstance3D.new()
+		view.mesh = ArrayMesh.new()
+		view.material_override = material
+		made.add_child(view)
+		chunks[chunk] = made
+	var body: Interactable = chunks[chunk]
+	var mesh: ArrayMesh = body.get_child(1).mesh
+	mesh.clear_surfaces()
+	body.shape.disabled = not result
+	if result:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, result[0])
+		body.shape.shape.set_faces(result[1])
+
+
+## Copia de los bloques de un trozo y de su borde, para calcular sin tocar el modelo. Orden: z, x, y.
+func _sample(chunk: Vector3i) -> PackedFloat32Array:
 	var field := state.field
-	var n := SandField.SIZE
-	var ys := PackedFloat32Array()
-	ys.resize(n * n)
-	for i in ys.size():
-		ys[i] = field.base[i] + field.heights[i] if field.heights[i] > SandField.FILM else HIDDEN_Y
+	var first := chunk * SandField.CHUNK - Vector3i.ONE * PAD
+	var data := PackedFloat32Array()
+	for z in N:
+		var row := clampi(first.z + z, 0, SandField.NZ - 1) * SandField.NX
+		for x in N:
+			var c := row + clampi(first.x + x, 0, SandField.NX - 1)
+			if first.y < 0:
+				data.append_array([1.0, 1.0])
+			data.append_array(field.fill.slice(c * SandField.NY + maxi(first.y, 0), c * SandField.NY + mini(first.y + N, SandField.NY)))
+			if first.y + N > SandField.NY:
+				data.append_array([0.0, 0.0])
+			for y in mini(N, field.solid[c] - first.y):
+				data[data.size() - N + y] = SOLID
+	return data
+
+
+## Superficie suave entre bloques llenos y vacíos (surface nets). Devuelve [malla, caras para chocar], o vacío.
+static func _mesh(data: PackedFloat32Array, chunk: Vector3i) -> Array:
+	const SX := N
+	const SZ := N * N
+	var corner := PackedInt32Array([0, 1, SX, SX + 1, SZ, SZ + 1, SZ + SX, SZ + SX + 1])
+	var low := PackedInt32Array() # primer bloque vacío y último lleno de cada columna: fuera de ahí no hay superficie
+	var high := PackedInt32Array()
+	for c in N * N:
+		var first := N
+		var last := -1
+		for y in N:
+			if data[c * N + y] > 0.5:
+				last = y
+			elif first == N:
+				first = y
+		low.append(first)
+		high.append(last)
+	var origin := SandField.ORIGIN + (Vector3(chunk * SandField.CHUNK) - Vector3.ONE * (PAD - 0.5)) * SandField.CELL
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
-	var data := PackedFloat32Array()
-	points.resize(n * n)
-	normals.resize(n * n)
-	colors.resize(n * n)
-	data.resize(n * n)
-	for i in ys.size():
-		var x := i % n
-		var z := i / n
-		points[i] = Vector3((x - n / 2) * SandField.CELL, ys[i], (z - n / 2) * SandField.CELL)
-		var dx := ys[i - 1 if x > 0 else i] - ys[i + 1 if x < n - 1 else i]
-		var dz := ys[i - n if z > 0 else i] - ys[i + n if z < n - 1 else i]
-		normals[i] = Vector3(dx, 2.0 * SandField.CELL, dz).normalized()
-		colors[i] = COLOR.darkened(clampf(0.3 - ys[i] * 0.1, 0.0, 0.3)) # más oscura cuanto más honda
-		data[i] = ys[i] / SandField.CELL
-	map.map_data = data
+	var cells := PackedInt32Array()
+	var vertex := PackedInt32Array()
+	vertex.resize(N * N * N)
+	var d := PackedFloat32Array()
+	d.resize(8)
+	for z in range(PAD - 1, N - PAD):
+		for x in range(PAD - 1, N - PAD):
+			var c := z * N + x
+			var from := maxi(PAD - 1, mini(mini(low[c], low[c + 1]), mini(low[c + N], low[c + N + 1])) - 1)
+			var to := mini(N - PAD - 1, maxi(maxi(high[c], high[c + 1]), maxi(high[c + N], high[c + N + 1])))
+			for y in range(from, to + 1):
+				var i := c * N + y
+				var full := 0
+				for k in 8:
+					d[k] = minf(data[i + corner[k]], 1.0)
+					if d[k] > 0.5:
+						full += 1
+				if full == 0 or full == 8:
+					continue
+				var sum := Vector3.ZERO
+				var count := 0
+				for e in 12:
+					var edge := EDGES[e]
+					var a := d[edge.x]
+					var b := d[edge.y]
+					if e < 4 and a > 0.5 and b <= 0.5 and (a == 1.0 or b == 0.0): # superficie: su altura exacta
+						sum += CORNERS[edge.x] + Vector3(0, 0.5 + b if a == 1.0 else a - 0.5, 0)
+						count += 1
+					elif (a > 0.5) != (b > 0.5):
+						sum += CORNERS[edge.x].lerp(CORNERS[edge.y], (0.5 - a) / (b - a))
+						count += 1
+				var point := origin + (Vector3(x, y, z) + sum / count) * SandField.CELL
+				vertex[i] = points.size()
+				cells.append(i)
+				points.append(point)
+				var facing := _facing(data, i)
+				normals.append(Vector3(facing.x, facing.y, facing.z))
+				var shade := 1.0 - clampf(-point.y * 0.13, 0.0, 0.45) - clampf(facing.w * 2.5, 0.0, 0.3) # más oscura en lo hondo y en los hoyos
+				colors.append(Color(shade, shade, shade))
+	var indices := PackedInt32Array()
+	for i in cells:
+		var y := i % N
+		var x := i / N % N
+		var z := i / SZ
+		for axis in 3: # arista que sale del bloque i hacia x, y o z
+			var ahead: int = [SX, 1, SZ][axis]
+			var u: int = [1, SZ, SX][axis]
+			var w: int = [SZ, SX, 1][axis]
+			if x < PAD or y < PAD or z < PAD:
+				continue # es de otro trozo
+			var here := data[i]
+			var there := data[i + ahead]
+			if (here > 0.5) == (there > 0.5) or maxf(here, there) == SOLID:
+				continue
+			var q0 := vertex[i]
+			var q1 := vertex[i - u]
+			var q2 := vertex[i - u - w]
+			var q3 := vertex[i - w]
+			if here > there:
+				indices.append_array([q0, q2, q1, q0, q3, q2])
+			else:
+				indices.append_array([q0, q1, q2, q0, q2, q3])
+	if not indices:
+		return []
+	var faces := PackedVector3Array()
+	for i in indices:
+		faces.append(points[i])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
-	mesh.clear_surfaces()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, material)
+	return [arrays, faces]
+
+
+## Hacia dónde mira la superficie, con los 4 × 4 × 4 bloques de alrededor. En w, cuánto se hunde respecto a su borde.
+static func _facing(data: PackedFloat32Array, i: int) -> Vector4:
+	var slope := Vector3.ZERO
+	var bottom := 0.0
+	var top := 0.0
+	var hollow := 0.0
+	for z in 4:
+		for x in 4:
+			var k := i + ((z - 1) * N + x - 1) * N - 1
+			var a := minf(data[k], 1.0)
+			var b := minf(data[k + 1], 1.0)
+			var c := minf(data[k + 2], 1.0)
+			var e := minf(data[k + 3], 1.0)
+			var tall := a + b + c + e
+			slope.x += tall if x < 2 else -tall
+			slope.z += tall if z < 2 else -tall
+			slope.y += a + b - c - e
+			bottom += a
+			hollow += tall / 12.0 if x % 3 == 0 or z % 3 == 0 else -tall / 4.0
+			top += e
+	if bottom > 15.9 and top < 0.1: # terreno normal: la suma de cada columna es su altura
+		slope.y = 16.0
+	else:
+		hollow = 0.0
+	slope = slope.normalized() if slope else Vector3.UP
+	return Vector4(slope.x, slope.y, slope.z, hollow)
