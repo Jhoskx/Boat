@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Tienda del kiosko: categorías a la izquierda y lo que se puede comprar a la derecha. El juego espera mientras está abierta.
+## Tienda del kiosko y, con la misma ventana, el contenedor de reciclaje. La tienda: categorías a la izquierda y lo que se puede comprar a la derecha. El juego espera mientras está abierta.
 
 const GameState = preload("res://model/game_state.gd")
 const Player = preload("res://view/player.gd")
@@ -15,16 +15,15 @@ const ICON := 80
 const ENERGY := "Energía y luz"
 const GREEN := Color(0.55, 0.9, 0.5)
 const MACHINES := "Máquinas" # se ven desde el principio y se venden desde la etapa 2
-const SELL := "Vender" # lo comprado y el objeto que se lleva en la mano
+const SELL := "Vender" # no es una categoría de la tienda: se abre desde el contenedor de reciclaje
 const NEXT := "Siguiente etapa" # solo se ve al acabar la etapa
 const CATEGORIES := {
 	"Cavar": ["shovel", "wide_shovel", "motor", "vacuum"],
-	"Llevar": ["backpack", "barrow", "double_barrow", "cart"],
+	"Llevar": ["barrow"],
 	ENERGY: ["panel", "turbine", "lamp"],
 	"Arena y túneles": ["prop", "vibrator", "tarp"],
 	MACHINES: GameState.MACHINES,
 	"Buscar": ["detector"],
-	SELL: [],
 	NEXT: [],
 }
 const ABOUT_STAGE := {
@@ -32,12 +31,9 @@ const ABOUT_STAGE := {
 }
 const ABOUT := {
 	shovel = "Más arena en cada palada.",
-	vacuum = "Llega a 9 m sin meterte debajo. Mojada, se atasca.",
-	backpack = "Cavas lejos de la carretilla y vendes sin ella.",
+	vacuum = "Llega a 9 m. Con la arena mojada se atasca.\nTrae bolsa; cada mejora aspira más rápido y la agranda.",
 	wide_shovel = "Hoja más grande: sustituye a la pala.",
 	barrow = "Menos viajes al kiosko.",
-	double_barrow = "Dos ruedas: lleva más y va un 23 % más rápida.",
-	cart = "Lo más grande que se empuja a mano, y lo más rápido.",
 	motor = "Cavas más rápido mientras haya batería.",
 	tarp = "Protege una zona de las tormentas. Se pone con Q.",
 	prop = "Sostiene el techo de un túnel.",
@@ -60,6 +56,8 @@ var player: Player
 var effects: Effects
 var category: String = CATEGORIES.keys()[0]
 var purse: Label
+var heading_label: Label
+var side := VBoxContainer.new() # categorías
 var pictures := {} # lo que se compra o se vende -> Texture2D
 var tabs := {} # categoría -> Button
 var scroll := ScrollContainer.new()
@@ -93,14 +91,14 @@ func _ready() -> void:
 
 	var top := HBoxContainer.new()
 	page.add_child(top)
-	Ui.label(top, "KIOSKO", 30).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading_label = Ui.label(top, "", 30)
+	heading_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	purse = Ui.label(top, "", 24)
 	purse.modulate = ORANGE
 
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 20)
 	page.add_child(columns)
-	var side := VBoxContainer.new()
 	side.custom_minimum_size.x = 210
 	side.add_theme_constant_override("separation", 8)
 	columns.add_child(side)
@@ -129,12 +127,13 @@ func _input(event: InputEvent) -> void:
 		close()
 
 
-func open() -> void:
+## recycling: para vender en el contenedor en vez de comprar.
+func open(recycling := false) -> void:
 	player.digging = false
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	show_category(SELL if state.held_item else NEXT if state.can_advance() else category if category not in [SELL, NEXT] else CATEGORIES.keys()[0])
+	show_category(SELL if recycling else NEXT if state.can_advance() else category if category not in [SELL, NEXT] else CATEGORIES.keys()[0])
 
 
 func close() -> void:
@@ -145,7 +144,9 @@ func close() -> void:
 
 func show_category(name_: String) -> void:
 	category = name_
-	purse.text = "$ %s     Piezas: %d" % [Hud.money(state.money), state.parts]
+	purse.text = "$ " + Hud.money(state.money)
+	side.visible = category != SELL
+	heading_label.text = "KIOSKO" if category != SELL else "RECICLAJE (al %d %%)     " % roundi(GameState.RESALE * 100)
 	tabs[NEXT].visible = state.can_advance()
 	for key: String in tabs:
 		_paint(tabs[key], ORANGE if key == category else ROW)
@@ -155,7 +156,7 @@ func show_category(name_: String) -> void:
 	buttons.clear()
 	if category == ENERGY:
 		Ui.label(list, "Ahora generas %d W de %d W posibles y gastas %d W." % [roundi(state.power()), roundi(state.power_size()), roundi(state.using())], 18)
-	for id: String in CATEGORIES[category]:
+	for id: String in CATEGORIES.get(category, []): # SELL no está
 		if id in GameState.UPGRADES:
 			_upgrade_row(id)
 		else:
@@ -176,11 +177,13 @@ func _upgrade_row(id: String) -> void:
 	var first := 1 if id in GameState.FROM_NOTHING else 0 # nivel sin ninguna mejora
 	var title: String = data.name + ("   mejora %d de %d" % [level - first, data.max - first] if level >= first else "")
 	if level >= data.max:
-		_row(id, title, "%s\nTienes %s." % [ABOUT[id], _amount(state.stat(id), data.unit)], "Al máximo", false, Callable())
+		_row(id, title, "%s\nTienes %s%s." % [ABOUT[id], _amount(state.stat(id), data.unit), " y una bolsa de " + Hud.weight(state.pack_size()) if id == "vacuum" else ""], "Al máximo", false, Callable())
 		return
 	var now := state.stat(data.get("replaces", id)) if level == 0 else state.effect(id, level)
 	var next := state.effect(id, level + 1)
 	var detail := "%s  →  %s  (+%d %%)" % [_amount(now, data.unit), _amount(next, data.unit), roundi((next / now - 1.0) * 100)] if now > 0.0 else _amount(next, data.unit)
+	if id == "vacuum":
+		detail += "\nBolsa: " + (Hud.weight(state.pack_size()) + "  →  " if level > 0 else "") + Hud.weight(state.pack_size(level + 1))
 	var price := "$ %s" % Hud.money(state.cost(id)) + (" + %d piezas" % state.parts_cost(id) if state.parts_cost(id) else "")
 	if state.locked(id):
 		price = "En la etapa 2" if state.stage < 2 and id in GameState.MACHINES else "Falta excavadora"
@@ -208,23 +211,20 @@ func _buildable_row(id: String) -> void:
 func _sell_rows() -> void:
 	if state.held_item:
 		var item: Dictionary = GameState.ITEMS[state.held_item]
-		_row("sell", item.name, "Véndelo entero.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item, state.held_item)
-		_row("dismantle", "Desmontar", "Las piezas sirven para comprar el carro." if item.parts else "De esto no salen piezas.",
-			"+ %d piezas" % item.parts, item.parts > 0, state.dismantle, "scrap")
+		_row("sell", item.name, "Lo encontraste tú: te pagan su valor completo.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item, state.held_item)
 	for id: String in GameState.UPGRADES:
 		if state.levels[id] > 0:
 			var about := "Ya no la usas: tienes una mejor." if state.outdated(id) else "La estás usando."
 			if id not in GameState.FROM_NOTHING:
 				about += " Vendes sus mejoras y te la quedas."
-			var driving := player.driving and id in GameState.MACHINES
-			_row("sell:" + id, GameState.UPGRADES[id].name, "Bájate antes de venderla." if driving else about,
-				"Vender por $ %s" % Hud.money(state.resale(id)), not driving, state.sell_tool.bind(id), id)
+			_row("sell:" + id, GameState.UPGRADES[id].name, about,
+				"Vender por $ %s" % Hud.money(state.resale(id)), true, state.sell_tool.bind(id), id)
 	for kind: String in state.stock:
 		if state.stock[kind] > 0:
 			_row("sell:" + kind, "%s   ×%d" % [GameState.BUILDABLES[kind].name, state.stock[kind]], "Los que llevas encima. Los colocados, recógelos antes con E.",
 				"Vender por $ %s" % Hud.money(state.buildable_resale(kind)), true, state.sell_buildable.bind(kind), kind)
 	if list.get_child_count() == 0:
-		Ui.label(list, "Aquí vendes a mitad de precio lo que hayas comprado,\ny los objetos de los contenedores enterrados.", 20).modulate = DIM
+		Ui.label(list, "No tienes nada que vender. Aquí te compran tus herramientas,\ny los objetos de los contenedores enterrados por su valor completo.", 20).modulate = DIM
 
 
 ## picture: de qué es la imagen, si no es de id.

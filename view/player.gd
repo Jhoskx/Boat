@@ -114,7 +114,7 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).normalized()
 	_crouch(delta)
-	var speed := state.stat("tracks") if driving else state.push_speed() if pushing else SPEED
+	var speed := state.stat("tracks") if driving else GameState.PUSH_SPEED if pushing else SPEED
 	if capsule.height < STAND - 0.05:
 		speed *= CROUCH_SPEED
 	var dir := basis * Vector3(input.x, 0, input.y)

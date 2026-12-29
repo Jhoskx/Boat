@@ -31,7 +31,7 @@ func _ready() -> void:
 	var dot := Label.new()
 	dot.text = "·"
 	stats.position = Vector2(24, 18)
-	power.position = Vector2(24, 140)
+	power.position = Vector2(24, 106)
 	for l: Label in [stats, power, goal, weather, prompt, message, dot]:
 		l.add_theme_font_size_override("font_size", 22)
 		l.add_theme_constant_override("outline_size", 8)
@@ -56,7 +56,7 @@ func _ready() -> void:
 		bar.step = 0.001
 		bar.modulate = Color(1.0, 0.85, 0.4)
 		add_child(bar)
-	barrow_bar.position = Vector2(24, 122)
+	barrow_bar.position = Vector2(24, 88)
 	barrow_bar.size = Vector2(240, 14)
 	goal_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	goal_bar.offset_left = -400
@@ -68,9 +68,9 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var load_kg := state.hopper_kg if player.driving else state.load_kg
 	var room := state.hopper_size() if player.driving else state.stat("barrow")
-	stats.text = "$ %s\nPiezas: %d\n%s: %s de %s" % [money(state.money), state.parts, "Tolva" if player.driving else "Carretilla", weight(load_kg), weight(room)]
-	if state.levels.backpack > 0 and not player.driving:
-		stats.text += "    Mochila: %s de %s" % [weight(state.pack_kg), weight(state.stat("backpack"))]
+	stats.text = "$ %s\n%s: %s de %s" % [money(state.money), "Tolva" if player.driving else "Carretilla", weight(load_kg), weight(room)]
+	if state.levels.vacuum > 0 and not player.driving:
+		stats.text += "    Bolsa: %s de %s" % [weight(state.pack_kg), weight(state.pack_size())]
 	barrow_bar.value = load_kg / room
 	power.text = ""
 	if state.battery_size() > 0.0:
@@ -103,7 +103,7 @@ func _prompt_text() -> String:
 	if target:
 		return target.prompt.call()
 	if state.held_item:
-		return "Llévalo al kiosko"
+		return "Llévalo al reciclaje, junto al kiosko"
 	return "Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else ""
 
 

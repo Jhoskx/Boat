@@ -16,8 +16,8 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Estado actual
 
-- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 3 palas y 3 carretillas, paneles solares, molinos, pala a motor, lámpara, vibrador, detector, mochila y aspiradora, kiosko con tienda por categorías, inventario con silueta, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
-- Simulación: 330 a 395 paladas, 31 a 39 viajes, 12 a 14 minutos, y una compra cada 1 a 3 viajes; a mano es mucho más.
+- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 3 palas y una carretilla, paneles solares, molinos, pala a motor, lámpara, vibrador, detector, aspiradora, kiosko con tienda por categorías, inventario con silueta, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
+- Simulación: 295 a 350 paladas, 37 a 43 viajes, 13 o 14 minutos, y una compra cada 1 a 3 viajes; a mano es mucho más.
 - Etapa 2: se pasa desde el kiosko, el terreno crece y hay tres excavadoras. Simulación: unos 63 minutos, 560 paladas y 117 viajes. Falta que el usuario la juegue.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
@@ -29,9 +29,9 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - Clima al azar de verdad (decisión del usuario): sin patrón ni conteo de paladas, con descanso de 2 a 4 minutos, y nublarse no anuncia lluvia (llueve 1 de cada 4 veces).
 - Física de la arena lo más realista posible (decisión del usuario): arena 3D, y la seca solo aguanta túneles estrechos o hondos. Si sepulta al jugador, reaparece pagando el 20 % de su dinero: duele siempre y nunca deja sin poder seguir.
 - La primera palada es de 4 kg y vale 25 centavos (decisiones del usuario): $ 0,0625 por kg.
-- Cada herramienta tiene 3 mejoras y luego hace falta otra (decisión del usuario): el avance se nota poco a poco. Sin bloqueos: se compra la que se quiera, y lo comprado se vende a mitad de precio en su propia categoría (lo pidió porque un descuento automático no se veía). La pala a motor ayuda poco a propósito: muy rápida acababa el juego.
-- Mochila y aspiradora en la etapa 1, y la cinta en la 2 (acordado con el usuario): le cansaba arrastrar la carretilla a todas partes, pero sin viajes la etapa 1 se acabaría enseguida.
-- Sin rueda en la tienda (decisión del usuario): la carga mejora cambiando de carretilla, y las piezas son para el carro.
+- Cada herramienta tiene 3 mejoras y luego hace falta otra (decisión del usuario): el avance se nota poco a poco. Sin bloqueos: se compra la que se quiera, y lo comprado se vende al 30 % en un contenedor de reciclaje junto al kiosko (los objetos encontrados, a su valor entero). La pala a motor ayuda poco a propósito: muy rápida acababa el juego.
+- Aspiradora en la etapa 1, con bolsa incluida que empieza como la carretilla al máximo y crece con cada mejora, y la cinta en la 2 (decisión del usuario): le cansaba arrastrar la carretilla y no quería comprar la bolsa aparte.
+- Una sola carretilla (decisión del usuario): se quitaron la doble y el carro. Las piezas solo servían para el carro: están guardadas pero sin uso ni botón de desmontar, hasta decidir.
 - Paneles y molinos se colocan donde se quiera, sin límite, y el molino es más caro porque también sirve de noche (decisión del usuario). Cada uno encarece el siguiente.
 - Herramientas de la fase 2 elegidas con el usuario (lista en `PENDIENTES.md`): cada una resuelve un problema distinto, no es otra pala más rápida. La cinta va en la fase 2 porque en la 1 quitaría los viajes, que son casi todo lo que dura.
 - La etapa 2 amplía el mismo sitio en vez de llevar a otro: se conserva el hoyo y se entiende que el barco es enorme. Abajo la arena pesa más por m³ (116 kg, frente a unos 10), para que 498 t sean la cubierta y no un desierto.
@@ -47,7 +47,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Migración de datos
 
-- Formato 14 (venta de herramientas). Las del 2 al 13 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
+- Formato 15 (sin mochila, carretilla doble ni carro: se devuelve lo pagado). Las del 2 al 14 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 

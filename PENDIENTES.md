@@ -22,8 +22,9 @@ Regla: **al principio nada avanza solo; la automatización se gana y gasta energ
 - [x] Huellas, y techos finos que se rompen al pisarlos
 - [x] Puntales de madera para sostener túneles
 - [x] Herramientas con 3 mejoras cada una: 3 palas, 3 carretillas y, en la etapa 2, 3 excavadoras
-- [x] Vender a mitad de precio todo lo comprado, y comprar cualquier herramienta sin tener las anteriores
-- [x] Mochila, para cavar y vender sin la carretilla, y aspiradora, que llega a 9 m y se atasca con la arena mojada
+- [x] Contenedor de reciclaje: vender lo comprado al 30 % y los objetos por su valor, y comprar cualquier herramienta sin tener las anteriores
+- [x] Aspiradora con bolsa incluida, para cavar y vender sin la carretilla: llega a 9 m y se atasca con la arena mojada
+- [ ] Decidir para qué sirven las piezas: compraban el carro, que ya no existe, y ahora no se puede desmontar nada
 - [x] Lo que se genera y se gasta de energía, en pantalla y en la tienda
 - [ ] Avisar cuando se cava arena que no cuenta para la etapa
 - [ ] Hallazgos del barco a los 500, 1.000 y 1.500 kg

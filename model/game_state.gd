@@ -4,7 +4,7 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 14 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 15 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 ## stage va primero: decide el tamaño del terreno en el que se carga la arena.
 const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen"]
@@ -56,16 +56,13 @@ const STORM_CRATE_CHANCE := 0.5
 ## Cada herramienta admite 3 mejoras; después hace falta otra. replaces: a cuál sustituye. energy: julios por palada.
 ## watts: lo que gasta si trabaja sin parar. parts: piezas que cuesta comprarla; mejorarla, no.
 ## upgrade: precio de la primera mejora, si no sigue al de compra.
-const FROM_NOTHING := ["vacuum", "backpack", "wide_shovel", "motor", "double_barrow", "cart", "tarp", "detector", "excavator", "excavator_medium", "excavator_large"] # en el nivel 0 no se tienen: comprarlas es el nivel 1
+const FROM_NOTHING := ["vacuum", "wide_shovel", "motor", "tarp", "detector", "excavator", "excavator_medium", "excavator_large"] # en el nivel 0 no se tienen: comprarlas es el nivel 1
 const UPGRADES := {
 	shovel = {name = "Pala", unit = "kg", base = 4.0, factor = 1.18, cost = 2.5, growth = 1.35, parts = 0, max = 3},
 	wide_shovel = {name = "Pala ancha", unit = "kg", base = 7.5, factor = 1.14, cost = 12.0, upgrade = 7.0, growth = 1.3, parts = 0, max = 4, replaces = "shovel"},
 	motor = {name = "Pala a motor", unit = "×", base = 1.15, factor = 1.1, cost = 14.0, growth = 1.4, parts = 0, max = 4, energy = 150.0},
-	vacuum = {name = "Aspiradora", unit = "kg/s", base = 14.0, factor = 1.15, cost = 16.0, growth = 1.4, parts = 0, max = 4, watts = 300.0},
-	backpack = {name = "Mochila", unit = "kg", base = 20.0, factor = 1.15, cost = 6.0, growth = 1.35, parts = 0, max = 4},
+	vacuum = {name = "Aspiradora", unit = "kg/s", base = 14.0, factor = 1.15, cost = 22.0, upgrade = 22.4, growth = 1.4, parts = 0, max = 4, watts = 300.0},
 	barrow = {name = "Carretilla", unit = "kg", base = 40.0, factor = 1.15, cost = 4.0, growth = 1.35, parts = 0, max = 3},
-	double_barrow = {name = "Carretilla doble", unit = "kg", base = 70.0, factor = 1.12, cost = 18.0, upgrade = 9.0, growth = 1.3, parts = 0, max = 4, replaces = "barrow"},
-	cart = {name = "Carro", unit = "kg", base = 115.0, factor = 1.12, cost = 45.0, upgrade = 15.0, growth = 1.3, parts = 2, max = 4, replaces = "double_barrow"},
 	tarp = {name = "Lona", unit = "m", base = 1.6, factor = 1.25, cost = 3.0, growth = 1.7, parts = 0, max = 4},
 	detector = {name = "Detector de metales", unit = "m", base = 5.0, factor = 1.3, cost = 12.0, growth = 1.8, parts = 0, max = 4},
 	excavator = {name = "Excavadora", unit = "kg", base = 150.0, factor = 1.25, cost = 40.0, growth = 1.6, parts = 0, max = 4, energy = 400.0},
@@ -75,8 +72,8 @@ const UPGRADES := {
 	tracks = {name = "Orugas", unit = "m/s", base = 3.5, factor = 1.25, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 }
 const CLOG_WET := 0.4 # humedad con la que la aspiradora se atasca
-const RESALE := 0.5 # parte de lo pagado que se recupera al vender
-const PUSH_SPEED := [3.0, 3.7, 4.5] # m/s con la carretilla, la doble y el carro
+const RESALE := 0.3 # parte de lo pagado que dan en el reciclaje; los objetos encontrados valen su precio entero
+const PUSH_SPEED := 3.0 # m/s con la carretilla
 const MACHINES := ["excavator", "excavator_medium", "excavator_large", "hopper", "tracks"] # se venden desde la etapa 2
 ## Se compran por unidades y se colocan donde se quiera. watts es la potencia máxima que da; uses, la que gasta encendido.
 const BUILDABLES := {
@@ -126,7 +123,7 @@ var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0} # lo que
 var excavator_pos := Vector3(7.0, 0.0, 16.5) # se entrega junto al kiosko
 var excavator_yaw := 0.0
 var hopper_kg := 0.0 # arena en la tolva
-var pack_kg := 0.0 # arena en la mochila
+var pack_kg := 0.0 # arena en la bolsa de la aspiradora
 var detector_seen := 0 # mayor nivel de detector que se ha tenido: venderlo y recomprarlo no entierra más contenedores
 var breeze := FastNoiseLite.new()
 var battery := 0.0 # julios
@@ -247,6 +244,22 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		data = data.merged({version = 13, pack_kg = pack_kg, levels = data.levels.merged({backpack = 0, vacuum = 0})}, true)
 	if data.get("version") == 13 and data.get("levels") is Dictionary: # no se podían vender las herramientas
 		data = data.merged({version = 14, detector_seen = data.levels.get("detector", 0)}, true)
+	if data.get("version") == 14 and data.get("levels") is Dictionary and data.get("money") is float and data.get("parts") is int and data.get("pack_kg") is float: # había mochila, carretilla doble y carro: se devuelve lo pagado
+		var kept: Dictionary = data.levels.duplicate()
+		var back := 0.0
+		for gone: Array in [["backpack", 6.0, 8.1, 1.35], ["double_barrow", 18.0, 9.0, 1.3], ["cart", 45.0, 15.0, 1.3]]: # precio, primera mejora y subida
+			for level: int in kept.get(gone[0], 0):
+				back += gone[1] if level == 0 else gone[2] * pow(gone[3], level - 1)
+		if kept.get("vacuum", 0) > 0 and kept.get("backpack", 0) > 0:
+			back -= 6.0 # la bolsa ya va en el precio de la aspiradora
+		var bag: float = data.pack_kg
+		if kept.get("vacuum", 0) == 0: # sin bolsa, su arena se vende
+			back += bag * PRICE
+			bag = 0.0
+		data = data.merged({version = 15, money = data.money + back, parts = data.parts + (2 if kept.get("cart", 0) > 0 else 0), pack_kg = bag}, true)
+		for id in ["backpack", "double_barrow", "cart"]:
+			kept.erase(id)
+		data.levels = kept
 	return data
 
 
@@ -584,10 +597,6 @@ func dig_speed() -> float:
 	return stat("motor") if levels.motor > 0 and battery >= UPGRADES.motor.energy else 1.0
 
 
-func push_speed() -> float:
-	return PUSH_SPEED[tier("barrow")]
-
-
 func barrow_full() -> bool:
 	return load_kg >= stat("barrow") - 0.01
 
@@ -596,15 +605,20 @@ func barrow_near(point: Vector3) -> bool:
 	return Vector2(point.x - barrow_pos.x, point.z - barrow_pos.z).length() <= BARROW_REACH
 
 
+## La bolsa viene con la aspiradora: empieza cargando como la carretilla con todas sus mejoras y crece con las suyas.
+func pack_size(level: int = levels.vacuum) -> float:
+	return effect("barrow", UPGRADES.barrow.max) * pow(UPGRADES.vacuum.factor, level - 1) if level > 0 else 0.0
+
+
 func pack_full() -> bool:
-	return pack_kg >= stat("backpack") - 0.01
+	return pack_kg >= pack_size() - 0.01
 
 
-## Adónde va lo que se cave en ese punto: "barrow" si está cerca y le cabe, si no "backpack", o vacío.
+## Adónde va lo que se cave en ese punto: "barrow" si está cerca y le cabe, si no "pack", la bolsa, o vacío.
 func store_for(point: Vector3) -> String:
 	if barrow_near(point) and not barrow_full():
 		return "barrow"
-	return "" if pack_full() else "backpack"
+	return "" if pack_full() else "pack"
 
 
 ## Saca hasta kg de arena y la guarda donde toque. Devuelve los kg.
@@ -616,14 +630,14 @@ func _dig_into_store(point: Vector3, kg: float) -> float:
 		kg = _take_out(point, minf(kg, stat("barrow") - load_kg))
 		load_kg += kg
 	else:
-		kg = _take_out(point, minf(kg, stat("backpack") - pack_kg))
+		kg = _take_out(point, minf(kg, pack_size() - pack_kg))
 		pack_kg += kg
 	return kg
 
 
-## Vacía la mochila en la carretilla, hasta donde quepa.
+## Vacía la bolsa en la carretilla, hasta donde quepa.
 func pour_pack() -> void:
-	var kg := minf(pack_kg, stat("barrow") - load_kg)
+	var kg := clampf(stat("barrow") - load_kg, 0.0, pack_kg) # puede llevar de más si se vendieron sus mejoras
 	pack_kg -= kg
 	load_kg += kg
 
@@ -649,7 +663,7 @@ func suck(point: Vector3, seconds: float) -> float:
 	return kg
 
 
-## Echa una palada a la carretilla o a la mochila. Devuelve los kg.
+## Echa una palada a la carretilla o a la bolsa. Devuelve los kg.
 func dig(point: Vector3) -> float:
 	var kg := _dig_into_store(point, shovel_kg())
 	if kg > 0.0 and dig_speed() > 1.0:
@@ -726,7 +740,7 @@ func sell_pack() -> float:
 	return earned
 
 
-## Vende la arena de la carretilla y de la mochila. Devuelve el dinero.
+## Vende la arena de la carretilla y de la bolsa. Devuelve el dinero.
 func sell_sand() -> float:
 	var earned := _sell(load_kg + pack_kg)
 	load_kg = 0.0
@@ -898,7 +912,7 @@ func _cost_of(id: String, level: int) -> float:
 	return data.cost * pow(data.growth, level)
 
 
-## Lo que dan por una herramienta: la mitad de todo lo que se pagó por ella y sus mejoras.
+## Lo que dan por una herramienta: una parte de todo lo que se pagó por ella y sus mejoras.
 func resale(id: String) -> float:
 	var paid := 0.0
 	for level: int in levels[id]:
@@ -912,7 +926,7 @@ func sell_tool(id: String) -> void:
 	levels[id] = 0
 
 
-## La mitad de lo que costó el último de ese tipo.
+## Una parte de lo que costó el último de ese tipo.
 func buildable_resale(kind: String) -> float:
 	return buildable_cost(kind) / BUILDABLES[kind].growth * RESALE
 

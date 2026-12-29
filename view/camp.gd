@@ -1,5 +1,5 @@
 extends Node3D
-## Campamento: el kiosko, donde se vende la arena y se abre la tienda.
+## Campamento: el kiosko, donde se vende la arena y se abre la tienda, y el contenedor de reciclaje, donde se vende lo demás.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
@@ -9,6 +9,8 @@ const Player = preload("res://view/player.gd")
 const Hud = preload("res://view/hud.gd")
 const Shop = preload("res://view/shop.gd")
 const PLACE := Vector3(0, 1.4, 20)
+const BIN := Vector3(2.0, 1.4, 1.2)
+const BIN_PLACE := Vector3(-3.4, 0.7, 19.6)
 
 var state: GameState
 var player: Player
@@ -29,6 +31,39 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 	kiosk.interact = _use
 	kiosk.works_pushing = true
 	_build_kiosk(kiosk)
+	var bin := Interactable.new(self, BIN, BIN_PLACE)
+	bin.rotation.y = PI
+	bin.prompt = _bin_prompt
+	bin.interact = func() -> void: shop.open(true)
+	_build_bin(bin)
+
+
+func _bin_prompt() -> String:
+	if player.driving:
+		return "E: bajar de la excavadora"
+	return "E: vender lo que llevas" if state.held_item else "E: vender lo que ya no uses"
+
+
+## Contenedor verde con la tapa entreabierta y chatarra que asoma.
+func _build_bin(body: Interactable) -> void:
+	var green := Color(0.25, 0.6, 0.35)
+	Build.box(body, Vector3(2.0, 1.1, 1.2), Vector3(0, -0.1, 0), green)
+	for x in [-0.7, -0.23, 0.23, 0.7]:
+		Build.box(body, Vector3(0.1, 1.0, 0.06), Vector3(x, -0.1, 0.62), green.darkened(0.2), false)
+	for x in [-0.8, 0.8]:
+		Build.box(body, Vector3(0.2, 0.12, 1.1), Vector3(x, -0.66, 0), Color(0.2, 0.21, 0.24))
+	for i in 4:
+		Build.box(body, Vector3(0.5, 0.1, 0.35), Vector3(-0.6 + i * 0.4, 0.5, 0.2), Color(0.6, 0.63, 0.68).darkened(0.12 * (i % 3))).rotation = Vector3(0.5 * i, 0.8 * i, 0.4)
+	Build.box(body, Vector3(2.05, 0.08, 1.2), Vector3(0, 0.95, -0.4), green.darkened(0.15)).rotation.x = 0.75
+	Build.box(body, Vector3(1.7, 0.42, 0.05), Vector3(0, -0.05, 0.67), Color(0.93, 0.95, 0.9))
+	var label := Label3D.new()
+	label.text = "RECICLAJE"
+	label.font_size = 48
+	label.pixel_size = 0.005
+	label.modulate = green.darkened(0.4)
+	label.outline_size = 0
+	label.position = Vector3(0, -0.05, 0.71)
+	body.add_child(label)
 
 
 ## Lo que se lleva se vende sin abrir nada; sin arena, se abre la tienda.
@@ -43,7 +78,7 @@ func _use() -> void:
 	effects.play("coin")
 
 
-## Arena que se vendería ahora: la de la tolva, la de la carretilla y la mochila, o la de la mochila sola.
+## Arena que se vendería ahora: la de la tolva, la de la carretilla y la bolsa, o la de la bolsa sola.
 func _carried_kg() -> float:
 	return state.hopper_kg if player.driving else state.pack_kg + (state.load_kg if player.pushing else 0.0)
 
@@ -53,7 +88,7 @@ func _prompt() -> String:
 		return "E: vender la arena por $ %s" % Hud.money(_carried_kg() * GameState.PRICE)
 	if player.pushing:
 		return "La carretilla está vacía"
-	return "E: vender o desmontar lo que llevas" if state.held_item else "E: abrir la tienda"
+	return "E: abrir la tienda"
 
 
 ## Caseta con toldo, balanza y montones de arena. El cartel va encima del toldo.

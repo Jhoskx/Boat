@@ -57,17 +57,8 @@ static func model(id: String) -> Node3D:
 		"vacuum":
 			Player.build_vacuum(made)
 			made.rotation = Vector3(0.7, 0.9, 0)
-		"backpack":
-			Build.box(made, Vector3(0.7, 0.9, 0.36), Vector3.ZERO, Color(0.45, 0.5, 0.3))
-			Build.box(made, Vector3(0.74, 0.2, 0.42), Vector3(0, 0.42, 0), Color(0.36, 0.4, 0.24))
-			Build.box(made, Vector3(0.48, 0.34, 0.14), Vector3(0, -0.18, 0.22), Color(0.36, 0.4, 0.24))
-			Build.ball(made, 0.3, Vector3(0, 0.48, 0), Color(0.93, 0.78, 0.5))
 		"barrow":
-			return Barrow.build(0)
-		"double_barrow":
-			return Barrow.build(1)
-		"cart":
-			return Barrow.build(2)
+			return Barrow.build()
 		"tarp":
 			for i in 5: # tela doblada
 				Build.box(made, Vector3(1.2 - i * 0.03, 0.09, 0.9), Vector3(0, i * 0.1, 0), Color(0.2, 0.45, 0.75).darkened(0.12 * (i % 2)))

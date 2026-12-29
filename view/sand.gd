@@ -141,9 +141,9 @@ func _prompt() -> String:
 		return "Tienes las manos ocupadas"
 	var point := player.ray.get_collision_point()
 	if not state.store_for(point):
-		if state.levels.backpack > 0:
-			return "Mochila llena: vende la arena en el kiosko"
-		return "Carretilla llena: llévala al kiosko" if state.barrow_near(point) else "Acerca la carretilla, o compra una mochila en el kiosko"
+		if state.levels.vacuum > 0:
+			return "Bolsa llena: vende la arena en el kiosko"
+		return "Carretilla llena: llévala al kiosko" if state.barrow_near(point) else "Acerca la carretilla, o compra la aspiradora, que trae bolsa"
 	if player.selected == "vacuum":
 		var trouble := state.vacuum_trouble()
 		return trouble + "    1: volver a la pala" if trouble else "Mantén clic: aspirar    1: volver a la pala"

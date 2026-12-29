@@ -47,8 +47,8 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `sand.gd`: malla y colisión de la arena y del suelo, y cavar.
   - `barrow.gd`: carretilla.
   - `excavator.gd`: la excavadora: su modelo, el brazo y el motor.
-  - `camp.gd`: el kiosko, donde se vende la arena y se abre la tienda.
-  - `shop.gd`: la tienda, con lo que se compra por categorías. El juego está en pausa mientras está abierta. Todo lo que se venda va aquí, en `CATEGORIES` y `ABOUT`: el usuario no quiere puestos físicos.
+  - `camp.gd`: el kiosko, donde se vende la arena y se abre la tienda, y el contenedor de reciclaje.
+  - `shop.gd`: la tienda, con lo que se compra por categorías. El juego está en pausa mientras está abierta. Todo lo que se venda va aquí, en `CATEGORIES` y `ABOUT`: el usuario no quiere puestos físicos para comprar. Con `open(true)` es la ventana del contenedor de reciclaje, donde se vende.
   - `tarp.gd`: lona sobre la duna.
   - `placed.gd`: lo que coloca el jugador: puntales, paneles, molinos, lámparas y vibradores, y la silueta de dónde quedarán.
   - `inventory.gd`: la barra de inventario.
@@ -101,9 +101,9 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1 y la cubierta con sus cuestas en la 2; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
 
-Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y le cabe, y si no, a la mochila (`store_for()`); se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel`.
+Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y le cabe, y si no, a la bolsa de la aspiradora (`store_for()`); se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel`.
 
-**Cada herramienta tiene 3 mejoras y después hace falta otra mejor** (decisión del usuario). La nueva dice a cuál sustituye con `replaces`; `stat("shovel")` da siempre la mejor de esa línea, así que añadir una no obliga a tocar lo demás. Se compra cualquiera sin tener las anteriores (decisión del usuario), salvo las máquinas, que esperan a la etapa 2 (`locked()`): para saber si hay una de una línea usa `has()`, no `levels`. Comprar una herramienta es su nivel 1 (`FROM_NOTHING`), por eso su `max` es 4. Todo se vende por la mitad de lo pagado (`resale()`), en la categoría Vender. No hay mejoras de velocidad para la carretilla: cada una tiene la suya (`PUSH_SPEED`).
+**Cada herramienta tiene 3 mejoras y después hace falta otra mejor** (decisión del usuario). La nueva dice a cuál sustituye con `replaces`; `stat("shovel")` da siempre la mejor de esa línea, así que añadir una no obliga a tocar lo demás. Se compra cualquiera sin tener las anteriores (decisión del usuario), salvo las máquinas, que esperan a la etapa 2 (`locked()`): para saber si hay una de una línea usa `has()`, no `levels`. Comprar una herramienta es su nivel 1 (`FROM_NOTHING`), por eso su `max` es 4. Lo comprado se vende al 30 % de lo pagado (`resale()`) en el contenedor de reciclaje junto al kiosko, y los objetos encontrados, por su valor entero. Solo hay una carretilla (decisión del usuario): lo siguiente para cargar más es la aspiradora, y después la excavadora.
 
  Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
 
@@ -137,7 +137,7 @@ El detector (T) señala contenedores tapados con `metal_near()`; cada nivel enti
 
 ### Aspiradora
 
-Se elige en el inventario, como lo que se coloca (`Player.placing()` distingue lo uno de lo otro). `suck()` se llama cada `SUCK_SECONDS` mientras se mantiene el clic: usa la mochila o la carretilla, gasta `watts` y no cuenta como palada. Llega más lejos que la pala y se atasca con la arena mojada (`CLOG_WET`).
+Se elige en el inventario, como lo que se coloca (`Player.placing()` distingue lo uno de lo otro). `suck()` se llama cada `SUCK_SECONDS` mientras se mantiene el clic: usa la carretilla o su bolsa (`pack_kg`), que viene incluida y empieza cargando lo mismo que la carretilla con sus 3 mejoras y crece con cada mejora de la aspiradora (`pack_size()`), y que también sirve para la pala. Gasta `watts` y no cuenta como palada. Llega más lejos que la pala y se atasca con la arena mojada (`CLOG_WET`).
 
 ### Excavadora
 

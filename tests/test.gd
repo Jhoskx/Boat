@@ -98,12 +98,6 @@ func _test_items() -> void:
 	s.held_item = "engine"
 	check(s.dismantle() and s.parts == 3, "el motor da piezas")
 	check(s.buy("shovel") and absf(s.money - 6.5) < 0.01 and s.buy("barrow") and not s.buy("shovel"), "se compra solo si alcanza")
-	s.levels.merge({barrow = 3, double_barrow = 4}, true)
-	s.money = 100.0
-	s.parts = 1
-	check(not s.can_buy("cart"), "el carro pide 2 piezas")
-	s.parts = 2
-	check(s.buy("cart") and s.parts == 0 and s.can_buy("cart") and s.push_speed() == 4.5, "y mejorarlo ya no pide más")
 
 
 func _test_save() -> void:
@@ -335,7 +329,7 @@ func _simulate(seed_: int) -> void:
 	var events := 0
 	while not s.stage_done() and s.digs < 1000:
 		s.barrow_pos = _highest(s, false)
-		while s.store_for(s.barrow_pos): # llena la carretilla y la mochila
+		while s.store_for(s.barrow_pos): # llena la carretilla y la bolsa
 			var pause := 0.25 + 0.35 / s.dig_speed() # apuntar y cavar
 			if s.dig(_highest(s, true)) <= 0.5:
 				break
@@ -343,7 +337,7 @@ func _simulate(seed_: int) -> void:
 			saved += 0.6 - pause
 			for i in 3:
 				events += _pass(s, pause / 3)
-		var trip := 6.0 + 24.0 / s.push_speed()
+		var trip := 6.0 + 24.0 / GameState.PUSH_SPEED
 		seconds += trip
 		for i in int(trip):
 			events += _pass(s, 1.0)
@@ -356,7 +350,6 @@ func _simulate(seed_: int) -> void:
 					s.sell_item()
 		var ids := s.levels.keys()
 		ids.erase("detector") # la simulación no busca contenedores
-		ids.erase("vacuum") # ni aspira
 		ids.sort_custom(func(a: String, b: String) -> bool: return s.cost(a) < s.cost(b))
 		for id: String in ids:
 			if not s.outdated(id) and s.buy(id):
@@ -635,7 +628,7 @@ func _test_lines() -> void:
 	s.stage = 2
 	s.money = 1.0e6
 	s.parts = 10
-	for line: Array in [["shovel", "wide_shovel"], ["barrow", "double_barrow", "cart"], ["excavator", "excavator_medium", "excavator_large"]]:
+	for line: Array in [["shovel", "wide_shovel"], ["barrow"], ["excavator", "excavator_medium", "excavator_large"]]:
 		var last := 0.0
 		for i in line.size():
 			while s.can_buy(line[i]):
@@ -649,9 +642,8 @@ func _test_lines() -> void:
 	s = GameState.new()
 	s.money = 1000.0
 	s.parts = 2
-	for id in ["wide_shovel", "motor", "vacuum", "cart"]:
+	for id in ["wide_shovel", "motor", "vacuum"]:
 		check(s.buy(id), "se compra sin tener las anteriores: " + id)
-	check(s.stat("barrow") == 115.0 and s.tier("barrow") == 2 and s.outdated("double_barrow"), "y se usa")
 	check(s.locked("excavator_medium") and s.locked("tracks"), "la excavadora espera a la etapa 2")
 	s.stage = 2
 	check(s.locked("tracks") and s.buy("excavator_medium") and s.has("excavator") and not s.locked("tracks"), "sirve cualquier excavadora")
@@ -667,9 +659,9 @@ func _test_lines() -> void:
 		while s.can_buy(id):
 			s.buy(id)
 		var spent := before - s.money
-		check(absf(s.resale(id) - spent / 2.0) < 0.01, "se recupera la mitad de lo pagado: " + id)
+		check(absf(s.resale(id) - spent * 0.3) < 0.01, "se recupera el 30 % de lo pagado: " + id)
 		s.sell_tool(id)
-		check(absf(s.money - (before - spent / 2.0)) < 0.01 and s.levels[id] == 0 and s.resale(id) == 0.0, "y solo una vez: " + id)
+		check(absf(s.money - (before - spent * 0.7)) < 0.01 and s.levels[id] == 0 and s.resale(id) == 0.0, "y solo una vez: " + id)
 		s.money = 1.0e5
 	check(s.stat("shovel") == 4.0 and s.stat("barrow") == 40.0, "la pala y la carretilla del principio no se pierden")
 	var crates := s.loose.size()
@@ -679,7 +671,7 @@ func _test_lines() -> void:
 	s.buy_buildable("panel")
 	s.buy_buildable("panel")
 	s.sell_buildable("panel")
-	check(absf(s.money - (100.0 - 6.0 - 9.0 + 4.5)) < 0.01 and s.stock.panel == 1 and absf(s.buildable_cost("panel") - 9.0) < 0.01, "un panel se vende por la mitad del último precio")
+	check(absf(s.money - (100.0 - 6.0 - 9.0 + 2.7)) < 0.01 and s.stock.panel == 1 and absf(s.buildable_cost("panel") - 9.0) < 0.01, "un panel se vende por el 30 % del último precio")
 
 	var old := GameState.new().to_dict()
 	old.version = 11
@@ -720,25 +712,37 @@ func _test_lines() -> void:
 func _test_pack() -> void:
 	var s := GameState.new()
 	var far := _at(s, -12, -11)
-	check(s.dig(far) == 0.0 and s.store_for(far) == "", "sin mochila, lejos de la carretilla no se cava")
-	s.money = 6.0
-	check(s.buy("backpack") and s.stat("backpack") == 20.0, "la mochila se compra desde el principio")
+	check(s.dig(far) == 0.0 and s.store_for(far) == "" and s.suck(far, 0.1) == 0.0, "sin aspiradora, lejos de la carretilla no se cava")
+	s.money = 22.0
+	check(s.buy("vacuum") and s.money == 0.0, "la aspiradora cuesta $ 22, con la bolsa")
+	var full := s.pack_size()
+	s.levels.barrow = 3
+	check(full > 60.0 and is_equal_approx(full, s.stat("barrow")), "la bolsa empieza cargando como la carretilla con 3 mejoras")
+	for level in [2, 3, 4]:
+		var before := s.pack_size()
+		s.levels.vacuum = level
+		check(is_equal_approx(s.pack_size(), before * 1.15), "cada mejora de la aspiradora agranda la bolsa")
+	s.levels.vacuum = 1
+	s.levels.barrow = 0
 	var all := s.field.total_kg()
-	for i in 6:
-		s.dig(far)
-	check(absf(s.pack_kg - 20.0) < 0.01 and s.load_kg == 0.0 and s.store_for(far) == "", "con ella sí, hasta llenarla")
-	check(absf(s.field.total_kg() + 20.0 - all) < 0.5, "lleva justo lo que falta")
+	for i in 20:
+		s.dig(_at(s, -12 + i % 4, -11)) # en varios sitios: el terreno tiene fondo
+	check(absf(s.pack_kg - full) < 0.01 and s.load_kg == 0.0 and s.store_for(far) == "", "se cava lejos hasta llenarla")
+	check(absf(s.field.total_kg() + full - all) < 0.5, "lleva justo lo que falta")
 	s.pour_pack()
-	check(s.pack_kg == 0.0 and absf(s.load_kg - 20.0) < 0.01, "se vacía en la carretilla")
+	check(absf(s.load_kg - 40.0) < 0.01 and absf(s.pack_kg - full + 40.0) < 0.01, "se vacía en la carretilla hasta donde cabe")
+	s.load_kg = 50.0
+	s.pour_pack()
+	check(s.load_kg == 50.0, "y no al revés, si la carretilla lleva de más")
+	s.load_kg = 20.0
+	s.pack_kg = 0.0
 	s.dig(_at(s, 2, 5))
 	check(absf(s.load_kg - 24.0) < 0.01 and s.pack_kg == 0.0, "cerca de la carretilla, la arena va a ella")
 	s.load_kg = 40.0
 	s.dig(_at(s, 2, 5))
-	check(absf(s.pack_kg - 4.0) < 0.01, "y si está llena, a la mochila")
+	check(absf(s.pack_kg - 4.0) < 0.01, "y si está llena, a la bolsa")
 	check(absf(s.sell_pack() - 0.25) < 0.01 and s.pack_kg == 0.0 and s.load_kg == 40.0, "se vende sin la carretilla")
 
-	check(s.suck(far, 0.1) == 0.0, "sin comprarla no se aspira")
-	s.levels.vacuum = 1
 	check(s.suck(far, 0.1) == 0.0, "sin batería no aspira")
 	s.battery = 60.0
 	far = _at(s, -12, -11) # el hoyo ha bajado la superficie
@@ -751,10 +755,20 @@ func _test_pack() -> void:
 	old.version = 12
 	old.erase("detector_seen")
 	old.erase("pack_kg")
-	old.levels.erase("backpack")
 	old.levels.erase("vacuum")
 	s = GameState.new()
-	check(s.from_dict(old) and s.levels.backpack == 0 and s.pack_kg == 0.0, "se convierte una partida de la versión 12")
+	check(s.from_dict(old) and s.levels.vacuum == 0 and s.pack_kg == 0.0, "se convierte una partida de la versión 12")
+
+	for vacuum in 2: # con mochila y carretillas de la versión 14: se devuelve lo pagado
+		old = GameState.new().to_dict().duplicate(true)
+		old.version = 14
+		old.money = 10.0
+		old.pack_kg = 16.0
+		old.levels.merge({backpack = 2, double_barrow = 3, cart = 1, vacuum = vacuum}, true)
+		s = GameState.new()
+		check(s.from_dict(old) and s.parts == 2 and not s.levels.has("cart"), "se convierte una partida de la versión 14")
+		var back := 14.1 + 18.0 + 9.0 + 11.7 + 45.0
+		check(absf(s.money - (10.0 + back + (-6.0 if vacuum else 1.0))) < 0.01 and s.pack_kg == (16.0 if vacuum else 0.0), "y devuelve lo pagado")
 
 
 func _test_excavator() -> void:
@@ -801,7 +815,7 @@ func _simulate_deck() -> void:
 	s.removed = 2000.0
 	s.next_stage()
 	s.money = 10.0
-	s.levels.merge({shovel = 3, wide_shovel = 3, barrow = 3, double_barrow = 2}, true)
+	s.levels.merge({shovel = 3, wide_shovel = 3, barrow = 3}, true)
 	var seconds := 0.0
 	var digs := 0
 	var first := 0.0
@@ -814,7 +828,7 @@ func _simulate_deck() -> void:
 	while not s.stage_done() and seconds < 3.0 * 3600:
 		if not s.has("excavator"): # con la carretilla
 			s.money += s.stat("barrow") * GameState.PRICE
-			seconds += s.stat("barrow") / s.shovel_kg() * 0.35 + 40.0 / s.push_speed() + 6.0
+			seconds += s.stat("barrow") / s.shovel_kg() * 0.35 + 40.0 / GameState.PUSH_SPEED + 6.0
 			first = seconds
 		else:
 			var best := spots[0]
