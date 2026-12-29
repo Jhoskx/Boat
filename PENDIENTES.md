@@ -38,7 +38,8 @@ Cada herramienta debe resolver un problema distinto: una que solo sea «la pala,
 - [x] Lámpara, vibrador y detector de metales
 - [x] Inventario para elegir y colocar lo comprado
 - [x] Pasar de etapa sin perder nada: el terreno crece a 64 × 56 m, con la cubierta enterrada 5 m
-- [ ] Excavadora que se conduce en primera persona; se detiene al llenarse y puede quedar enterrada
+- [x] Imagen de cada cosa en la tienda
+- [x] Excavadora que se conduce en primera persona; se detiene al llenarse y puede quedar enterrada
 - [ ] Cinta con tolva que lleva la arena al kiosko, por tramos
 - [ ] Aspiradora para rincones y túneles, que se atasca con la arena mojada
 - [ ] Primer robot: cava solo la zona que se le marca, mientras tenga energía

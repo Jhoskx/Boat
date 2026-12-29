@@ -66,8 +66,10 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	stats.text = "$ %s\nPiezas: %d\nCarretilla: %s de %s" % [money(state.money), state.parts, weight(state.load_kg), weight(state.stat("barrow"))]
-	barrow_bar.value = state.load_kg / state.stat("barrow")
+	var load_kg := state.hopper_kg if player.driving else state.load_kg
+	var room := state.stat("hopper" if player.driving else "barrow")
+	stats.text = "$ %s\nPiezas: %d\n%s: %s de %s" % [money(state.money), state.parts, "Tolva" if player.driving else "Carretilla", weight(load_kg), weight(room)]
+	barrow_bar.value = load_kg / room
 	power.text = ""
 	if state.battery_size() > 0.0:
 		power.text = "Batería: %d %%    Sol: %d %%    Viento: %d %%" % [100.0 * state.battery / state.battery_size(), 100.0 * state.sunlight(), 100.0 * state.wind()]
@@ -88,6 +90,8 @@ func _prompt_text() -> String:
 	var target := player.target()
 	if player.pushing and not (target and target.works_pushing):
 		return "E: soltar la carretilla"
+	if player.driving and not target:
+		return "E: bajar de la excavadora"
 	if player.can_aim_placement():
 		return _place_text()
 	if state.covered(player.ray.get_collision_point()) and player.aims_at_dune():

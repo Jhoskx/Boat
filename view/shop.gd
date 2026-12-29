@@ -5,17 +5,21 @@ const GameState = preload("res://model/game_state.gd")
 const Player = preload("res://view/player.gd")
 const Effects = preload("res://view/effects.gd")
 const Hud = preload("res://view/hud.gd")
+const Pictures = preload("res://view/pictures.gd")
 const Ui = preload("res://support/ui.gd")
 const NAVY := Color(0.1, 0.12, 0.18, 0.97)
 const ROW := Color(0.17, 0.2, 0.28)
 const ORANGE := Color(0.95, 0.62, 0.22)
 const DIM := Color(0.72, 0.75, 0.82)
+const ICON := 84
+const MACHINES := "Máquinas" # se ven desde el principio y se venden desde la etapa 2
 const OBJECTS := "Objetos"
 const NEXT := "Siguiente etapa" # solo se ve al acabar la etapa
 const CATEGORIES := {
 	"Cavar y llevar": ["shovel", "barrow", "wheel", "motor"],
 	"Energía y luz": ["panel", "turbine", "lamp"],
 	"Arena y túneles": ["prop", "vibrator", "tarp"],
+	MACHINES: GameState.MACHINES,
 	"Buscar": ["detector"],
 	OBJECTS: [],
 	NEXT: [],
@@ -34,6 +38,9 @@ const ABOUT := {
 	lamp = "Se enciende sola de noche y en los túneles. Gasta 5 W.",
 	vibrator = "Sacude 5 s: tira las cuestas, y también los túneles.",
 	detector = "Pita cerca de lo enterrado. Cada nivel revela 4 contenedores.",
+	excavator = "Se conduce: E para subir, clic para cavar.",
+	hopper = "Más arena en la excavadora antes de ir a vender.",
+	tracks = "La excavadora va más rápido.",
 	turbine = "90 W a todo viento, también de noche.",
 }
 
@@ -44,6 +51,7 @@ var player: Player
 var effects: Effects
 var category: String = CATEGORIES.keys()[0]
 var purse: Label
+var pictures := {} # lo que se compra o se vende -> Texture2D
 var tabs := {} # categoría -> Button
 var list := VBoxContainer.new()
 var buttons := {} # lo que se compra, "sell" o "dismantle" -> Button
@@ -90,10 +98,16 @@ func _ready() -> void:
 		var tab := Ui.button(side, name_, show_category.bind(name_))
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tabs[name_] = tab
-	list.custom_minimum_size = Vector2(620, 400)
+	list.custom_minimum_size = Vector2(720, 400)
 	list.add_theme_constant_override("separation", 10)
 	columns.add_child(list)
 	_paint(Ui.button(page, "Cerrar (E o Esc)", close), ROW)
+
+
+func _picture(id: String) -> Texture2D:
+	if not pictures.has(id):
+		pictures[id] = Pictures.take(self, id, ICON * 2)
+	return pictures[id]
 
 
 func _input(event: InputEvent) -> void:
@@ -141,13 +155,17 @@ func show_category(name_: String) -> void:
 func _upgrade_row(id: String) -> void:
 	var data: Dictionary = GameState.UPGRADES[id]
 	var level: int = state.levels[id]
-	var now := "%s %s" % [Hud.decimal(state.stat(id), 2), data.unit] if state.stat(id) > 0.0 else "nada"
+	var now := _amount(state.stat(id), data.unit) if state.stat(id) > 0.0 else "nada"
 	if level >= data.max:
 		_row(id, "%s   nivel %d" % [data.name, level], "%s\nTienes %s." % [ABOUT[id], now], "Al máximo", false, Callable())
 		return
 	var price := "$ %s" % Hud.money(state.cost(id)) + (" + %d pieza" % data.parts if data.parts else "")
-	_row(id, "%s   nivel %d" % [data.name, level], "%s\n%s  →  %s %s" % [ABOUT[id], now, Hud.decimal(state.effect(id, level + 1), 2), data.unit],
-		price, state.can_buy(id), state.buy.bind(id))
+	_row(id, "%s   nivel %d" % [data.name, level], "%s\n%s  →  %s" % [ABOUT[id], now, _amount(state.effect(id, level + 1), data.unit)],
+		state.locked(id) if state.locked(id) else price, state.can_buy(id), state.buy.bind(id))
+
+
+static func _amount(n: float, unit: String) -> String:
+	return Hud.weight(n) if unit == "kg" else "%s %s" % [Hud.decimal(n, 2), unit]
 
 
 func _buildable_row(id: String) -> void:
@@ -161,17 +179,25 @@ func _object_rows() -> void:
 		Ui.label(list, "No llevas ningún objeto.\nLos hay en los contenedores enterrados.", 20).modulate = DIM
 		return
 	var item: Dictionary = GameState.ITEMS[state.held_item]
-	_row("sell", item.name, "Véndelo entero.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item)
+	_row("sell", item.name, "Véndelo entero.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item, state.held_item)
 	_row("dismantle", "Desmontar", "Las piezas sirven para mejorar la rueda." if item.parts else "De esto no salen piezas.",
-		"+ %d piezas" % item.parts, item.parts > 0, state.dismantle)
+		"+ %d piezas" % item.parts, item.parts > 0, state.dismantle, "scrap")
 
 
-func _row(id: String, title: String, about: String, action: String, enabled: bool, run: Callable) -> void:
+## picture: de qué es la imagen, si no es de id.
+func _row(id: String, title: String, about: String, action: String, enabled: bool, run: Callable, picture := "") -> void:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", _box(ROW, 8, 14))
 	list.add_child(panel)
 	var line := HBoxContainer.new()
 	panel.add_child(line)
+	line.add_theme_constant_override("separation", 14)
+	var image := TextureRect.new()
+	image.custom_minimum_size = Vector2.ONE * ICON
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	image.texture = _picture(picture if picture else id)
+	line.add_child(image)
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(texts)

@@ -99,19 +99,23 @@ func _tell_news() -> void:
 
 
 func _dig(point: Vector3) -> bool:
-	var powered := state.dig_speed() > 1.0
-	if state.dig(point) == 0.0:
+	var powered := player.driving or state.dig_speed() > 1.0
+	if (state.scoop(point) if player.driving else state.dig(point)) == 0.0:
 		return false
 	effects.play("dig")
 	if powered:
 		effects.play("motor")
 	if state.weather.wet < Grains.WET: # mojada no levanta polvo
 		effects.burst(point, COLOR)
-	grains.throw(point)
+	grains.throw(point, state.excavator_pos + Vector3(0, 2.2, 0) if player.driving else state.barrow_pos + Vector3(0, 0.9, 0))
 	return true
 
 
 func _prompt() -> String:
+	if player.driving:
+		if state.hopper_full():
+			return "Tolva llena: llévala al kiosko    E: bajar"
+		return "Mantén clic: cavar    E: bajar" + ("    Sin batería: va despacio" if state.battery < GameState.SCOOP_ENERGY else "")
 	if player.hands_busy():
 		return "Tienes las manos ocupadas"
 	if state.barrow_full():

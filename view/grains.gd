@@ -56,10 +56,9 @@ func _init(game_state: GameState) -> void:
 		add_child(body)
 
 
-## De la pala a la carretilla, con el arco que le toca por su peso.
-func throw(from: Vector3) -> void:
+## De la pala a la carretilla o a la tolva, con el arco que le toca por su peso.
+func throw(from: Vector3, to: Vector3) -> void:
 	var start := from + Vector3(0, 0.25, 0)
-	var to := state.barrow_pos + Vector3(0, 0.9, 0)
 	var seconds := 0.45 + from.distance_to(to) * 0.05
 	var velocity := (to - start) / seconds + Vector3.UP * gravity * seconds / 2.0
 	if state.weather.wet < WET:

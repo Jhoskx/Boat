@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 	for c in held_view.get_children():
 		c.queue_free()
 	if shown_item:
-		_make_item(held_view, shown_item)
+		make_item(held_view, shown_item)
 
 
 ## El detector pita más seguido cuanto más cerca está un contenedor.
@@ -86,7 +86,7 @@ func _show_item(drop: Dictionary) -> void:
 	shown[body] = drop
 	body.prompt = func() -> String: return "Tienes las manos ocupadas" if player.hands_busy() else "E: recoger"
 	body.interact = _pick_up.bind(body, drop)
-	_make_item(body, drop.item)
+	make_item(body, drop.item)
 	var label := Label3D.new()
 	label.text = GameState.ITEMS[drop.item].name
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -103,7 +103,7 @@ func _pick_up(body: Interactable, drop: Dictionary) -> void:
 		body.queue_free()
 
 
-func _make_item(parent: Node3D, item: String) -> void:
+static func make_item(parent: Node3D, item: String) -> void:
 	var c: Color = ITEM_COLORS[item]
 	match item:
 		"ducks":

@@ -2,7 +2,7 @@
 
 Este archivo orienta a Claude Code (claude.ai/code) cuando trabaja con el código de este repositorio.
 
-"El barco atascado": juego incremental en primera persona (Godot 4.8, GDScript, renderizador GL Compatibility). El jugador desentierra un carguero cubierto por mil millones de kilos de arena y le abre camino hasta el mar. Es un prototipo: la etapa 1 de 4 (los primeros 2.000 kg) se juega entera y la 2 tiene el terreno, pero aún no la excavadora; la idea completa está en `MEMORY.md`. Los textos del juego y los comentarios van en español; los identificadores, en inglés.
+"El barco atascado": juego incremental en primera persona (Godot 4.8, GDScript, renderizador GL Compatibility). El jugador desentierra un carguero cubierto por mil millones de kilos de arena y le abre camino hasta el mar. Es un prototipo: la etapa 1 de 4 (los primeros 2.000 kg) se juega entera y la 2 tiene el terreno y la excavadora; la idea completa está en `MEMORY.md`. Los textos del juego y los comentarios van en español; los identificadores, en inglés.
 
 ## Memoria
 - Al empezar, lee `MEMORY.md` para conocer el estado del proyecto y las decisiones
@@ -20,7 +20,8 @@ dejarlo en la memoria./
 godot --path .                                # jugar
 godot --headless --path . -s tests/test.gd      # pruebas de las reglas (sale con 1 si algo falla)
 godot --headless --path . -s tests/test.gd -- 3 # solo la simulación número 3
-godot --headless --path . -s tests/test_main.gd # juega la etapa 1 y pasa a la 2 con entradas simuladas (unos 55 s)
+godot --headless --path . -s tests/test.gd -- etapa2 # solo la simulación de la etapa 2
+godot --headless --path . -s tests/test_main.gd # juega la etapa 1 y pasa a la 2 con entradas simuladas (unos 65 s)
 godot --path . -s /ruta/a/script.gd           # ejecutar un script SceneTree contra el proyecto
 ```
 
@@ -45,11 +46,13 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `ship.gd`: mástil, puente y, en la etapa 2, la cubierta.
   - `sand.gd`: malla y colisión de la arena y del suelo, y cavar.
   - `barrow.gd`: carretilla.
+  - `excavator.gd`: la excavadora: su modelo, el brazo y el motor.
   - `camp.gd`: el kiosko, donde se vende la arena y se abre la tienda.
   - `shop.gd`: la tienda, con lo que se compra por categorías. El juego está en pausa mientras está abierta. Todo lo que se venda va aquí, en `CATEGORIES` y `ABOUT`: el usuario no quiere puestos físicos.
   - `tarp.gd`: lona sobre la duna.
   - `placed.gd`: lo que coloca el jugador: puntales, paneles, molinos, lámparas y vibradores, y la silueta de dónde quedarán.
-  - `inventory.gd`: la barra de inventario; las imágenes son fotos de los propios modelos.
+  - `inventory.gd`: la barra de inventario.
+  - `pictures.gd`: imágenes de la tienda y del inventario: fotos de los propios modelos, encuadradas solas.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
   - `weather.gd`: día y noche, nubes, lluvia y tormentas, con su luz y su sonido.
   - `loot.gd`: contenedores y objetos, enterrados y en la mano, y el pitido del detector.
@@ -122,11 +125,19 @@ El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con des
 
 `BUILDABLES` son las que se compran por unidades y se ponen donde se quiera (E las recoge): puntales bajo un techo de arena, paneles y molinos al aire libre, y lámparas y vibradores en los dos sitios. `stock` son las que lleva el jugador y `placed`, las puestas. `fit()` decide si caben. El jugador las elige en el inventario (`inventory.gd`, con números o la rueda) y las pone con clic. La barra empieza vacía y solo muestra lo que lleva; sin nada elegido, usa la pala.
 
-Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su modelo en `placed.gd`, `FRAMING` en `inventory.gd`, y `CATEGORIES` y `ABOUT` en `shop.gd`.
+Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su modelo en `placed.gd`, y `CATEGORIES` y `ABOUT` en `shop.gd`.
 
 `tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena, y solo si el jugador ha hecho algo hace poco. Cada palada a motor gasta `DIG_ENERGY`; sin carga se cava a mano, nunca se bloquea. Las lámparas gastan solo donde está oscuro (`lit()`), y un vibrador trabaja `VIBRATOR_SECONDS` cada vez que se clava. Una herramienta nueva que use energía debe seguir ese modelo.
 
 El detector (T) señala contenedores tapados con `metal_near()`; cada nivel entierra otros `CRATES_PER_DETECTOR`, porque los cinco de la duna se encuentran sin él.
+
+### Excavadora
+
+Sus tres mejoras (`MACHINES`) se ven siempre en la tienda, pero solo se venden desde la etapa 2 (`locked()` da el motivo), y el nivel 0 de `excavator` es no tenerla. Al subir (`Player.drive()`), el jugador se mueve con ella: cápsula ancha, cámara de la cabina y más alcance; `excavator.gd` solo la dibuja donde esté. `scoop()` llena su tolva sin necesitar la carretilla y gasta `SCOOP_ENERGY`; sin batería va más despacio, no se para. Aparcada, la arena puede enterrarla (`excavator_buried()`): hay que quitársela para subir.
+
+`_simulate_deck()` exige que la etapa 2 dure entre 35 y 70 minutos.
+
+Todo lo que se venda necesita su modelo en `Pictures.model()`.
 
 ### Guardado
 

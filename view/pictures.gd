@@ -1,0 +1,89 @@
+extends RefCounted
+## Imágenes de lo que se compra y se vende: fotos de los propios modelos 3D.
+
+const GameState = preload("res://model/game_state.gd")
+const Build = preload("res://support/build.gd")
+const Player = preload("res://view/player.gd")
+const Placed = preload("res://view/placed.gd")
+const Barrow = preload("res://view/barrow.gd")
+const Excavator = preload("res://view/excavator.gd")
+const Loot = preload("res://view/loot.gd")
+const LOOK := Vector3(-0.35, 0.5, 0) # desde dónde se retrata
+
+
+## Foto cuadrada, de size puntos de lado. Se hace una sola vez; parent debe estar ya en el árbol.
+static func take(parent: Node, id: String, size: int) -> ViewportTexture:
+	var studio := SubViewport.new()
+	studio.size = Vector2i.ONE * size
+	studio.own_world_3d = true
+	studio.transparent_bg = true
+	studio.render_target_update_mode = SubViewport.UPDATE_ONCE
+	parent.add_child(studio)
+	var subject := model(id)
+	studio.add_child(subject)
+	var light := DirectionalLight3D.new()
+	light.rotation = Vector3(-0.8, 0.9, 0)
+	studio.add_child(light)
+	# Encuadre: lo que ocupa el modelo visto desde la cámara.
+	var view := Basis.from_euler(LOOK)
+	var frame := AABB()
+	for mesh: MeshInstance3D in subject.find_children("*", "MeshInstance3D", true, false):
+		if mesh.is_visible_in_tree():
+			var box := Transform3D(view.inverse()) * mesh.global_transform * mesh.get_aabb()
+			frame = frame.merge(box) if frame.size else box
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = maxf(frame.size.x, frame.size.y) * 1.12
+	camera.basis = view
+	camera.position = view * (frame.get_center() + Vector3(0, 0, frame.size.z + 2.0))
+	studio.add_child(camera)
+	return studio.get_texture()
+
+
+static func model(id: String) -> Node3D:
+	if id in GameState.BUILDABLES:
+		var placed := Placed.model(id, 1.2 if id == "prop" else GameState.BUILDABLES[id].tall)
+		if placed.has_meta("light"):
+			placed.get_meta("light").visible = false
+		return placed
+	var made := Node3D.new()
+	var steel := Color(0.6, 0.63, 0.68)
+	match id:
+		"shovel", "motor":
+			var motor := Player.build_shovel(made)
+			motor.visible = id == "motor"
+			made.rotation = Vector3(0.9, 0.9, 0)
+		"barrow":
+			Barrow.build(made)
+		"wheel":
+			Barrow.build_wheel(made, Vector3.ZERO)
+		"tarp":
+			for i in 5: # tela doblada
+				Build.box(made, Vector3(1.2 - i * 0.03, 0.09, 0.9), Vector3(0, i * 0.1, 0), Color(0.2, 0.45, 0.75).darkened(0.12 * (i % 2)))
+			Build.box(made, Vector3(0.1, 0.54, 0.95), Vector3(0, 0.2, 0), Color(0.9, 0.85, 0.7))
+		"detector":
+			var stick := Build.box(made, Vector3(0.06, 1.3, 0.06), Vector3(0, 0.65, 0.35), steel)
+			stick.rotation.x = 0.55
+			var plate := CylinderMesh.new()
+			plate.top_radius = 0.34
+			plate.bottom_radius = 0.34
+			plate.height = 0.07
+			Build.mesh(made, plate, Vector3(0, 0.05, 0), Color(0.25, 0.28, 0.32))
+			Build.box(made, Vector3(0.2, 0.16, 0.28), Vector3(0, 1.12, 0.6), Color(0.95, 0.62, 0.22))
+		"excavator":
+			return Excavator.model()
+		"hopper":
+			Excavator.build_hopper(made, Vector3.ZERO)
+			var heap := Build.ball(made, 0.7, Vector3(0, 0.2, 0), Color(0.93, 0.78, 0.5))
+			heap.scale = Vector3(1.1, 0.7, 0.65)
+		"tracks":
+			Excavator.build_track(made, Vector3.ZERO)
+		"stage":
+			Build.box(made, Vector3(1.4, 0.7, 4.4), Vector3.ZERO, Color(0.62, 0.27, 0.2))
+			for z in [-1.5, -0.5, 0.5]:
+				Build.box(made, Vector3(0.9, 0.12, 0.7), Vector3(0, 0.38, z), Color(0.4, 0.45, 0.5))
+			Build.box(made, Vector3(1.1, 0.9, 0.7), Vector3(0, 0.8, 1.6), Color(0.93, 0.93, 0.9))
+			Build.box(made, Vector3(0.1, 1.4, 0.1), Vector3(0, 1.8, 1.6), steel)
+		_:
+			Loot.make_item(made, id)
+	return made

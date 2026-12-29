@@ -19,7 +19,13 @@ const STEP := 0.45 # m entre pisadas
 const PRINT := 0.075 # m que se hunde cada pisada
 const DIG_SECONDS := 0.35 # entre paladas
 
+const RADIUS := 0.35
+const CAB_TALL := 2.75 # subido a la excavadora
+const CAB_RADIUS := 1.15
+const CAB_REACH := 8.5
+
 signal buried
+signal scooped(seconds: float) # palada de la excavadora
 
 var state: GameState
 var settings: Settings
@@ -29,6 +35,7 @@ var shovel := Node3D.new()
 var capsule := CapsuleShape3D.new()
 var capsule_node := CollisionShape3D.new()
 var pushing := false # lleva la carretilla
+var driving := false # conduce la excavadora
 var digging := false # mantiene el clic
 var cooldown := 0.0
 var blocked := false # el último intento de usar la pala no sirvió
@@ -48,7 +55,7 @@ func _init(game_state: GameState, the_settings: Settings) -> void:
 	position = CAMP
 	collision_mask = 3 # la arena está en la capa 2
 	ray.collision_mask = 7 # los puntales están en la capa 3
-	capsule.radius = 0.35
+	capsule.radius = RADIUS
 	capsule_node.shape = capsule
 	add_child(capsule_node)
 	_set_height(STAND)
@@ -59,11 +66,16 @@ func _init(game_state: GameState, the_settings: Settings) -> void:
 	camera.add_child(ray)
 	shovel.position = SHOVEL_REST
 	camera.add_child(shovel)
-	Build.box(shovel, Vector3(0.05, 0.05, 0.9), Vector3.ZERO, Color(0.55, 0.38, 0.22), false).rotation = Vector3(0.35, 0.2, 0)
-	Build.box(shovel, Vector3(0.26, 0.03, 0.32), Vector3(-0.1, 0.2, -0.55), Color(0.7, 0.72, 0.76), false).rotation = Vector3(0.35, 0.2, 0)
-	motor = Build.box(shovel, Vector3(0.09, 0.09, 0.16), Vector3(-0.05, 0.1, -0.24), Color(0.85, 0.35, 0.2), false)
+	motor = build_shovel(shovel)
 	for part: MeshInstance3D in shovel.get_children():
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Devuelve el motor, que solo se ve si se ha comprado.
+static func build_shovel(parent: Node3D) -> MeshInstance3D:
+	Build.box(parent, Vector3(0.05, 0.05, 0.9), Vector3.ZERO, Color(0.55, 0.38, 0.22), false).rotation = Vector3(0.35, 0.2, 0)
+	Build.box(parent, Vector3(0.26, 0.03, 0.32), Vector3(-0.1, 0.2, -0.55), Color(0.7, 0.72, 0.76), false).rotation = Vector3(0.35, 0.2, 0)
+	return Build.box(parent, Vector3(0.09, 0.09, 0.16), Vector3(-0.05, 0.1, -0.24), Color(0.85, 0.35, 0.2), false)
 
 
 func _process(delta: float) -> void:
@@ -79,11 +91,11 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).normalized()
 	_crouch(delta)
-	var speed := state.stat("wheel") if pushing else SPEED
+	var speed := state.stat("tracks") if driving else state.stat("wheel") if pushing else SPEED
 	if capsule.height < STAND - 0.05:
 		speed *= CROUCH_SPEED
 	var dir := basis * Vector3(input.x, 0, input.y)
-	var jumping := Input.is_physical_key_pressed(KEY_SPACE) and is_on_floor() and not pushing
+	var jumping := Input.is_physical_key_pressed(KEY_SPACE) and is_on_floor() and not pushing and not driving
 	velocity = Vector3(dir.x * speed, velocity.y - 9.8 * delta if not jumping else JUMP_SPEED, dir.z * speed)
 	if state.field.inside(position + Vector3.UP * (capsule.height - 0.2)) or position.y < state.field.origin.y - 1.0:
 		sunk += delta
@@ -109,6 +121,8 @@ func _physics_process(delta: float) -> void:
 
 ## Vuelve al campamento.
 func respawn() -> void:
+	if driving:
+		_leave_cab()
 	position = CAMP
 	rotation.y = 0.0
 	velocity = Vector3.ZERO
@@ -117,17 +131,53 @@ func respawn() -> void:
 	sunk = 0.0
 
 
+## Sube a la excavadora: a partir de aquí se mueve con ella.
+func drive() -> void:
+	driving = true
+	digging = false
+	selected = ""
+	position = state.excavator_pos + Vector3(0, 0.05, 0)
+	rotation.y = state.excavator_yaw
+	velocity = Vector3.ZERO
+	capsule.radius = CAB_RADIUS
+	_set_height(CAB_TALL)
+	ray.target_position.z = -CAB_REACH
+
+
+func _leave_cab() -> void:
+	driving = false
+	digging = false
+	capsule.radius = RADIUS
+	_set_height(STAND)
+	ray.target_position.z = -REACH
+
+
+## Baja por el primer lado que esté libre; si no hay ninguno, al techo.
+func _get_off() -> void:
+	var from := position
+	_leave_cab()
+	for side: Vector3 in [-basis.x, basis.x, basis.z, -basis.z]:
+		var at := from + side * 2.4
+		at.y = state.field.ground_at(at + Vector3(0, 1.0, 0)) + 0.1
+		if absf(at.y - from.y) < 1.5 and not state.field.inside(at + Vector3(0, 0.3, 0)) and not test_move(Transform3D(basis, at), Vector3.UP * 0.05):
+			position = at
+			return
+	position = from + Vector3(0, 3.0, 0)
+
+
 ## Deja huella en la arena; al caer de un salto, más honda.
 func _tread(falling: float) -> void:
 	if falling < 1.0 and position.distance_to(last_step) < STEP:
 		return
 	last_step = position
 	foot = -foot
-	state.field.press(position + basis.x * foot, PRINT * (1.0 + minf(falling, 8.0) * 0.25))
+	state.field.press(position + basis.x * (foot * 8.0 if driving else foot), PRINT * (1.0 + minf(falling, 8.0) * 0.25))
 
 
 ## Ctrl o C. Para levantarse tiene que haber sitio encima.
 func _crouch(delta: float) -> void:
+	if driving:
+		return
 	var down := Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
 	var goal := CROUCH if down else STAND
 	if goal > capsule.height and test_move(transform, Vector3.UP * 0.1):
@@ -175,12 +225,16 @@ func carried() -> Array[String]:
 
 ## Elige algo del inventario; elegirlo otra vez, o elegir vacío, vuelve a la pala.
 func select(kind: String) -> void:
+	if driving:
+		return
 	selected = "" if kind == selected else kind
 	digging = false
 
 
 ## Pasa a lo siguiente o lo anterior; la pala va antes de lo primero.
 func _scroll(way: int) -> void:
+	if driving:
+		return
 	var kinds := carried()
 	var i := posmod(kinds.find(selected) + 1 + way, kinds.size() + 1)
 	selected = "" if i == 0 else kinds[i - 1]
@@ -226,12 +280,18 @@ func target() -> Interactable:
 
 
 func hands_busy() -> bool:
-	return pushing or state.held_item != ""
+	return pushing or driving or state.held_item != ""
 
 
 func _use_tool() -> void:
 	var t := target()
-	if not t or not t.use_tool.is_valid() or hands_busy():
+	if not t or not t.use_tool.is_valid() or hands_busy() and not driving:
+		return
+	if driving:
+		cooldown = state.scoop_seconds()
+		blocked = not t.use_tool.call(ray.get_collision_point())
+		if not blocked:
+			scooped.emit(cooldown)
 		return
 	var speed := state.dig_speed()
 	cooldown = DIG_SECONDS / speed
@@ -257,5 +317,7 @@ func _interact() -> void:
 	var t := target()
 	if pushing and not (t and t.works_pushing):
 		pushing = false
+	elif driving and not (t and t.works_pushing):
+		_get_off()
 	elif t and t.interact.is_valid():
 		t.interact.call()

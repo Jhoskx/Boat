@@ -23,7 +23,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _run() -> void:
-	create_timer(75.0).timeout.connect(func() -> void:
+	create_timer(85.0).timeout.connect(func() -> void:
 		printerr("FALLA: la prueba no terminó")
 		quit(1))
 	# Archivos propios de cada ejecución: la partida y los ajustes del jugador no se tocan.
@@ -127,12 +127,14 @@ func _run() -> void:
 	await aim(kiosk(), Vector3(0, 0, -2.5))
 	await press(KEY_E)
 	check(main.shop.visible and paused and main.shop.buttons.shovel.disabled, "E abre la tienda, y sin dinero no se compra")
+	main.shop.tabs[main.shop.MACHINES].pressed.emit()
+	check(main.shop.buttons.excavator.disabled and main.shop.buttons.excavator.text == "En la etapa 2", "la excavadora se ve en la etapa 1, bloqueada")
 	await press(KEY_ESCAPE)
 	check(not main.shop.visible and not paused and not main.menu.visible, "Esc cierra la tienda, sin abrir la pausa")
 	state.money = 200.0
 	for id in ["shovel", "barrow", "wheel", "tarp", "motor"]:
 		await shop(id)
-	check(state.levels.values() == [1, 1, 1, 1, 1, 0], "se compran las cinco mejoras")
+	check(state.levels.values() == [1, 1, 1, 1, 1, 0, 0, 0, 0], "se compran las cinco mejoras")
 	for id in ["prop", "panel", "turbine"]:
 		await shop(id)
 	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0}, "se compran puntal, panel y molino")
@@ -227,6 +229,45 @@ func check_next_stage() -> void:
 	await press(KEY_E)
 	check(not main.shop.tabs[main.shop.NEXT].visible, "ya no ofrece pasar de etapa")
 	await press(KEY_ESCAPE)
+	await check_excavator()
+
+
+func check_excavator() -> void:
+	var state = main.state
+	var player = main.player
+	check(not main.excavator.visible, "sin comprarla no se ve")
+	state.weather.wet = 0.0 # mojada, la palada saca menos
+	state.money = 40.0
+	await shop("excavator")
+	check(state.levels.excavator == 1 and main.excavator.visible, "se compra la excavadora")
+	await aim(main.excavator.body, Vector3(0, 0, 4))
+	await press(KEY_E)
+	check(player.driving, "E sube a la excavadora")
+	player.rotation.y = 0.0
+	player.camera.rotation.x = -0.45
+	key(KEY_W, true)
+	await wait(2.0)
+	key(KEY_W, false)
+	check(player.position.z < 11.5 and state.excavator_pos.distance_to(player.position) < 0.2, "se conduce, y la máquina va con el jugador")
+	await click()
+	check(absf(state.hopper_kg - 150.0) < 0.1 and "Tolva: 150 kg de 1.200 kg" in main.hud.stats.text, "el clic llena la tolva")
+	await press(KEY_E)
+	check(not player.driving and player.position.distance_to(state.excavator_pos) > 1.5 and player.capsule.radius < 0.4, "E baja, a un lado")
+	await wait(0.3)
+	check(player.is_on_floor(), "y se queda de pie")
+	await aim(main.excavator.body, Vector3(3.5, 0, 0))
+	await press(KEY_E)
+	player.position = Vector3(0, 0.1, 15.5)
+	player.rotation.y = PI
+	player.camera.rotation.x = -0.2
+	await wait(0.2)
+	var money: float = state.money
+	await press(KEY_E)
+	check(state.hopper_kg == 0.0 and absf(state.money - money - 9.375) < 0.01 and player.driving, "en el kiosko se vende sin bajarse")
+	state.field.pile(Vector3(0, 0, 8), 60000.0, Vector3.ZERO, 0.0)
+	player.position = Vector3(0, 0.0, 8)
+	await wait(1.3)
+	check(not player.driving and player.position.distance_to(player.CAMP) < 0.3 and state.excavator_buried(), "sepultada, el jugador reaparece y ella se queda enterrada")
 
 
 func clean() -> void:

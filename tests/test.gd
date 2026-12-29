@@ -14,6 +14,10 @@ func check(ok: bool, what: String) -> void:
 
 
 func _init() -> void:
+	if "etapa2" in OS.get_cmdline_user_args():
+		_simulate_deck()
+		quit(1 if failed else 0)
+		return
 	for argument in OS.get_cmdline_user_args(): # -- 3: solo la simulación número 3
 		_simulate(int(argument))
 	if OS.get_cmdline_user_args():
@@ -28,6 +32,8 @@ func _init() -> void:
 	_test_energy()
 	_test_tools()
 	_test_stages()
+	_test_excavator()
+	_simulate_deck()
 	for seed_ in 6:
 		_simulate(seed_)
 	quit(1 if failed else 0)
@@ -36,7 +42,7 @@ func _init() -> void:
 ## Quieto 10 minutos con todo comprado y la duna a medio cavar: nada avanza.
 func _test_idle() -> void:
 	var s := GameState.new()
-	s.levels = {shovel = 7, barrow = 7, wheel = 4, tarp = 4, motor = 4, detector = 3}
+	s.levels = {shovel = 7, barrow = 7, wheel = 4, tarp = 4, motor = 4, detector = 3, excavator = 0, hopper = 0, tracks = 0}
 	for kind in ["panel", "turbine"]:
 		s.stock[kind] = 1
 		check(s.place(kind, Vector3(12 if kind == "panel" else 9, 0.3, 11), 0.0), "se coloca: " + kind)
@@ -159,6 +165,14 @@ func _test_save() -> void:
 	var nine := s.to_dict().duplicate(true)
 	nine.version = 9
 	nine.erase("stage")
+	var ten := s.to_dict().duplicate(true)
+	ten.version = 10
+	for id in ["excavator", "hopper", "tracks"]:
+		ten.levels.erase(id)
+	for key in ["excavator_pos", "excavator_yaw", "hopper_kg"]:
+		ten.erase(key)
+	copy = GameState.new()
+	check(copy.from_dict(ten) and copy.levels.excavator == 0, "se convierte una partida de la versión 10")
 	copy = GameState.new()
 	check(copy.from_dict(nine) and copy.stage == 1, "se convierte una partida de la versión 9")
 	copy = GameState.new()
@@ -598,6 +612,91 @@ func _test_stages() -> void:
 	check(s.buy("detector") and s.loose.size() == count + GameState.CRATES_PER_DETECTOR, "el detector también funciona en el terreno grande")
 	s.removed = 500_000.0
 	check(s.stage_done() and not s.can_advance(), "aún no hay etapa 3")
+
+
+func _test_excavator() -> void:
+	var s := GameState.new()
+	s.money = 1000.0
+	check(not s.can_buy("excavator"), "en la etapa 1 no hay excavadora")
+	s.removed = 2000.0
+	s.next_stage()
+	check(not s.can_buy("hopper") and s.scoop(_at(s, 3, -20)) == 0.0, "sin excavadora no hay tolva ni paladas")
+	check(s.buy("excavator") and s.can_buy("hopper"), "se compra en la etapa 2")
+	var all := s.field.total_kg()
+	check(absf(s.scoop(_at(s, 3, -20)) - 150.0) < 0.1 and absf(s.removed - 2150.0) < 0.1, "la primera palada mueve 150 kg, lejos de la carretilla")
+	check(s.scoop_seconds() == GameState.SCOOP_SECONDS_FLAT, "sin batería va despacio")
+	s.battery = 500.0
+	check(s.scoop_seconds() == GameState.SCOOP_SECONDS, "con batería, no")
+	s.scoop(_at(s, 3, -20))
+	check(absf(s.battery - 100.0) < 0.1, "y la gasta")
+	for i in 10:
+		s.scoop(_at(s, 3, -20))
+	check(s.hopper_full() and absf(s.hopper_kg - 1200.0) < 0.1 and s.scoop(_at(s, 3, -20)) == 0.0, "con la tolva llena se detiene")
+	check(absf(s.field.total_kg() + 1200.0 - all) < 2.0, "la tolva lleva justo lo que falta")
+	var money := s.money
+	check(absf(s.sell_hopper() - 75.0) < 0.01 and s.hopper_kg == 0.0 and absf(s.money - money - 75.0) < 0.01, "1.200 kg se venden por $ 75")
+	s.excavator_pos = _at(s, 3, -30)
+	s.field.pile(s.excavator_pos, 9000.0, Vector3.ZERO, 0.0)
+	check(s.excavator_buried(), "la arena puede enterrarla")
+	s.field.dig(s.excavator_pos + Vector3(0, 1, 0), 20000.0)
+	for i in 120:
+		s.tick(1.0 / 60)
+	check(not s.excavator_buried(), "y se desentierra cavando")
+
+
+## La etapa 2 con números: paladas de verdad, y el tiempo de conducir según la distancia al kiosko.
+func _simulate_deck() -> void:
+	seed(7)
+	var s := GameState.new()
+	s.removed = 2000.0
+	s.next_stage()
+	s.money = 10.0
+	s.levels.merge({shovel = 4, barrow = 3, wheel = 3, motor = 1}, true)
+	var seconds := 0.0
+	var digs := 0
+	var first := 0.0
+	var spots: Array[int] = []
+	for c in s.field.NX * s.field.NZ:
+		var p := s.field.center_of(c)
+		if s.field.DECK.grow(1.0).has_point(p) and (absf(p.x) > 3.0 or p.y < -3.0):
+			spots.append(c)
+	while not s.stage_done() and seconds < 3.0 * 3600:
+		if s.levels.excavator == 0: # con la carretilla
+			s.money += s.stat("barrow") * GameState.PRICE
+			seconds += s.stat("barrow") / s.shovel_kg() * 0.35 + 40.0 / s.stat("wheel") + 6.0
+			first = seconds
+		else:
+			var best := spots[0]
+			for c in spots: # lo más alto, y a igual altura lo más cercano
+				if s.field.top(c) + s.field.center_of(c).y * 0.03 > s.field.top(best) + s.field.center_of(best).y * 0.03:
+					best = c
+			var p := s.field.center_of(best)
+			var way := 18.0 - p.y
+			while not s.hopper_full():
+				var at := Vector3(p.x, s.field.surface(Vector3(p.x, 0, p.y)) - 0.3, p.y)
+				seconds += s.scoop_seconds() + 0.4 # apuntar
+				s.battery = minf(s.battery_size(), s.battery + s.battery_size() / GameState.BATTERY_SECONDS * 0.45 * 1.6)
+				if s.scoop(at) == 0.0:
+					break
+				digs += 1
+			for i in 10:
+				s.field.settle()
+			seconds += 2.0 * way / s.stat("tracks") + 6.0
+			s.battery = minf(s.battery_size(), s.battery + s.battery_size() / GameState.BATTERY_SECONDS * 0.45 * way / s.stat("tracks"))
+			s.sell_hopper()
+		for i in 3: # lo más barato primero; un panel si la batería se queda corta
+			if s.levels.excavator > 0 and (s.battery_size() / GameState.BATTERY_SECONDS) < 900.0 and s.money >= s.buildable_cost("panel") and s.buildable_cost("panel") < 0.3 * s.cost("excavator"):
+				s.buy_buildable("panel")
+				s.placed.append({kind = "panel", pos = Vector3(-28 + s.placed.size(), 0, 12), tall = 0.9, yaw = 0.0})
+				s.stock.panel = 0
+			var id: String = GameState.MACHINES.reduce(func(a: String, b: String) -> String: return b if s.levels[b] < GameState.UPGRADES[b].max and (s.levels[a] >= GameState.UPGRADES[a].max or s.cost(b) < s.cost(a)) else a)
+			if s.levels.excavator == 0:
+				id = "excavator"
+			if s.can_buy(id):
+				s.buy(id)
+				seconds += 4.0
+	print("Etapa 2: excavadora a los %.0f min, %d paladas, %d viajes, %.0f min, niveles %s, %d paneles, $%.0f" % [first / 60, digs, s.trips, seconds / 60, GameState.MACHINES.map(func(id: String) -> int: return s.levels[id]), s.placed.size(), s.money])
+	check(s.stage_done() and seconds > 35 * 60 and seconds < 70 * 60, "la etapa 2 debe durar entre 35 y 70 minutos")
 
 
 ## Cava por x, de lado a lado width palas. Devuelve los kg.
