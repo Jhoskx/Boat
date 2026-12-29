@@ -12,9 +12,20 @@ Regla que no cambia: **nada avanza solo**. Cada etapa se prueba jugando antes de
 - [x] Arena que se hunde al cavar y se desmorona
 - [x] Pala, carretilla y venta de arena
 - [x] Cinco contenedores enterrados
-- [x] Tres mejoras: pala, carretilla y rueda
+- [x] Cuatro mejoras: pala, carretilla, rueda y lona
+- [x] Clima al azar: lluvia y tormentas de arena, con descanso entre eventos
+- [x] Día y noche, y nubes que van por su cuenta
+- [x] Avalanchas con los ángulos de la arena real, humedad y granos que caen por su peso
+- [x] Saltar y agacharse
+- [ ] Cavar en cualquier lugar y hacer túneles: arena 3D por bloques en lugar de alturas
+- [ ] Derrumbes de túneles que puedan sepultar al jugador, y pagar por reaparecer
+- [ ] Más eventos, si estos funcionan: calor, niebla o derrumbes
 - [ ] Que el usuario la juegue y diga qué divierte y qué cansa
 - [ ] Mejorar cómo se siente cavar: arena que vuela a la carretilla, mejores sonidos
+
+## Energía para las herramientas
+
+- [ ] Herramientas que gasten energía, y formas de producirla: sol, viento o combustible
 
 ## Etapa 2: la cubierta (498 toneladas)
 

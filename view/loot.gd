@@ -38,12 +38,12 @@ func _process(_delta: float) -> void:
 func restore() -> void:
 	for drop: Dictionary in state.loose:
 		if drop.hits > 0:
-			_add_crate(drop)
+			add_crate(drop)
 		else:
 			_show_item(drop)
 
 
-func _add_crate(drop: Dictionary) -> void:
+func add_crate(drop: Dictionary) -> void:
 	var crate := Interactable.new(self, Vector3(1.4, 0.9, 0.9), drop.pos)
 	crate.prompt = func() -> String: return "" if player.hands_busy() else "Clic: abrir el contenedor"
 	crate.use_tool = _hit_crate.bind(crate, drop)

@@ -16,8 +16,8 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Estado actual
 
-- Etapa 1 jugable: cavar, llenar la carretilla, vender, abrir 5 contenedores enterrados y 3 mejoras. Falta que el usuario la pruebe.
-- Simulación: unas 210 paladas, 25 viajes y 8 minutos; a mano será algo más.
+- Etapa 1 jugable: cavar, llenar la carretilla, vender, 5 contenedores enterrados, 4 mejoras, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
+- Simulación: 240 a 275 paladas, 25 viajes, 9 minutos y 1 o 2 eventos de clima; a mano será algo más.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
 
@@ -25,6 +25,9 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 - El usuario cambió la idea (29-12-2026): el juego de tirones, cables y marea no le convencía; quiere el barco enterrado y cantidades obscenas.
 - Nada avanza solo: descartó "Ciudad a oscuras" porque el número subía sin parar con 3 mejoras. Cada máquina la maneja el jugador y se detiene al llenarse.
+- Clima al azar de verdad (decisión del usuario): sin patrón ni conteo de paladas, con descanso de 2 a 4 minutos, y nublarse no anuncia lluvia (llueve 1 de cada 4 veces).
+- Física de la arena lo más realista posible (decisión del usuario). El sol y las nubes están en el modelo porque las herramientas futuras necesitarán energía.
+- La tormenta dura de 30 a 70 s y devuelve del 5 al 12 % de lo quitado, sin tope (el usuario la quiso más fuerte). No toca el dinero, y la lona salva una zona: difícil, pero justo.
 - Unas 200 acciones por etapa: crece lo que mueve cada acción, no el número de clics.
 - Modelo y vista, por componentes (decisión del usuario): reglas comprobables sin gráficos y guardado en un solo sitio.
 - La duna pesa 2.200 kg y la meta es 2.000: así no hay que buscar los últimos granos.
@@ -36,6 +39,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 ## Aprendizajes y errores a evitar
 
 - En la pantalla principal el juego está en pausa: lo que se dibuja en `_process()` no aparece. Dibujar también en `_ready()`.
+- La arena no cae en bolas (lo corrigió el usuario): seca, granos finos; mojada, un pedazo compacto que no rueda.
 - La arena que se desmorona puede tapar al jugador: `player.gd` lo sube a la superficie.
 - La carretilla alcanzaba 6 m y la pala se movía sin recoger nada: ahora 12 m, y si no puede cavar, no se mueve y avisa en naranja.
 - Las pruebas usan sus propios archivos de guardado, distintos en cada ejecución, para no pisar la partida real.
@@ -43,8 +47,9 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Migración de datos
 
-- Formato 2. Las partidas del formato 1 (los tirones) no se pueden convertir: se apartan como `partida.save.anterior` y se avisa.
+- Formato 4 (nubes, humedad y arena con el doble de detalle). Las del 2 y el 3 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 
-- Que el usuario juegue la etapa 1 y diga si cavar divierte. Después, `PENDIENTES.md`.
+- Arena 3D para túneles y derrumbes (pedido por el usuario). Medido: unos 8,6 ms por trozo de 16³ en GDScript, viable en segundo plano.
+- Que el usuario juegue la etapa 1 y diga si cavar divierte y si el clima es difícil o molesto. Después, `PENDIENTES.md`.

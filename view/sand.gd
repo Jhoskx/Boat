@@ -6,21 +6,25 @@ const SandField = preload("res://model/sand_field.gd")
 const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
+const Grains = preload("res://view/grains.gd")
 const COLOR := Color(0.93, 0.78, 0.5)
 const HIDDEN_Y := -0.05 # donde ya no hay arena, la malla queda bajo el suelo
 
 var state: GameState
 var player: Player
 var effects: Effects
+var grains: Grains
 var body: Interactable
 var map := HeightMapShape3D.new()
 var mesh := ArrayMesh.new()
 var material := StandardMaterial3D.new()
 var indices := PackedInt32Array()
 var shown_version := -1
+var wait := 0.0 # en una avalancha se redibuja unas 25 veces por segundo
 
 
-func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> void:
+func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_grains: Grains) -> void:
+	grains = the_grains
 	state = game_state
 	player = the_player
 	effects = the_effects
@@ -51,8 +55,11 @@ func _ready() -> void:
 	_redraw() # la pantalla principal está en pausa y no llega a _process()
 
 
-func _process(_delta: float) -> void:
-	if shown_version != state.field.version:
+func _process(delta: float) -> void:
+	wait -= delta
+	material.albedo_color = Color.WHITE.lerp(Color(0.62, 0.57, 0.53), state.weather.wet) # mojada, más oscura
+	if shown_version != state.field.version and wait <= 0.0:
+		wait = 0.04
 		shown_version = state.field.version
 		_redraw()
 
@@ -61,7 +68,9 @@ func _dig(point: Vector3) -> bool:
 	if state.dig(point) == 0.0:
 		return false
 	effects.play("dig")
-	effects.burst(point, COLOR)
+	if state.weather.wet < Grains.WET: # mojada no levanta polvo
+		effects.burst(point, COLOR)
+	grains.throw(point)
 	return true
 
 
@@ -72,7 +81,7 @@ func _prompt() -> String:
 		return "Carretilla llena: llévala a VENDER"
 	if not state.barrow_near(player.ray.get_collision_point()):
 		return "Acerca la carretilla para cavar aquí"
-	return "Mantén clic: cavar"
+	return "Mantén clic: cavar" + ("    Q: poner aquí la lona" if state.levels.tarp > 0 else "")
 
 
 func _redraw() -> void:

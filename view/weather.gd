@@ -1,0 +1,141 @@
+extends Node3D
+## El cielo: día y noche, nubes, lluvia y tormentas de arena, con su luz y su sonido.
+
+const GameState = preload("res://model/game_state.gd")
+const Effects = preload("res://view/effects.gd")
+const Player = preload("res://view/player.gd")
+const CLOUDS := 18
+
+var state: GameState
+var player: Player
+var env: Environment
+var sun: DirectionalLight3D
+var rain := _particles(500, Vector3(0.02, 0.6, 0.02), Color(0.65, 0.78, 0.9))
+var dust := _particles(350, Vector3(0.25, 0.05, 0.05), Color(0.85, 0.66, 0.4))
+var clouds: Array[Node3D] = []
+var cloud_material := StandardMaterial3D.new()
+var wind_sound: AudioStreamPlayer
+var rain_sound: AudioStreamPlayer
+## Cuánto se nota cada cosa ahora mismo, de 0 a 1: así no cambian de golpe.
+var rain_now := 0.0
+var storm_now := 0.0
+var warning_now := 0.0
+var repaint := 0.0 # repintar el cielo es caro: unas 10 veces por segundo
+
+
+func _init(game_state: GameState, the_player: Player, effects: Effects) -> void:
+	state = game_state
+	player = the_player
+	rain.direction = Vector3.DOWN
+	rain.initial_velocity_min = 16.0
+	rain.initial_velocity_max = 20.0
+	rain.lifetime = 0.6
+	dust.direction = Vector3.RIGHT
+	dust.spread = 8.0
+	dust.initial_velocity_min = 14.0
+	dust.initial_velocity_max = 22.0
+	dust.lifetime = 1.0
+	add_child(rain)
+	add_child(dust)
+	wind_sound = effects.loop(3.0, 0.03)
+	rain_sound = effects.loop(2.0, 0.6)
+	_build_clouds()
+
+
+func _ready() -> void:
+	_paint_sky() # la pantalla principal está en pausa
+
+
+func _process(delta: float) -> void:
+	var blend := 1.0 - exp(-delta * 1.2)
+	rain_now = lerpf(rain_now, 1.0 if state.raining() else 0.0, blend)
+	storm_now = lerpf(storm_now, 1.0 if state.weather.kind == "storm" else 0.0, blend)
+	warning_now = lerpf(warning_now, 1.0 if state.weather.kind == "warning" else 0.0, blend)
+	repaint -= delta
+	if repaint <= 0.0:
+		repaint = 0.1
+		_paint_sky()
+	wind_sound.volume_linear = storm_now + warning_now * 0.45 + rain_now * 0.1
+	rain_sound.volume_linear = rain_now * 0.8
+	rain.emitting = state.raining()
+	dust.emitting = state.weather.kind == "storm"
+	rain.position = player.position + Vector3(0, 9, 0)
+	dust.position = player.position + Vector3(-10, 2.5, 0)
+
+
+func _paint_sky() -> void:
+	var height := state.sun_height()
+	var day := smoothstep(-0.12, 0.25, height)
+	var cover: float = state.weather.clouds
+	var dusk := exp(-pow(height / 0.2, 2.0)) * (1.0 - cover)
+	var gray := Color(0.55, 0.59, 0.64) * lerpf(0.16, lerpf(1.0, 0.7, rain_now), day)
+	var top := Color(0.03, 0.04, 0.1).lerp(Color(0.25, 0.55, 0.9), day).lerp(gray, cover * 0.9)
+	var horizon := Color(0.08, 0.1, 0.18).lerp(Color(0.8, 0.9, 0.95), day)
+	horizon = horizon.lerp(Color(0.95, 0.5, 0.28), dusk * 0.75).lerp(gray * 1.1, cover * 0.9)
+	var sky: ProceduralSkyMaterial = env.sky.sky_material
+	sky.sky_top_color = top
+	sky.sky_horizon_color = horizon
+	sky.ground_horizon_color = horizon
+
+	# De noche, la misma luz hace de luna, por el lado contrario.
+	var angle := (state.day_time() - 0.25) * TAU
+	var side := cos(angle) if height >= 0.0 else -cos(angle)
+	sun.look_at_from_position(Vector3(side, maxf(absf(height), 0.2), 0.45), Vector3.ZERO)
+	var strength := minf(1.0, absf(height) * 6.0) * (1.0 - 0.65 * cover) * (1.0 - 0.5 * storm_now)
+	sun.light_energy = strength * (0.55 if height >= 0.0 else 0.12)
+	sun.light_color = Color(1, 0.95, 0.85).lerp(Color(1, 0.6, 0.35), dusk) if height >= 0.0 else Color(0.6, 0.7, 1.0)
+	env.ambient_light_color = Color(0.45, 0.55, 0.9).lerp(Color(0.75, 0.8, 0.95), day)
+	env.ambient_light_energy = lerpf(0.2, 0.45, day)
+
+	env.fog_density = storm_now * 0.09 + (rain_now + warning_now) * 0.012
+	env.fog_enabled = env.fog_density > 0.0005
+	var sandy := clampf(storm_now + warning_now, 0.0, 1.0)
+	env.fog_light_color = gray.lerp(Color(0.73, 0.53, 0.31) * lerpf(0.2, 1.0, day), sandy)
+
+	cloud_material.albedo_color = Color(0.12, 0.13, 0.2).lerp(Color(1, 1, 1).lerp(Color(0.62, 0.65, 0.7) * lerpf(1.0, 0.55, rain_now), cover), day).lerp(Color(1, 0.7, 0.55), dusk * 0.5)
+	for i in clouds.size():
+		var amount := clampf(cover * CLOUDS - i, 0.0, 1.0)
+		clouds[i].visible = amount > 0.02
+		clouds[i].scale = Vector3.ONE * maxf(amount, 0.02)
+		var start: Vector3 = clouds[i].get_meta("start")
+		clouds[i].position = Vector3(wrapf(start.x + state.time * 1.5, -260, 260), start.y, start.z)
+
+
+func _build_clouds() -> void:
+	cloud_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cloud_material.disable_fog = true
+	for i in CLOUDS:
+		var cloud := Node3D.new()
+		var z := randf_range(110, 260) * (-1.0 if i % 3 else 1.0)
+		cloud.set_meta("start", Vector3(-260 + 520.0 * (i * 7 % CLOUDS) / CLOUDS, randf_range(55, 95), z))
+		for k in 5:
+			var puff := MeshInstance3D.new()
+			var ball := SphereMesh.new()
+			ball.radius = randf_range(8, 14)
+			ball.height = ball.radius * 1.1
+			ball.material = cloud_material
+			puff.mesh = ball
+			puff.position = Vector3((k - 2) * 9.0, randf_range(-2, 3), randf_range(-5, 5))
+			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cloud.add_child(puff)
+		clouds.append(cloud)
+		add_child(cloud)
+
+
+static func _particles(amount: int, size: Vector3, color: Color) -> CPUParticles3D:
+	var node := CPUParticles3D.new()
+	node.emitting = false
+	node.amount = amount
+	node.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	node.emission_box_extents = Vector3(9, 2, 9)
+	node.gravity = Vector3.ZERO
+	node.spread = 2.0
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var box := BoxMesh.new()
+	box.size = size
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	box.material = material
+	node.mesh = box
+	return node

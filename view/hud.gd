@@ -3,11 +3,18 @@ extends CanvasLayer
 
 const GameState = preload("res://model/game_state.gd")
 const Player = preload("res://view/player.gd")
+const WEATHER := {
+	clear = "",
+	rain = "LLUVIA\nLa arena se empapa: pesa más, pero no se desmorona",
+	warning = "SE ACERCA UNA TORMENTA DE ARENA",
+	storm = "TORMENTA DE ARENA\nEstá rellenando lo que cavaste",
+}
 
 var state: GameState
 var player: Player
 var stats := Label.new()
 var goal := Label.new()
+var weather := Label.new()
 var prompt := Label.new()
 var message := Label.new()
 var barrow_bar := ProgressBar.new()
@@ -23,7 +30,7 @@ func _ready() -> void:
 	var dot := Label.new()
 	dot.text = "·"
 	stats.position = Vector2(24, 18)
-	for l: Label in [stats, goal, prompt, message, dot]:
+	for l: Label in [stats, goal, weather, prompt, message, dot]:
 		l.add_theme_font_size_override("font_size", 22)
 		l.add_theme_constant_override("outline_size", 8)
 		l.add_theme_color_override("font_outline_color", Color(0.08, 0.07, 0.1))
@@ -31,6 +38,10 @@ func _ready() -> void:
 	goal.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	goal.offset_left = -400
 	goal.offset_top = 18
+	weather.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	weather.offset_top = 150
+	weather.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	weather.modulate = Color(1.0, 0.8, 0.45)
 	dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	for l: Label in [prompt, message]:
 		l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -58,6 +69,7 @@ func _process(_delta: float) -> void:
 	goal.text = "ETAPA 1: EL MÁSTIL\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
 		weight(state.removed), weight(GameState.GOAL_KG), weight(GameState.TOTAL_KG - state.removed)]
 	goal_bar.value = state.removed / GameState.GOAL_KG
+	weather.text = WEATHER[state.weather.kind]
 	prompt.text = _prompt_text()
 	prompt.modulate = Color(1.0, 0.6, 0.25) if player.blocked else Color.WHITE
 
@@ -66,9 +78,13 @@ func _prompt_text() -> String:
 	var target := player.target()
 	if player.pushing and not (target and target.works_pushing):
 		return "E: soltar la carretilla"
+	if state.covered(player.ray.get_collision_point()) and player.aims_at_dune():
+		return "Q: recoger la lona"
 	if target:
 		return target.prompt.call()
-	return "Llévalo a VENDER o a DESMONTAR" if state.held_item else ""
+	if state.held_item:
+		return "Llévalo a VENDER o a DESMONTAR"
+	return "Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else ""
 
 
 func say(text: String, seconds: float) -> void:

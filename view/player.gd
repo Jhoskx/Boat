@@ -2,12 +2,17 @@ extends CharacterBody3D
 ## Jugador: moverse, mirar, usar lo que apunta y lo que lleva en la mano.
 
 const GameState = preload("res://model/game_state.gd")
+const SandField = preload("res://model/sand_field.gd")
 const Settings = preload("res://model/settings.gd")
 const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
 const SPEED := 6.0
 const REACH := 6.0
 const SHOVEL_REST := Vector3(0.45, -0.45, -0.8)
+const JUMP_SPEED := 4.7 # algo más de 1 m
+const STAND := 1.8
+const CROUCH := 1.0
+const CROUCH_SPEED := 0.5 # parte de la velocidad normal
 const DIG_SECONDS := 0.35 # entre paladas
 
 var state: GameState
@@ -15,6 +20,8 @@ var settings: Settings
 var camera := Camera3D.new()
 var ray := RayCast3D.new()
 var shovel := Node3D.new()
+var capsule := CapsuleShape3D.new()
+var capsule_node := CollisionShape3D.new()
 var pushing := false # lleva la carretilla
 var digging := false # mantiene el clic
 var cooldown := 0.0
@@ -28,14 +35,10 @@ func _init(game_state: GameState, the_settings: Settings) -> void:
 	position = Vector3(0, 0.05, 13)
 	collision_mask = 3 # la arena está en la capa 2
 	ray.collision_mask = 3
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.35
-	capsule.height = 1.8
-	shape.shape = capsule
-	shape.position.y = 0.9
-	add_child(shape)
-	camera.position.y = 1.65
+	capsule_node.shape = capsule
+	add_child(capsule_node)
+	_set_height(STAND)
 	camera.far = 600.0
 	add_child(camera)
 	ray.target_position = Vector3(0.002, 0, -REACH) # alineado justo con la rejilla de arena, el rayo puede atravesarla
@@ -60,19 +63,41 @@ func _physics_process(delta: float) -> void:
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).normalized()
+	_crouch(delta)
 	var speed := state.stat("wheel") if pushing else SPEED
+	if capsule.height < STAND - 0.05:
+		speed *= CROUCH_SPEED
 	var dir := basis * Vector3(input.x, 0, input.y)
-	velocity = Vector3(dir.x * speed, velocity.y - 9.8 * delta, dir.z * speed)
+	var jumping := Input.is_physical_key_pressed(KEY_SPACE) and is_on_floor() and not pushing
+	velocity = Vector3(dir.x * speed, velocity.y - 9.8 * delta if not jumping else JUMP_SPEED, dir.z * speed)
 	move_and_slide()
 	# La arena que se desmorona encima no debe dejar al jugador debajo.
 	var ground := state.field.surface(position)
 	if position.y < ground - 0.4:
 		position.y = ground
 	cooldown -= delta
+	if input or digging:
+		state.touch()
 	if cooldown < -1.0:
 		blocked = false
 	if digging and cooldown <= 0.0:
 		_use_tool()
+
+
+## Ctrl o C. Para levantarse tiene que haber sitio encima.
+func _crouch(delta: float) -> void:
+	var down := Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
+	var goal := CROUCH if down else STAND
+	if goal > capsule.height and test_move(transform, Vector3.UP * 0.1):
+		return
+	if capsule.height != goal:
+		_set_height(move_toward(capsule.height, goal, delta * 5.0))
+
+
+func _set_height(height: float) -> void:
+	capsule.height = height
+	capsule_node.position.y = height / 2.0
+	camera.position.y = height - 0.15
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -83,7 +108,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		digging = event.pressed
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_E:
+			state.touch()
 			_interact()
+		elif event.physical_keycode == KEY_Q and aims_at_dune():
+			state.toggle_tarp(ray.get_collision_point())
+
+
+## Si apunta a la zona de la duna, donde se puede poner la lona.
+func aims_at_dune() -> bool:
+	var point := ray.get_collision_point()
+	return ray.is_colliding() and Vector2(point.x, point.z).length() < SandField.RADIUS
 
 
 func target() -> Interactable:

@@ -27,7 +27,7 @@ Las pruebas son scripts sin framework: no se puede lanzar una suelta. Pasa las d
 
 ## Regla de diseño: nada avanza solo
 
-Con el juego quieto, la arena quitada, el dinero y las piezas no cambian, ni con todo mejorado. El usuario descartó un prototipo anterior porque el número subía sin parar. `GameState.tick()` solo desmorona la arena, que cambia de sitio sin cambiar de peso; no añadas ahí ingresos ni avance. Las máquinas futuras deben detenerse y pedir trabajo al jugador. La primera prueba de `test.gd` protege esta regla.
+Con el juego quieto, la arena quitada, el dinero y las piezas no cambian, y no empieza ningún evento del clima, ni con todo mejorado. El usuario descartó un prototipo anterior porque el número subía sin parar. `GameState.tick()` solo desmorona la arena, que cambia de sitio sin cambiar de peso; no añadas ahí ingresos ni avance. Las máquinas futuras deben detenerse y pedir trabajo al jugador. La primera prueba de `test.gd` protege esta regla.
 
 ## Arquitectura: modelo y vista, por componentes
 
@@ -41,8 +41,11 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `sand.gd`: malla y colisión de la duna, y cavar.
   - `barrow.gd`: carretilla.
   - `camp.gd`: puestos de venta, desguace y mejoras.
+  - `tarp.gd`: lona sobre la duna.
+  - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
+  - `weather.gd`: día y noche, nubes, lluvia y tormentas, con su luz y su sonido.
   - `loot.gd`: contenedores y objetos, enterrados y en la mano.
-  - `player.gd`: movimiento, cámara, pala y si empuja la carretilla.
+  - `player.gd`: movimiento, salto, agacharse, cámara, pala y si empuja la carretilla.
   - `hud.gd`: interfaz, mensajes y formato de números.
   - `effects.gd`: sonidos y polvo.
   - `title_screen.gd`: pantalla principal, con continuar, partida nueva, ajustes y salir. El juego está en pausa detrás.
@@ -73,15 +76,27 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 ### Arena y ciclo de juego
 
-`SandField` guarda la altura de arena de cada columna (`heights`) sobre lo que tapa (`base`, el techo del puente). `dig()` quita kg alrededor de un punto; `settle()` desliza la arena donde la pendiente pasa de `MAX_SLOPE`, un paso por fotograma de física. `version` sube con cada cambio y `view/sand.gd` solo redibuja entonces. La malla y la colisión salen de los mismos datos.
+`SandField` guarda la altura de arena de cada columna (`heights`, cada 0,25 m) sobre lo que tapa (`base`, el techo del puente). `dig()` quita kg alrededor de un punto. `settle()` es la física: una columna aguanta hasta `DRY_HOLD` (38°) y, si empieza a caer, no para hasta `DRY_REST` (34°); mojada aguanta mucho más. Solo recorre las columnas de `awake`. `version` sube con cada cambio y `view/sand.gd` solo redibuja entonces. `slides` avisa a `view/grains.gd` de dónde soltar granos, que solo se ven y no cuentan kilos.
+
+Como cada columna es una sola altura, **no puede haber túneles ni techos de arena**; está pedido y pendiente en `PENDIENTES.md`.
 
 Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y no está llena; se empuja hasta VENDER (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel` (`stat()`). Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
 
 La simulación de `test.gd` exige que la etapa 1 cueste entre 100 y 250 paladas. Si cambias costes o cantidades, mira las cifras que imprime.
 
+### Clima
+
+El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con descanso entre eventos y un cielo que cambie como el real. No lo cambies por intervalos fijos ni por conteo de paladas, ni hagas que nublarse anuncie lluvia.
+
+- **Cielo:** la hora sale de `time` (`day_time()`); las nubes (`weather.clouds`) van y vienen por su cuenta. `sunlight()` da la luz real, de 0 a 1: de ahí saldrá la energía solar de las herramientas futuras.
+- **Eventos:** `weather.kind` pasa de `clear` a `rain`, o a `warning` y luego `storm`. Tras cada uno hay un descanso al azar (`COOLDOWN`); después, la misma probabilidad en cada instante. La lluvia exige cielo cubierto. Solo empiezan si el jugador ha hecho algo hace poco (`touch()`), tras las primeras `CALM_DIGS` paladas y antes de acabar la etapa.
+- **Efectos:** la lluvia empapa la arena (`weather.wet`): la palada saca menos y las paredes aguantan; al secarse, se derrumban. La tormenta devuelve arena a lo cavado (baja `removed`, nunca el dinero), salvo bajo la lona (tecla Q).
+
+`GameState.tick()` devuelve cada cambio de clima y `main.gd` lo anuncia.
+
 ### Guardado
 
-Se guarda cada 10 s, al salir o volver a la pantalla principal desde la pausa y al cerrar la ventana. Un dato nuevo que deba conservarse se añade a `SAVED` en `game_state.gd`; si cambia el formato, sube `SAVE_VERSION` y convierte las partidas viejas en `from_dict()`, porque hoy rechaza cualquier otra versión. Una partida ilegible se aparta como `.danada`, y una de un formato viejo, como `.anterior`.
+Se guarda cada 10 s, al salir o volver a la pantalla principal desde la pausa y al cerrar la ventana. Un dato nuevo que deba conservarse se añade a `SAVED` en `game_state.gd`; si cambia el formato, sube `SAVE_VERSION` y convierte las partidas viejas en `_upgraded()`, porque hoy rechaza cualquier otra versión. Una partida ilegible se aparta como `.danada`, y una de un formato viejo, como `.anterior`.
 
 Todo script que abra `main.tscn` debe cambiar antes `SaveFile.path` y `Settings.path`, como hace `test_main.gd`: si no, sobrescribe la partida del jugador. El juego abre en la pantalla principal y en pausa: para jugar, llama a `_play()` o pulsa uno de sus botones.
 

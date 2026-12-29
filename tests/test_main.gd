@@ -40,6 +40,21 @@ func _run() -> void:
 	var ground: float = state.field.surface(main.player.position)
 	check(ground > 0.5 and absf(main.player.position.y - ground) < 0.35, "el jugador sube por la duna")
 
+	main.player.position = Vector3(0, 0.05, 14)
+	await wait(0.3)
+	key(KEY_SPACE, true)
+	await wait(0.4)
+	check(main.player.position.y > 0.6, "Espacio salta")
+	key(KEY_SPACE, false)
+	await wait(0.8)
+	check(main.player.is_on_floor() and main.player.position.y < 0.1, "y vuelve a caer")
+	key(KEY_CTRL, true)
+	await wait(0.4)
+	check(main.player.camera.position.y < 0.9, "Ctrl agacha")
+	key(KEY_CTRL, false)
+	await wait(0.4)
+	check(main.player.camera.position.y > 1.6, "y al soltarlo se levanta")
+
 	await look(Vector3(1, 0, 5), Vector3(0, 0, 3.5))
 	var before: float = state.field.surface(Vector3(1, 0, 5))
 	hold(true)
@@ -110,10 +125,12 @@ func _run() -> void:
 	check(state.parts == 4 and state.money > 35.0, "los objetos dan dinero y piezas")
 
 	state.money = 100.0
-	for text in ["Pala", "Carretilla", "Rueda"]:
+	for text in ["Pala", "Carretilla", "Rueda", "Lona"]:
 		await aim(counter(text), Vector3(0, 0, -2.5))
 		await press(KEY_E)
-	check(state.levels.values() == [1, 1, 1], "se compran las tres mejoras")
+	check(state.levels.values() == [1, 1, 1, 1], "se compran las cuatro mejoras")
+
+	await check_weather()
 
 	state.removed = 1999.0
 	main._physics_process(0.0)
@@ -164,6 +181,42 @@ func check_save_and_reload() -> void:
 	check(not paused and main.hud.visible, "Continuar entra al juego")
 	check(main.state.removed == saved.removed and main.state.load_kg == saved.load_kg and main.state.money == saved.money, "al volver, sigue todo igual")
 	check(find(BARROW)[0].position.distance_to(saved.barrow_pos) < 0.6, "la carretilla sigue en su sitio")
+
+
+func check_weather() -> void:
+	var state = main.state
+	state.sand = state.field.original.duplicate()
+	state.removed = 0.0
+	state.load_kg = 0.0
+	state.barrow_pos = Vector3(3, 0, 9)
+	state.levels.barrow = 7
+	state.levels.shovel = 7
+	for i in 6:
+		state.dig(Vector3(1, 0, 4))
+		await wait(0.1)
+	await look(Vector3(1, 0, 4), Vector3(0, 0, 3.5))
+	await press(KEY_Q)
+	check(state.tarp_on and main.tarp.mesh.get_surface_count() == 1, "Q pone la lona donde se apunta")
+	await press(KEY_Q)
+	check(not state.tarp_on, "Q la recoge")
+
+	state._start_weather("rain")
+	await wait(0.4)
+	check(main.weather.rain.emitting and "LLUVIA" in main.hud.weather.text, "se ve y se anuncia la lluvia")
+	state.weather.left = 0.0
+	await wait(0.1)
+	check(state.weather.kind == "clear", "la lluvia termina")
+
+	var removed: float = state.removed
+	var crates: int = find(CRATE).size()
+	state._start_weather("warning")
+	state.weather.left = 0.1
+	await wait(1.0)
+	check(state.weather.kind == "storm" and main.weather.dust.emitting, "tras el aviso llega la tormenta")
+	check(state.removed < removed, "la tormenta devuelve arena")
+	state.weather.left = 0.0
+	await wait(0.2)
+	check(state.weather.kind == "clear" and find(CRATE).size() == crates + state.loose.size(), "si destapa un contenedor, aparece")
 
 
 func check_pause() -> void:

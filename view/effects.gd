@@ -12,7 +12,7 @@ func _init() -> void:
 	sounds.coin = _sound(0.3, func(t: float) -> float: return sin(t * (5500 if t < 0.08 else 8300)) * exp(-t * 9) * 0.25)
 	dust.emitting = false
 	dust.one_shot = true
-	dust.amount = 18
+	dust.amount = 60
 	dust.lifetime = 0.6
 	dust.explosiveness = 1.0
 	dust.direction = Vector3.UP
@@ -20,7 +20,7 @@ func _init() -> void:
 	dust.initial_velocity_min = 2.0
 	dust.initial_velocity_max = 5.0
 	var grain := BoxMesh.new()
-	grain.size = Vector3.ONE * 0.06
+	grain.size = Vector3.ONE * 0.025
 	var grain_mat := StandardMaterial3D.new()
 	grain_mat.vertex_color_use_as_albedo = true
 	grain.material = grain_mat
@@ -53,4 +53,17 @@ func _sound(seconds: float, wave: Callable) -> AudioStreamPlayer:
 	var out := AudioStreamPlayer.new()
 	out.stream = stream
 	add_child(out)
+	return out
+
+
+## Ruido continuo que empieza en silencio. smooth: 1 suena a lluvia; cerca de 0, a viento.
+func loop(seconds: float, smooth: float) -> AudioStreamPlayer:
+	var last := [0.0]
+	var out := _sound(seconds, func(_t: float) -> float:
+		last[0] = lerpf(last[0], randf_range(-1, 1), smooth)
+		return last[0] * 0.25 / sqrt(smooth))
+	out.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	out.stream.loop_end = out.stream.data.size() / 2
+	out.volume_linear = 0.0
+	out.autoplay = true
 	return out

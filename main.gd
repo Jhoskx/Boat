@@ -13,6 +13,9 @@ const Sand = preload("res://view/sand.gd")
 const Barrow = preload("res://view/barrow.gd")
 const Loot = preload("res://view/loot.gd")
 const Camp = preload("res://view/camp.gd")
+const Grains = preload("res://view/grains.gd")
+const Tarp = preload("res://view/tarp.gd")
+const Weather = preload("res://view/weather.gd")
 const PauseMenu = preload("res://view/pause_menu.gd")
 const TitleScreen = preload("res://view/title_screen.gd")
 const AUTOSAVE_SECONDS := 10.0
@@ -30,10 +33,13 @@ var effects := Effects.new()
 var player := Player.new(state, settings)
 var hud := Hud.new(state, player)
 var ship := Ship.new()
-var sand := Sand.new(state, player, effects)
+var grains := Grains.new(state)
+var sand := Sand.new(state, player, effects, grains)
 var barrow := Barrow.new(state, player)
 var loot := Loot.new(state, player, effects)
 var camp := Camp.new(state, player, effects, hud)
+var tarp := Tarp.new(state)
+var weather := Weather.new(state, player, effects)
 var menu := PauseMenu.new(settings, player)
 var title := TitleScreen.new(settings)
 var was_done := false
@@ -44,7 +50,7 @@ func _ready() -> void:
 	settings.load_file()
 	var loaded := SaveFile.load_into(state)
 	_build_world()
-	for part: Node in [effects, ship, sand, loot, camp, player, barrow, hud, menu, title]:
+	for part: Node in [effects, ship, grains, sand, tarp, weather, loot, camp, player, barrow, hud, menu, title]:
 		add_child(part)
 	was_done = state.stage_done()
 	loot.restore()
@@ -67,7 +73,17 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	state.tick(delta)
+	var crates := state.loose.size()
+	match state.tick(delta):
+		"rain_over":
+			hud.say("Dejó de llover: la arena se seca y vuelve a desmoronarse.", 4.0)
+		"warning":
+			hud.say("¡Viene una tormenta! " + ("Pon la lona con Q sobre lo que quieras salvar." if state.levels.tarp > 0 else "Con una lona podrías cubrir tu hoyo: se vende en los puestos."), 8.0)
+		"storm_over":
+			var found := state.loose.size() > crates
+			if found:
+				loot.add_crate(state.loose.back())
+			hud.say("Pasó la tormenta." + (" El viento destapó un contenedor cerca de la duna." if found else ""), 6.0)
 	if state.stage_done() and not was_done:
 		was_done = true
 		effects.play("groan")
@@ -141,12 +157,16 @@ func _build_world() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
 	env.sky.sky_material = sky
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_32 # cambia a menudo y casi no se refleja
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.75, 0.8, 0.95)
 	env.ambient_light_energy = 0.45
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
+	env.fog_density = 0.0 # la niebla la maneja el clima
+	env.fog_sky_affect = 0.7
+	weather.env = env
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -35, 0)
 	sun.light_color = Color(1, 0.95, 0.85)
@@ -154,6 +174,7 @@ func _build_world() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
+	weather.sun = sun
 
 	var color := Color(0.9, 0.76, 0.5)
 	Build.box(self, Vector3(900, 4, 900), Vector3(0, -2, 100), color, false)
