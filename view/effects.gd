@@ -1,0 +1,56 @@
+extends Node3D
+## Sonidos generados por código y polvo.
+
+var sounds := {}
+var dust := CPUParticles3D.new()
+
+
+func _init() -> void:
+	sounds.dig = _sound(0.16, func(t: float) -> float: return randf_range(-1, 1) * exp(-t * 28) * 0.5)
+	sounds.clang = _sound(0.5, func(t: float) -> float: return (sin(t * 3300) + sin(t * 5170) * 0.6) * exp(-t * 11) * 0.3)
+	sounds.groan = _sound(1.8, func(t: float) -> float: return signf(sin(t * (330 + 50 * sin(t * 9)))) * sin(t / 1.8 * PI) * 0.22 + randf_range(-1, 1) * 0.06)
+	sounds.coin = _sound(0.3, func(t: float) -> float: return sin(t * (5500 if t < 0.08 else 8300)) * exp(-t * 9) * 0.25)
+	dust.emitting = false
+	dust.one_shot = true
+	dust.amount = 18
+	dust.lifetime = 0.6
+	dust.explosiveness = 1.0
+	dust.direction = Vector3.UP
+	dust.spread = 50.0
+	dust.initial_velocity_min = 2.0
+	dust.initial_velocity_max = 5.0
+	var grain := BoxMesh.new()
+	grain.size = Vector3.ONE * 0.06
+	var grain_mat := StandardMaterial3D.new()
+	grain_mat.vertex_color_use_as_albedo = true
+	grain.material = grain_mat
+	dust.mesh = grain
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dust)
+
+
+func burst(pos: Vector3, color: Color) -> void:
+	dust.global_position = pos
+	dust.color = color
+	dust.restart()
+
+
+func play(sound: String) -> void:
+	sounds[sound].pitch_scale = randf_range(0.9, 1.1)
+	sounds[sound].play()
+
+
+func _sound(seconds: float, wave: Callable) -> AudioStreamPlayer:
+	var rate := 22050
+	var data := PackedByteArray()
+	data.resize(int(seconds * rate) * 2)
+	for i in data.size() / 2:
+		data.encode_s16(i * 2, int(clampf(wave.call(i / float(rate)), -1, 1) * 32000))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.data = data
+	var out := AudioStreamPlayer.new()
+	out.stream = stream
+	add_child(out)
+	return out

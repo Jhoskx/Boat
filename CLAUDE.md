@@ -4,24 +4,65 @@ Este archivo orienta a Claude Code (claude.ai/code) cuando trabaja con el códig
 
 "El barco atascado": juego incremental en primera persona (Godot 4.8, GDScript, renderizador GL Compatibility). El jugador desencalla un carguero a base de tirones. Es un prototipo del tramo 0–10 m. Los textos del juego y los comentarios van en español; los identificadores, en inglés.
 
+## Memoria
+- Al empezar, lee `MEMORY.md` para conocer el estado del proyecto y las decisiones
+tomadas.
+- Al terminar una tarea, actualízalo: estado actual, decisiones importantes (con su
+porqué) y errores a evitar.
+- Mantenlo breve (máximo ~50 líneas): resume o elimina lo que ya no aporte.
+- Si algo se convierte en una regla permanente, propón moverlo a `CLAUDE.md` en lugar de
+dejarlo en la memoria./
+- No guardes nunca datos sensibles (claves, tokens, datos personales).
+
 ## Comandos
 
 ```bash
 godot --path .                                # jugar
-godot --headless --path . -s test.gd          # pruebas (sale con 1 si algo falla)
+godot --headless --path . -s tests/test.gd      # pruebas de las reglas (sale con 1 si algo falla)
+godot --headless --path . -s tests/test_main.gd # juega un ciclo completo con entradas simuladas (unos 20 s)
 godot --path . -s /ruta/a/script.gd           # ejecutar un script SceneTree contra el proyecto
 ```
 
-`test.gd` es un único script sin framework: no se puede lanzar una prueba suelta. Solo cubre `game_state.gd`. Para comprobar `main.gd`, usa un script `extends SceneTree` temporal, fuera del repositorio, que instancie `main.tscn`, simule entradas con `Input.parse_input_event` y guarde capturas (necesita pantalla, sin `--headless`).
+Las pruebas son scripts sin framework: no se puede lanzar una suelta. Pasa las dos después de cualquier cambio. `test_main.gd` encuentra los objetos por el tamaño de su colisión, así que si cambias un tamaño, actualiza sus constantes. Para revisar el aspecto, usa un script `extends SceneTree` temporal, fuera del repositorio, que instancie `main.tscn` y guarde capturas (necesita pantalla, sin `--headless`).
 
 ## Regla de diseño: nada avanza solo
 
 Con el juego quieto, la distancia, el dinero y las piezas no cambian, ni con todo mejorado. El usuario descartó un prototipo anterior porque el número subía sin parar. `GameState.tick()` solo mueve la marea; no añadas ahí ingresos ni avance. Las máquinas futuras deben detenerse y pedir trabajo al jugador. La primera prueba de `test.gd` protege esta regla.
 
-## Arquitectura
+## Arquitectura: modelo y vista, por componentes
 
-- **`game_state.gd`**: todas las reglas y la economía, sin nodos ni nada visual, para poder simular partidas. `main.gd` y `test.gd` lo cargan con `preload`.
-- **`main.gd`**: todo lo demás. `main.tscn` es un nodo vacío con este script: el mundo, el barco, los puestos, la interfaz y los sonidos se generan por código en `_ready()`. No hay recursos importados.
+Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin gráficos, guardar la partida desde un solo sitio y añadir máquinas sin tocar lo demás. Se descartaron MVC estricto, ECS y los eventos o singletons globales por ser demasiado para este tamaño. No los introduzcas sin consultarlo.
+
+- **Modelo, `model/game_state.gd`**: todas las reglas y todo lo que habrá que guardar, incluidos los contenedores y objetos del suelo (`loose`) y el de la mano (`held_item`). No conoce nodos ni vistas.
+- **Vistas, `view/`**: muestran el modelo y le piden cambios con sus funciones; no contienen reglas ni economía.
+  - `ship.gd`: casco, arena y argollas.
+  - `camp.gd`: postes, cables, palanca y puestos.
+  - `loot.gd`: contenedores y objetos, en el suelo y en la mano.
+  - `player.gd`: movimiento, cámara, pala, cable en la mano y tensión de la palanca.
+  - `hud.gd`: interfaz, mensajes y formato de números.
+  - `effects.gd`: sonidos y polvo.
+- **Coordinador, `main.gd`** (en la raíz, con `main.tscn`): crea el modelo, las vistas y el escenario, y responde a la señal `tugged` de `camp.gd`.
+- **Apoyo, `support/`**: `build.gd` (mallas y colisiones) e `interactable.gd`.
+
+Cada vista recibe en `_init()` lo que necesita. Los scripts se cargan con `preload`, sin `class_name`; evita que dos se carguen mutuamente. `main.tscn` es un nodo vacío y todo se genera por código, sin recursos importados. Cuando haya arte propio, cada vista puede pasar a ser una escena sin tocar el modelo.
+
+Las dependencias van en un solo sentido: `main.gd` → `view/` → `model/` y `support/`. Nada de `model/` ni de `support/` carga archivos de `view/`.
+
+### Dónde va cada archivo nuevo
+
+Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta tabla:
+
+| Si el archivo… | Va en |
+|---|---|
+| Decide qué pasa: reglas, precios, fuerza, marea o datos que se guardan | `model/` |
+| Muestra algo, suena o recibe lo que hace el jugador | `view/` |
+| Es una función o clase base que comparten varias vistas | `support/` |
+| Comprueba que algo funciona | `tests/` |
+| Es un modelo 3D, imagen, sonido o fuente | `assets/` (créala con el primer recurso) |
+
+- En la raíz solo van `project.godot`, `main.tscn`, `main.gd`, la documentación y la configuración. No dejes ahí otros scripts.
+- Si un archivo mezcla reglas y aspecto, divídelo. Por ejemplo, la excavadora: cuánto cava y cuándo se llena la tolva, en `model/`; su aspecto y manejo, en `view/excavator.gd`.
+- No crees otras carpetas ni carpetas vacías sin necesidad. Si añades una, inclúyela en esta tabla.
 
 ### Ciclo de un tirón
 
@@ -33,8 +74,10 @@ Las simulaciones de `test.gd` exigen que llegar a 10 m cueste entre 15 y 35 tiro
 
 ### Interacción
 
-Cada objeto usable es un `StaticBody3D` creado con `_body()`, con metadatos `kind` e `i`. `_target()` lee lo que apunta el `RayCast3D` de la cámara. Un tipo nuevo de objeto se añade en `_interact()` (tecla E) o `_use_tool()` (clic), y en `_prompt_text()`.
+Cada objeto usable es un `Interactable`. Quien lo crea le asigna `prompt` (texto de ayuda), `interact` (tecla E) y `use_tool` (clic con la pala). `player.gd` usa el que apunta el `RayCast3D` de la cámara, así que añadir un objeto no obliga a tocar al jugador ni la interfaz.
+
+Las claves de `ITEMS` y `UPGRADES` (`"sofa"`, `"winch_l"`) son identificadores que irán en la partida guardada: no las renombres.
 
 ### Coordenadas
 
-El barco avanza hacia +Z. La punta de la proa está en `z = distance / 100` (1 unidad = 1 m). Los montones de arena y las argollas son hijos de `ship` y se mueven con él; los postes, la palanca y los puestos son fijos. Lado 0 = izquierdo = −X, mirando al barco. Los puestos miran al revés, así que su orden en X está invertido.
+El barco avanza hacia +Z. La punta de la proa está en `z = distance / 100` (1 unidad = 1 m). Los montones de arena y las argollas son hijos de `ship.gd` y se mueven con él; los postes, la palanca y los puestos son fijos. Lado 0 = izquierdo = −X, mirando al barco. Los puestos miran al revés, así que su orden en X está invertido.

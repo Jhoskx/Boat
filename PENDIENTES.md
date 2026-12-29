@@ -4,13 +4,13 @@ Regla que no cambia: **nada avanza solo**. Cada paso se prueba jugando antes de 
 
 ## 0. Preparar el código (el juego debe quedar igual)
 
-- [ ] Iniciar git y guardar la versión actual
-- [ ] Prueba de humo que abra `main.tscn` y complete un ciclo: cavar, enganchar, tirar, abrir y vender
-- [ ] Separar `main.gd` en `build.gd`, `hud.gd`, `player.gd`, `ship.gd` y `camp.gd`
-- [ ] Que cada objeto usable tenga su propio texto y acción, en lugar de los `match` por `kind`
-- [ ] Pasar a `game_state.gd` los contenedores caídos, los objetos sueltos y el de la mano
-- [ ] Dar un `id` de texto a objetos y mejoras, para que reordenarlos no estropee las partidas guardadas
-- [ ] Actualizar `CLAUDE.md` con la nueva estructura
+- [x] Iniciar git y guardar la versión actual
+- [x] Prueba de humo que abra `main.tscn` y complete un ciclo: cavar, enganchar, tirar, abrir y vender
+- [x] Separar `main.gd` en `build.gd`, `hud.gd`, `player.gd`, `ship.gd`, `camp.gd`, `loot.gd` y `effects.gd`
+- [x] Que cada objeto usable tenga su propio texto y acción, en lugar de los `match` por `kind`
+- [x] Pasar a `game_state.gd` los contenedores caídos, los objetos sueltos y el de la mano
+- [x] Dar un `id` de texto a objetos y mejoras, para que reordenarlos no estropee las partidas guardadas
+- [x] Actualizar `CLAUDE.md` con la nueva estructura
 
 ## 1. Base sólida
 
