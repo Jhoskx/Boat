@@ -2,42 +2,49 @@
 
 Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo que ya no aporte.
 
+## La idea
+
+"Hay un barco enterrado bajo mil millones de kilos de arena. Tienes una pala. En cada palada caben 4 kilos."
+Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe la última pared, entra el agua y flota.
+
+| Etapa | Arena | Media por acción | Herramientas |
+|---|---|---|---|
+| 1. El mástil | 2 t | 10 kg | Pala y carretilla |
+| 2. La cubierta | 498 t | 2.500 kg | Excavadora pequeña |
+| 3. El casco | 49.500 t | 250.000 kg | Excavadora gigante y explosivos |
+| 4. El camino al mar | 950.000 t | 5.000.000 kg | Máquinas absurdas |
+
 ## Estado actual
 
-- Prototipo jugable de 0 a 10 m: cavar, enganchar cables, esperar la marea, tirar, abrir contenedores, vender o desmontar, y mejorar.
-- Duración simulada: 24 a 26 tirones, unos 40 minutos. Los 5 primeros tirones suman unos 84 cm.
-- Pasos 0 y 1 de `PENDIENTES.md` terminados; falta que el usuario pruebe el paso 1.
-- Pantalla principal (pedida por el usuario), pausa con Esc y guardado automático.
-- Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`.
+- Etapa 1 jugable: cavar, llenar la carretilla, vender, abrir 5 contenedores enterrados y 3 mejoras. Falta que el usuario la pruebe.
+- Simulación: unas 210 paladas, 25 viajes y 8 minutos; a mano será algo más.
+- Pantalla principal, pausa con Esc y guardado automático.
+- Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
 
 ## Decisiones (y por qué)
 
-- Nada avanza solo: el usuario descartó "Ciudad a oscuras" porque el número subía sin parar con 3 mejoras.
-- El avance multiplica todos los factores: así comprar fuerza no sirve si no se prepara el resto.
-- Modelo y vista, por componentes (decisión del usuario): permite probar las reglas sin gráficos y guardar desde un solo sitio.
-- Contenedores y objetos viven en el modelo, no solo en la escena: si no, se perderían al guardar.
-- Objetos y mejoras con identificador de texto: reordenarlos no estropeará las partidas guardadas.
-- Comienzo más rápido con más fuerza base (4 cm por cable) y mejoras más suaves (+25 % por nivel), para no acortar mucho la partida.
-- Partida nueva solo está en la pantalla principal, con confirmación; la pausa lleva hasta ella.
-- Pausar mientras se tensa cancela el tirón: soltar E en pausa no debe darlo.
-- Primero que cavar y tirar se sienta bien; después, máquinas nuevas.
+- El usuario cambió la idea (29-12-2026): el juego de tirones, cables y marea no le convencía; quiere el barco enterrado y cantidades obscenas.
+- Nada avanza solo: descartó "Ciudad a oscuras" porque el número subía sin parar con 3 mejoras. Cada máquina la maneja el jugador y se detiene al llenarse.
+- Unas 200 acciones por etapa: crece lo que mueve cada acción, no el número de clics.
+- Modelo y vista, por componentes (decisión del usuario): reglas comprobables sin gráficos y guardado en un solo sitio.
+- La duna pesa 2.200 kg y la meta es 2.000: así no hay que buscar los últimos granos.
+- La arena se dibuja mucho más voluminosa que su peso real, para que cada palada se note.
+- Mantener el clic cava sin parar: son muchas paladas y así no cansa la mano.
+- La primera palada es de 4 kg y vale 25 centavos (decisiones del usuario): $ 0,0625 por kg.
+- Solo la rueda pide piezas, y hay un contenedor por objeto: nadie se queda atascado por mala suerte.
 
 ## Aprendizajes y errores a evitar
 
-- Una pared invisible impedía cavar los dos montones del fondo: al mover límites, comprobar que se llega a todo.
-- Los contenedores caen al azar y uno puede tapar a otro: las pruebas no deben suponer cuál se abre.
-- El orden de las vistas en `main.gd` importa: el campamento actualiza la tensión antes que el jugador y la interfaz.
+- En la pantalla principal el juego está en pausa: lo que se dibuja en `_process()` no aparece. Dibujar también en `_ready()`.
+- La arena que se desmorona puede tapar al jugador: `player.gd` lo sube a la superficie.
+- La carretilla alcanzaba 6 m y la pala se movía sin recoger nada: ahora 12 m, y si no puede cavar, no se mueve y avisa en naranja.
+- Las pruebas usan sus propios archivos de guardado, distintos en cada ejecución, para no pisar la partida real.
 - Una prueba de Godot que falla a medias se queda colgada: ponerle siempre un límite de tiempo.
-- El campamento está fijo a 20 m y la zona jugable termina a 32 m: hay que hacerlo móvil antes de pasar de 10 m.
-- Las pruebas usan sus propios archivos de guardado, distintos en cada ejecución, para no pisar la partida real ni estorbarse.
-- Las pruebas no cubren desmontar objetos ni llegar a los 10 m dentro del juego.
 
 ## Migración de datos
 
-- Formato actual: versión 1. Sin migraciones todavía.
+- Formato 2. Las partidas del formato 1 (los tirones) no se pueden convertir: se apartan como `partida.save.anterior` y se avisa.
 
 ## Próximos pasos
 
-- Paso 2: que cavar y tirar se sienta bien.
-- Preguntar al usuario qué se hace pesado: cavar, llevar los cables o esperar la marea.
-- Lista completa en `PENDIENTES.md`.
+- Que el usuario juegue la etapa 1 y diga si cavar divierte. Después, `PENDIENTES.md`.

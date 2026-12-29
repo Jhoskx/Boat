@@ -1,54 +1,39 @@
 # Pendientes
 
-Regla que no cambia: **nada avanza solo**. Cada paso se prueba jugando antes de empezar el siguiente.
+Regla que no cambia: **nada avanza solo**. Cada etapa se prueba jugando antes de empezar la siguiente.
 
-## 0. Preparar el código (el juego debe quedar igual)
+## Hecho
 
-- [x] Iniciar git y guardar la versión actual
-- [x] Prueba de humo que abra `main.tscn` y complete un ciclo: cavar, enganchar, tirar, abrir y vender
-- [x] Separar `main.gd` en `build.gd`, `hud.gd`, `player.gd`, `ship.gd`, `camp.gd`, `loot.gd` y `effects.gd`
-- [x] Que cada objeto usable tenga su propio texto y acción, en lugar de los `match` por `kind`
-- [x] Pasar a `game_state.gd` los contenedores caídos, los objetos sueltos y el de la mano
-- [x] Dar un `id` de texto a objetos y mejoras, para que reordenarlos no estropee las partidas guardadas
-- [x] Actualizar `CLAUDE.md` con la nueva estructura
+- [x] Arquitectura de modelo y vista, git y pruebas automáticas
+- [x] Guardado, menú de pausa y pantalla principal
 
-## 1. Base sólida
+## Etapa 1: el mástil (2 toneladas)
 
-- [x] Guardar y cargar la partida, con número de versión y prueba de ida y vuelta
-- [x] Menú de pausa: continuar, sensibilidad del ratón, volumen y salir
-- [x] Pantalla principal: continuar, partida nueva, ajustes y salir
-- [x] Comienzo más rápido: los 5 primeros tirones pasan de unos 24 a 84 cm
+- [x] Arena que se hunde al cavar y se desmorona
+- [x] Pala, carretilla y venta de arena
+- [x] Cinco contenedores enterrados
+- [x] Tres mejoras: pala, carretilla y rueda
+- [ ] Que el usuario la juegue y diga qué divierte y qué cansa
+- [ ] Mejorar cómo se siente cavar: arena que vuela a la carretilla, mejores sonidos
 
-## 2. Que se sienta bien
+## Etapa 2: la cubierta (498 toneladas)
 
-- [ ] Preguntar al jugador qué se hace pesado: cavar, llevar los cables o esperar la marea
-- [ ] Arena que se desmorona
-- [ ] Cables que vibran al tensarse
-- [ ] Barco que cruje y se inclina
-- [ ] Mejores sonidos
+- [ ] Etapas con su propia meta y su propio terreno, en lugar de un único `GOAL_KG`
+- [ ] Excavadora pequeña que se conduce y se detiene al llenarse
+- [ ] La cubierta del barco, con sus contenedores
 
-## 3. Contenedores con sorpresa
+## Etapa 3: el casco (49.500 toneladas)
 
-- [ ] Más objetos, algunos útiles y otros raros
+- [ ] Excavadora gigante
+- [ ] Explosivos
+
+## Etapa 4: el camino al mar (950.000 toneladas)
+
+- [ ] Máquinas absurdas
+- [ ] Romper la última pared, que entre el mar y que el barco flote
+
+## Demo
+
 - [ ] El contenedor sin número que golpea desde dentro
-
-## 4. Excavadora (10–60 m)
-
-- [ ] Que el campamento avance con el barco: ahora está fijo a 20 m, y la zona jugable termina a 32 m
-- [ ] Etapas con su propia meta, en lugar de un único `GOAL_CM`
-- [ ] Excavadora que se conduce, llena la tolva y se detiene hasta vaciarla
-
-## 5. Remolcadores (60–180 m)
-
-- [ ] Colocarlos y evitar que el barco gire
-
-## 6. Cohetes y final (180–400 m)
-
-- [ ] Montarlos y encenderlos a tiempo
-- [ ] Resolver el misterio
-
-## 7. Demo
-
-- [ ] Arte propio
-- [ ] Página de Steam
-- [ ] Prueba con jugadores
+- [ ] Arte propio y música
+- [ ] Página de Steam y prueba con jugadores

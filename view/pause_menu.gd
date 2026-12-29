@@ -53,7 +53,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func open() -> void:
-	player.tension = -1.0 # soltar E durante la pausa no debe dar un tirón
+	player.digging = false # el clic puede soltarse durante la pausa
 	panel.refresh()
 	visible = true
 	get_tree().paused = true

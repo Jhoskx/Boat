@@ -27,7 +27,7 @@ func _init(settings: Settings) -> void:
 func _ready() -> void:
 	camera.far = 600.0
 	add_child(camera)
-	camera.look_at_from_position(Vector3(-16, 3.5, 20.5), Vector3(-10.5, 9, -3))
+	camera.look_at_from_position(Vector3(-3, 1.8, 15), Vector3(-4.5, 4.2, 0))
 
 	var box := VBoxContainer.new()
 	box.position = Vector2(80, 90)
@@ -35,7 +35,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 14)
 	add_child(box)
 	Ui.label(box, "EL BARCO\nATASCADO", 72)
-	Ui.label(box, "Un carguero. Una pala. Dos cuerdas.")
+	Ui.label(box, "Mil millones de kilos de arena. Una pala.")
 	notice = Ui.label(box, "")
 	continue_button = Ui.button(box, "", continue_requested.emit)
 	new_button = Ui.button(box, "Partida nueva", _ask_new_game)

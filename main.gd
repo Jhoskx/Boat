@@ -1,5 +1,5 @@
 extends Node3D
-## Coordinador: crea el modelo, las vistas y el escenario, y responde al resultado de cada tirón.
+## Coordinador: crea el modelo, las vistas y el escenario, y lleva la pantalla principal, la pausa y el guardado.
 
 const GameState = preload("res://model/game_state.gd")
 const SaveFile = preload("res://model/save_file.gd")
@@ -9,11 +9,17 @@ const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
 const Hud = preload("res://view/hud.gd")
 const Ship = preload("res://view/ship.gd")
+const Sand = preload("res://view/sand.gd")
+const Barrow = preload("res://view/barrow.gd")
 const Loot = preload("res://view/loot.gd")
 const Camp = preload("res://view/camp.gd")
 const PauseMenu = preload("res://view/pause_menu.gd")
 const TitleScreen = preload("res://view/title_screen.gd")
 const AUTOSAVE_SECONDS := 10.0
+const WARNINGS := {
+	SaveFile.Result.DAMAGED: "No se pudo leer la partida guardada.\nLa aparté y puedes empezar otra.",
+	SaveFile.Result.OUTDATED: "Tu partida era de la versión anterior del juego.\nLa aparté y puedes empezar otra.",
+}
 
 ## Al empezar de nuevo se recarga la escena y se entra directamente al juego.
 static var skip_title := false
@@ -23,26 +29,26 @@ var settings := Settings.new()
 var effects := Effects.new()
 var player := Player.new(state, settings)
 var hud := Hud.new(state, player)
-var ship := Ship.new(state, player, effects)
+var ship := Ship.new()
+var sand := Sand.new(state, player, effects)
+var barrow := Barrow.new(state, player)
 var loot := Loot.new(state, player, effects)
-var camp := Camp.new(state, player, effects, ship, hud)
+var camp := Camp.new(state, player, effects, hud)
 var menu := PauseMenu.new(settings, player)
 var title := TitleScreen.new(settings)
-var water: MeshInstance3D
+var was_done := false
 
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false # al cerrar la ventana, primero se guarda
 	settings.load_file()
-	state.rng.randomize()
 	var loaded := SaveFile.load_into(state)
 	_build_world()
-	# El orden importa: cada fotograma, el campamento actualiza la tensión antes que el jugador y la interfaz.
-	for part: Node in [effects, ship, loot, camp, player, hud, menu, title]:
+	for part: Node in [effects, ship, sand, loot, camp, player, barrow, hud, menu, title]:
 		add_child(part)
-	ship.restore()
+	was_done = state.stage_done()
 	loot.restore()
-	camp.tugged.connect(_on_tugged)
+	barrow.restore()
 	menu.title_requested.connect(_save_and.bind(_show_title.bind(true)))
 	menu.quit_requested.connect(_save_and.bind(_quit))
 	title.continue_requested.connect(_play)
@@ -55,15 +61,19 @@ func _ready() -> void:
 	if skip_title:
 		skip_title = false
 		_play()
-		hud.say("Un carguero bloquea el canal. Tienes una pala y dos cuerdas.\nCava la arena de la proa, engancha los cables y tira de la palanca.", 12.0)
+		hud.say("Bajo esta duna hay un carguero entero. Tienes una pala.\nCava junto a la carretilla y llévala a VENDER cuando se llene.", 12.0)
 	else:
-		_show_title(loaded == SaveFile.Result.OK,
-			"No se pudo leer la partida guardada.\nLa aparté y puedes empezar otra." if loaded == SaveFile.Result.DAMAGED else "")
+		_show_title(loaded == SaveFile.Result.OK, WARNINGS.get(loaded, ""))
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	state.tick(delta)
-	water.position.y = -2.2 + (state.tide() - 1.0) * 1.4
+	if state.stage_done() and not was_done:
+		was_done = true
+		effects.play("groan")
+		player.shake = 0.12
+		hud.say("¡Apareció el puente del barco! Fin de la etapa 1.\n%d paladas y %d viajes. Solo faltan %s." % [
+			state.digs, state.trips, Hud.weight(GameState.TOTAL_KG - state.removed)], 60.0)
 
 
 func _notification(what: int) -> void:
@@ -80,7 +90,7 @@ func _show_title(has_game: bool, warning := "") -> void:
 	player.visible = false
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	title.open(Hud.length(state.distance) if has_game else "", warning)
+	title.open(Hud.weight(state.removed) if has_game else "", warning)
 
 
 func _play() -> void:
@@ -122,25 +132,6 @@ func _new_game() -> void:
 	get_tree().reload_current_scene()
 
 
-func _on_tugged(result: Dictionary) -> void:
-	if result.snapped:
-		effects.play("clang")
-		player.shake = 0.08
-		var names: Array = result.snapped.map(func(i: int) -> String: return GameState.SIDE_NAMES[i])
-		hud.say("¡Se rompió el cable %s! Suelta la palanca antes de la zona roja, o mejora los cables." % " y el ".join(names), 6.0)
-		return
-	effects.play("groan")
-	player.shake = 0.12
-	effects.burst(Vector3(0, 0.5, ship.position.z + 0.5), Color(0.93, 0.78, 0.5))
-	ship.advance()
-	for drop: Dictionary in result.drops:
-		loot.drop_crate(drop)
-	if state.won():
-		hud.say("¡10 metros! Fin del prototipo.\n%d tirones en %d minutos." % [state.tugs, int(state.time) / 60], 60.0)
-	else:
-		hud.say("El barco avanza %s" % Hud.length(result.cm) + ("" if result.drops else "\nFue un tirón flojo: no cayó ningún contenedor."), 5.0)
-
-
 func _build_world() -> void:
 	var env := Environment.new()
 	var sky := ProceduralSkyMaterial.new()
@@ -164,14 +155,12 @@ func _build_world() -> void:
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 
-	var sand := Color(0.9, 0.76, 0.5)
-	Build.box(self, Vector3(50, 4, 54), Vector3(0, -2, 15), sand, false)
-	Build.collider(self, Vector3(50, 4, 54), Vector3(0, -2, 15))
-	for x in [-125.0, 125.0]: # orillas del canal
-		Build.box(self, Vector3(200, 4, 500), Vector3(x, -2, -100), sand, false)
-	water = Build.box(self, Vector3(60, 1, 500), Vector3(0, -2.2, -150), Color(0.15, 0.5, 0.62), false)
-	for wall: Array in [[Vector3(50, 8, 1), Vector3(0, 4, -11)], [Vector3(50, 8, 1), Vector3(0, 4, 32)],
-			[Vector3(1, 8, 46), Vector3(-18, 4, 11)], [Vector3(1, 8, 46), Vector3(18, 4, 11)]]:
+	var color := Color(0.9, 0.76, 0.5)
+	Build.box(self, Vector3(900, 4, 900), Vector3(0, -2, 100), color, false)
+	Build.collider(self, Vector3(60, 4, 60), Vector3(0, -2, 5))
+	Build.box(self, Vector3(1200, 1, 300), Vector3(0, -0.3, -480), Color(0.15, 0.5, 0.62), false) # el mar, al fondo
+	for wall: Array in [[Vector3(44, 8, 1), Vector3(0, 4, -14)], [Vector3(44, 8, 1), Vector3(0, 4, 24)],
+			[Vector3(1, 8, 40), Vector3(-20, 4, 5)], [Vector3(1, 8, 40), Vector3(20, 4, 5)]]:
 		Build.collider(self, wall[0], wall[1])
-	for i in 7: # dunas de fondo
-		Build.ball(self, 14.0, Vector3(-60 + i * 20, -9, 58 + (i % 3) * 6), sand.darkened(0.06 * (i % 2)), false)
+	for i in 9: # dunas de fondo
+		Build.ball(self, 16.0, Vector3(-80 + i * 20, -10, 62 + (i % 3) * 6), color.darkened(0.06 * (i % 2)), false)

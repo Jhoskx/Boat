@@ -1,15 +1,13 @@
 extends SceneTree
 ## godot --headless --path . -s tests/test_main.gd
-## Juega un ciclo completo con teclado y ratón simulados. Busca los objetos por el tamaño de su colisión.
+## Juega la etapa 1 con teclado y ratón simulados. Busca los objetos por el tamaño de su colisión.
 
 const SaveFile = preload("res://model/save_file.gd")
 const Settings = preload("res://model/settings.gd")
-const MOUND := Vector3(2.8, 1.9, 2.8)
-const WINCH := Vector3(1.6, 1.8, 1.6)
-const HOOK_OR_ITEM := Vector3(1.1, 1.1, 1.1)
-const LEVER := Vector3(1.2, 1.8, 1.2)
-const CRATE := Vector3(2.6, 1.6, 1.6)
 const COUNTER := Vector3(3.2, 2.8, 0.9)
+const CRATE := Vector3(1.4, 0.9, 0.9)
+const ITEM := Vector3(1.1, 1.1, 1.1)
+const BARROW := Vector3(1.0, 0.9, 1.4)
 
 var failed := false
 var main: Node3D
@@ -34,64 +32,95 @@ func _run() -> void:
 	clean()
 	await check_empty_title()
 	var state = main.state
-	state.rng.seed = 1
 
-	for mound in find(MOUND):
-		await aim(mound, Vector3(signf(mound.global_position.x) * 1.5, 0, 3))
-		for i in 5:
-			await click()
-	check(state.cleared() == 1.0, "se cavan los seis montones")
+	# Caminar: se sube a la duna sin hundirse.
+	key(KEY_W, true)
+	await wait(1.6)
+	key(KEY_W, false)
+	var ground: float = state.field.surface(main.player.position)
+	check(ground > 0.5 and absf(main.player.position.y - ground) < 0.35, "el jugador sube por la duna")
 
-	await hook_cables()
-	check(state.attached == [true, true], "se enganchan los dos cables")
+	await look(Vector3(1, 0, 5), Vector3(0, 0, 3.5))
+	var before: float = state.field.surface(Vector3(1, 0, 5))
+	hold(true)
+	await wait(1.6)
+	hold(false)
+	check(state.digs >= 4 and state.field.surface(Vector3(1, 0, 5)) < before, "mantener el clic cava y hunde la arena")
+	check(is_equal_approx(state.removed, state.load_kg), "lo cavado va a la carretilla")
+	var digs: int = state.digs
+	await wait(0.6)
+	check(state.digs == digs, "al soltar el clic se deja de cavar")
 
-	state.time = 50.0 # marea alta
-	await pull()
-	check(state.tugs == 1 and state.distance > 15.0, "el tirón mueve el barco")
-	check(state.cleared() < 0.2 and state.attached == [false, false], "hay que preparar otra vez")
-	await wait(2.0)
-	check(is_equal_approx(main.ship.position.z, state.distance / 100.0), "el barco se ve donde dicen las reglas")
-	check(find(MOUND).size() == 6, "vuelven los seis montones")
+	state.barrow_pos = Vector3(-7, 0, -7)
+	await click()
+	check(state.digs == digs and main.player.blocked, "lejos de la carretilla no se cava, y se avisa")
+	state.barrow_pos = Vector3(3, 0, 9)
+	await wait(0.2)
 
-	check(find(CRATE).size() == 2, "caen dos contenedores")
-	# Caen al azar y uno puede tapar al otro: se prueba por ambos lados.
-	for attempt in 6:
-		if find(CRATE).is_empty():
-			break
-		await aim(find(CRATE)[0], Vector3(0, 0, 3 if attempt % 2 == 0 else -3))
+	# Con la carretilla donde empieza, se cava desde todo el frente de la duna.
+	state.levels.barrow = 7
+	for x in [-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0]:
+		var count: int = state.digs
+		await look(Vector3(x, 0, 4), Vector3(0, 0, 4))
+		await click()
+		check(state.digs == count + 1, "la pala recoge arena en x = %d" % x)
+	state.levels.barrow = 0
+	state.load_kg = 40.0
+
+	await push_and_sell()
+	check(state.load_kg == 0.0 and state.money >= 0.99, "la arena se vende")
+	key(KEY_S, true) # empujar mientras se camina
+	await wait(0.4)
+	key(KEY_S, false)
+	main.player.position = Vector3(4, 0.05, 10)
+	main.player.rotation.y = 0.0
+	await wait(0.2)
+	await press(KEY_E)
+	check(not main.player.pushing and state.barrow_pos.distance_to(Vector3(4, 0, 8.5)) < 0.6, "la carretilla se queda donde se suelta")
+
+	state.dig(Vector3(1, 0, 5))
+	await check_save_and_reload()
+	state = main.state
+
+	check(find(CRATE).size() == 5, "hay cinco contenedores")
+	for crate in find(CRATE):
+		await aim(crate, Vector3(0, 0, 2.5))
+		check(main.player.target() != crate, "el contenedor está tapado por la arena")
+	state.sand = empty_sand()
+	await wait(0.2)
+	while not find(CRATE).is_empty() and not failed:
+		var count := find(CRATE).size()
+		var crate: Node3D = find(CRATE)[0]
+		await aim(crate, side(crate))
 		for i in 3:
 			await click()
-		if attempt == 0:
-			check(find(CRATE).size() == 1, "se abre el primero")
-			await check_save_and_reload()
-			state = main.state
-	await wait(0.2)
-	check(find(CRATE).is_empty(), "los contenedores se abren")
-
-	var before: float = state.money
-	for sale in 2:
-		await aim(floor_items()[0], Vector3(0, 0, 2.5))
-		await press_e()
-		await aim(find(COUNTER)[0], Vector3(0, 0, -2.5))
-		await press_e()
-		check(state.money > before, "se vende lo recogido")
-		before = state.money
-	check(before > 0.0, "vender da dinero")
+		await wait(0.1)
+		check(find(CRATE).size() == count - 1, "se abre un contenedor")
+	check(find(ITEM).size() == 5, "aparecen cinco objetos")
+	for i in 5:
+		if failed:
+			break
+		await aim(find(ITEM)[0], side(find(ITEM)[0]))
+		await press(KEY_E)
+		check(state.held_item != "", "se recoge un objeto")
+		var dismantle: bool = state.ITEMS[state.held_item].parts > 0
+		await aim(counter("DESMONTAR" if dismantle else "VENDER"), Vector3(0, 0, -2.5))
+		await press(KEY_E)
+		check(state.held_item == "", "se vende o se desmonta")
+	check(state.parts == 4 and state.money > 35.0, "los objetos dan dinero y piezas")
 
 	state.money = 100.0
-	state.parts = 5
-	for counter in find(COUNTER).slice(2):
-		await aim(counter, Vector3(0, 0, -2.5))
-		await press_e()
-	check(state.levels.values() == [1, 1, 1, 1], "se compran las cuatro mejoras")
+	for text in ["Pala", "Carretilla", "Rueda"]:
+		await aim(counter(text), Vector3(0, 0, -2.5))
+		await press(KEY_E)
+	check(state.levels.values() == [1, 1, 1], "se compran las tres mejoras")
 
-	for mound in find(MOUND):
-		mound.get_child(0).disabled = true # ya se probó cavar
-	state.levels.winch_l = 5
-	await hook_cables()
-	var distance: float = state.distance
-	await pull()
-	check(state.attached == [false, true] and state.distance == distance, "el cable flojo se rompe sin avanzar")
+	state.removed = 1999.0
+	main._physics_process(0.0)
+	check(not main.was_done, "la etapa no acaba antes de tiempo")
+	state.removed = 2000.0
+	await wait(0.1)
+	check(main.was_done and "Fin de la etapa 1" in main.hud.message.text, "al llegar a 2.000 kg acaba la etapa")
 
 	await check_pause()
 	clean()
@@ -121,41 +150,33 @@ func clean() -> void:
 		DirAccess.remove_absolute(path)
 
 
-## Con un contenedor cerrado y un objeto en el suelo.
 func check_save_and_reload() -> void:
-	var distance: float = main.state.distance
+	var saved: Dictionary = main.state.to_dict().duplicate(true)
 	check(main._save(), "se guarda la partida")
 	main.free()
 	await start_game()
 	var time: float = main.state.time
 	check(main.title.visible and main.title.continue_button.visible, "con partida, se puede continuar")
 	await wait(0.3)
-	check(main.state.time == time, "la pantalla principal detiene la marea")
+	check(main.state.time == time, "la pantalla principal detiene el juego")
 	main.title.continue_button.pressed.emit()
 	await wait(0.2)
 	check(not paused and main.hud.visible, "Continuar entra al juego")
-	check(main.state.distance == distance and is_equal_approx(main.ship.position.z, distance / 100.0), "al volver, el barco sigue en su sitio")
-	check(find(CRATE).size() == 1 and floor_items().size() == 1, "al volver, siguen el contenedor y el objeto")
+	check(main.state.removed == saved.removed and main.state.load_kg == saved.load_kg and main.state.money == saved.money, "al volver, sigue todo igual")
+	check(find(BARROW)[0].position.distance_to(saved.barrow_pos) < 0.6, "la carretilla sigue en su sitio")
 
 
 func check_pause() -> void:
-	main.state.attached = [true, true]
-	main.state.levels.winch_l = 0
-	await aim(find(LEVER)[0], Vector3(0, 0, -2.5))
-	key(KEY_E, true)
-	await wait(0.5)
-	check(main.player.tension > 0.0, "se tensan los cables")
+	hold(true)
 	await press(KEY_ESCAPE)
 	var time: float = main.state.time
-	var tugs: int = main.state.tugs
-	key(KEY_E, false)
+	hold(false)
 	await wait(0.3)
-	check(paused and main.menu.visible and main.state.time == time, "la pausa detiene la marea")
+	check(paused and main.menu.visible and main.state.time == time, "la pausa detiene el juego")
 	main.settings.sensitivity = 1.5
 	await press(KEY_ESCAPE)
 	await wait(0.2)
-	check(not paused and main.state.time > time, "Esc continúa la partida")
-	check(main.state.tugs == tugs and main.state.attached == [true, true], "pausar al tensar no da un tirón")
+	check(not paused and main.state.time > time and not main.player.digging, "Esc continúa sin seguir cavando")
 
 	await press(KEY_ESCAPE)
 	main.menu.title_requested.emit()
@@ -167,29 +188,34 @@ func check_pause() -> void:
 	main.title.confirm.confirmed.emit()
 	await wait(0.4)
 	main = current_scene
-	check(not paused and main.state.distance == 0.0 and main.state.money == 0.0, "partida nueva empieza de cero")
+	check(not paused and main.state.removed == 0.0 and main.state.money == 0.0, "partida nueva empieza de cero")
 	check(main.settings.sensitivity == 1.5, "partida nueva conserva los ajustes")
 
 
-func floor_items() -> Array:
-	return find(HOOK_OR_ITEM).filter(func(n: Node3D) -> bool: return n.global_position.z > 5.0)
+func push_and_sell() -> void:
+	await aim(find(BARROW)[0], Vector3(0, 0, 2.5))
+	await press(KEY_E)
+	check(main.player.pushing, "se empuja la carretilla")
+	await aim(counter("VENDER"), Vector3(0, 0, -2.8))
+	await press(KEY_E)
 
 
-func hook_cables() -> void:
-	var hooks := find(HOOK_OR_ITEM).filter(func(n: Node3D) -> bool: return n.global_position.z < 5.0)
-	for side in 2:
-		await aim(find(WINCH)[side], Vector3(0, 0, -2.5))
-		await press_e()
-		await aim(hooks[side], Vector3(0, 0, 2.8))
-		await press_e()
+func empty_sand() -> PackedFloat32Array:
+	var none := PackedFloat32Array()
+	none.resize(main.state.sand.size())
+	return none
 
 
-func pull() -> void:
-	await aim(find(LEVER)[0], Vector3(0, 0, -2.5))
-	key(KEY_E, true)
-	await wait(2.8)
-	key(KEY_E, false)
-	await wait(0.2)
+## Lado despejado desde el que mirar algo junto al puente: hacia fuera.
+func side(target: Node3D) -> Vector3:
+	var p := target.global_position
+	if absf(p.x) > 2.75:
+		return Vector3(signf(p.x) * 2.5, 0, 0)
+	return Vector3(0, 0, signf(p.z) * 2.5)
+
+
+func counter(text: String) -> Node3D:
+	return find(COUNTER).filter(func(n: Node3D) -> bool: return n.get_meta("label").text.begins_with(text))[0]
 
 
 func find(size: Vector3) -> Array:
@@ -200,25 +226,34 @@ func find(size: Vector3) -> Array:
 
 ## Coloca al jugador junto al objeto, mirándolo.
 func aim(target: Node3D, offset: Vector3) -> void:
-	var at := target.global_position
-	main.player.global_position = Vector3(at.x, 0.05, at.z) + offset
+	await look(target.global_position, offset)
+
+
+func look(at: Vector3, offset: Vector3) -> void:
+	var field = main.state.field
+	if at.y == 0.0:
+		at.y = field.surface(at)
+	var feet := Vector3(at.x, 0, at.z) + offset
+	feet.y = field.surface(feet) + 0.05
+	main.player.velocity = Vector3.ZERO
+	main.player.position = feet
 	main.player.rotation.y = atan2(offset.x, offset.z)
-	var camera := root.get_camera_3d()
-	camera.rotation.x = atan2(at.y - 1.65, Vector2(offset.x, offset.z).length())
+	main.player.camera.rotation.x = atan2(at.y - feet.y - 1.65, Vector2(offset.x, offset.z).length())
 	await wait(0.1)
 
 
 func click() -> void:
-	for pressed in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.pressed = pressed
-		Input.parse_input_event(event)
-		await wait(0.04)
+	hold(true)
+	await wait(0.05)
+	hold(false)
+	await wait(0.4) # lo que tarda la pala
 
 
-func press_e() -> void:
-	await press(KEY_E)
+func hold(pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	Input.parse_input_event(event)
 
 
 func press(code: Key) -> void:
