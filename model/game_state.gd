@@ -5,7 +5,12 @@ extends RefCounted
 const GOAL_CM := 1000.0
 const TIDE_PERIOD := 100.0
 const MOUNDS := 6
+const BASE_FORCE := 4.0 # cm por cable, sin mejoras
+const FORCE_GROWTH := 1.25 # por nivel de cabrestante o de cables
 
+const SAVE_VERSION := 1
+## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en from_dict().
+const SAVED := ["time", "distance", "money", "parts", "tugs", "levels", "sand", "attached", "loose", "held_item"]
 const HITS_TO_OPEN := 3
 const SIDE_NAMES := ["izquierdo", "derecho"]
 const WINCHES := ["winch_l", "winch_r"] # mejora de cada lado
@@ -45,6 +50,35 @@ func _init() -> void:
 	sand.fill(1.0)
 
 
+func to_dict() -> Dictionary:
+	var data := {version = SAVE_VERSION}
+	for key: String in SAVED:
+		data[key] = get(key)
+	return data
+
+
+## Devuelve false, sin cambiar nada, si los datos no son de una partida válida.
+func from_dict(data: Dictionary) -> bool:
+	if data.get("version") != SAVE_VERSION:
+		return false
+	for key: String in SAVED:
+		if typeof(data.get(key)) != typeof(get(key)):
+			return false
+	if data.sand.size() != MOUNDS or data.attached.size() != 2 or not data.levels.has_all(levels.keys()):
+		return false
+	if data.held_item and not ITEMS.has(data.held_item):
+		return false
+	for drop: Variant in data.loose:
+		if not (drop is Dictionary and ITEMS.has(drop.get("item")) and drop.get("hits") is int and drop.get("pos") is Vector3):
+			return false
+	for key: String in SAVED:
+		if key == "loose":
+			loose.assign(data.loose)
+		else:
+			set(key, data[key])
+	return true
+
+
 func tick(delta: float) -> void:
 	time += delta
 
@@ -67,7 +101,7 @@ func cleared() -> float:
 
 
 func side_force(side: int) -> float:
-	return pow(1.6, levels[WINCHES[side]]) if attached[side] else 0.0
+	return BASE_FORCE * pow(FORCE_GROWTH, levels[WINCHES[side]]) if attached[side] else 0.0
 
 
 func force() -> float:
@@ -80,7 +114,7 @@ func balance() -> float:
 
 
 func cable_strength() -> float:
-	return 1.3 * pow(1.6, levels.cable)
+	return 1.3 * BASE_FORCE * pow(FORCE_GROWTH, levels.cable)
 
 
 ## Tensión (0 a 1) a partir de la cual se rompe algún cable.

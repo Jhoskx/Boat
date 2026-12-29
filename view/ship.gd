@@ -23,6 +23,13 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> v
 	_build_mounds()
 
 
+## Muestra la partida cargada, sin animaciones.
+func restore() -> void:
+	position.z = state.distance / 100.0
+	for i in GameState.MOUNDS:
+		_refresh_mound(i)
+
+
 ## Lleva el barco hasta donde dicen las reglas y vuelve a mostrar la arena.
 func advance() -> void:
 	for i in GameState.MOUNDS:

@@ -2,6 +2,7 @@ extends SceneTree
 ## godot --headless --path . -s tests/test.gd
 
 const GameState = preload("res://model/game_state.gd")
+const SaveFile = preload("res://model/save_file.gd")
 
 var failed := false
 
@@ -28,11 +29,11 @@ func _init() -> void:
 	check(s.distance == 0.0 and s.money == 0.0 and s.parts == 0, "quieto 10 min no debe dar nada")
 
 	s = ready_state()
-	check(is_equal_approx(s.expected_cm(), 2.0), "primer tirón = 2 cm")
+	check(is_equal_approx(s.expected_cm(), 8.0), "primer tirón = 8 cm")
 	s.time = GameState.TIDE_PERIOD / 2
-	check(is_equal_approx(s.expected_cm(), 4.0), "con marea alta = 4 cm")
+	check(is_equal_approx(s.expected_cm(), 16.0), "con marea alta = 16 cm")
 	var r := s.tug(1.0)
-	check(is_equal_approx(r.cm, 4.0) and r.drops.size() == 2, "tirón perfecto suelta 2 contenedores")
+	check(is_equal_approx(r.cm, 16.0) and r.drops.size() == 2, "tirón perfecto suelta 2 contenedores")
 	check(s.sand[0] == 1.0 and not s.attached[0], "tras el tirón hay que preparar otra vez")
 	check(s.tug(1.0).cm == 0.0 and s.tugs == 1, "sin cables no hay tirón")
 	s.attached.fill(true)
@@ -44,9 +45,44 @@ func _init() -> void:
 	check(r.snapped == [0] and s.distance == 0.0 and s.attached[1], "mucha fuerza rompe el cable flojo")
 	check(not s.buy("cable"), "no se compra sin dinero")
 
+	_test_save()
 	for seed in 5:
 		_simulate(seed)
 	quit(1 if failed else 0)
+
+
+func _test_save() -> void:
+	SaveFile.path = "user://prueba_reglas_%d.save" % OS.get_process_id()
+	SaveFile.erase()
+	check(SaveFile.load_into(GameState.new()) == SaveFile.Result.MISSING, "sin archivo no hay partida")
+
+	var s := ready_state()
+	s.time = 50.0
+	s.tug(1.0)
+	s.pick_up(s.loose[0])
+	s.loose[0].pos = Vector3(7, 0.8, 12)
+	s.loose[0].hits = 1
+	s.dig(2)
+	s.attached[1] = true
+	s.levels.cable = 3
+	s.money = 12.5
+	s.parts = 2
+	check(SaveFile.save(s) and SaveFile.save(s), "se guarda, también encima de otra partida")
+	var copy := GameState.new()
+	check(SaveFile.load_into(copy) == SaveFile.Result.OK and copy.to_dict() == s.to_dict(), "la partida cargada es igual a la guardada")
+
+	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = []}, {loose = [{item = "sofa"}]}]:
+		var data := s.to_dict()
+		data.merge(change, true)
+		var fresh := GameState.new()
+		check(not fresh.from_dict(data) and fresh.money == 0.0, "se rechazan datos no válidos: %s" % change)
+
+	var file := FileAccess.open(SaveFile.path, FileAccess.WRITE)
+	file.store_string("roto")
+	file.close()
+	check(SaveFile.load_into(GameState.new()) == SaveFile.Result.DAMAGED, "se detecta un archivo dañado")
+	check(FileAccess.file_exists(SaveFile.path + ".danada") and not FileAccess.file_exists(SaveFile.path), "el archivo dañado se aparta")
+	DirAccess.remove_absolute(SaveFile.path + ".danada")
 
 
 ## Jugador simulado: prepara todo, espera marea alta, vende o guarda lo que necesita.
@@ -70,6 +106,8 @@ func _simulate(seed: int) -> void:
 			s.buy(order[0])
 		if s.levels.shovel < 3 and s.tugs % 4 == 0:
 			s.buy("shovel")
+		if s.tugs == 5:
+			check(s.distance >= 75.0, "el comienzo debe notarse: 75 cm en 5 tirones")
 		if s.tugs % 5 == 0:
 			marks.append("%d:%.0fcm" % [s.tugs, s.distance])
 	print("semilla %d: %d tirones, %d min, niveles %s, $%.0f, %s" % [seed, s.tugs, s.time / 60, s.levels.values(), s.money, marks])

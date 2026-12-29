@@ -2,6 +2,8 @@ extends SceneTree
 ## godot --headless --path . -s tests/test_main.gd
 ## Juega un ciclo completo con teclado y ratón simulados. Busca los objetos por el tamaño de su colisión.
 
+const SaveFile = preload("res://model/save_file.gd")
+const Settings = preload("res://model/settings.gd")
 const MOUND := Vector3(2.8, 1.9, 2.8)
 const WINCH := Vector3(1.6, 1.8, 1.6)
 const HOOK_OR_ITEM := Vector3(1.1, 1.1, 1.1)
@@ -26,9 +28,11 @@ func _run() -> void:
 	create_timer(60.0).timeout.connect(func() -> void:
 		printerr("FALLA: la prueba no terminó")
 		quit(1))
-	main = load("res://main.tscn").instantiate()
-	root.add_child(main)
-	await wait(0.3)
+	# Archivos propios de cada ejecución: la partida y los ajustes del jugador no se tocan.
+	SaveFile.path = "user://prueba_partida_%d.save" % OS.get_process_id()
+	Settings.path = "user://prueba_ajustes_%d.cfg" % OS.get_process_id()
+	clean()
+	await start_game()
 	var state = main.state
 	state.rng.seed = 1
 
@@ -43,7 +47,7 @@ func _run() -> void:
 
 	state.time = 50.0 # marea alta
 	await pull()
-	check(state.tugs == 1 and state.distance > 3.9, "el tirón mueve el barco")
+	check(state.tugs == 1 and state.distance > 15.0, "el tirón mueve el barco")
 	check(state.cleared() < 0.2 and state.attached == [false, false], "hay que preparar otra vez")
 	await wait(2.0)
 	check(is_equal_approx(main.ship.position.z, state.distance / 100.0), "el barco se ve donde dicen las reglas")
@@ -57,12 +61,16 @@ func _run() -> void:
 		await aim(find(CRATE)[0], Vector3(0, 0, 3 if attempt % 2 == 0 else -3))
 		for i in 3:
 			await click()
+		if attempt == 0:
+			check(find(CRATE).size() == 1, "se abre el primero")
+			await check_save_and_reload()
+			state = main.state
 	await wait(0.2)
 	check(find(CRATE).is_empty(), "los contenedores se abren")
 
 	var before: float = state.money
 	for sale in 2:
-		await aim(find(HOOK_OR_ITEM).filter(func(n: Node3D) -> bool: return n.global_position.z > 5.0)[0], Vector3(0, 0, 2.5))
+		await aim(floor_items()[0], Vector3(0, 0, 2.5))
 		await press_e()
 		await aim(find(COUNTER)[0], Vector3(0, 0, -2.5))
 		await press_e()
@@ -85,7 +93,62 @@ func _run() -> void:
 	await pull()
 	check(state.attached == [false, true] and state.distance == distance, "el cable flojo se rompe sin avanzar")
 
+	await check_pause()
+	clean()
 	quit(1 if failed else 0)
+
+
+func start_game() -> void:
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	current_scene = main
+	await wait(0.3)
+
+
+func clean() -> void:
+	for path in [SaveFile.path, Settings.path]:
+		DirAccess.remove_absolute(path)
+
+
+## Con un contenedor cerrado y un objeto en el suelo.
+func check_save_and_reload() -> void:
+	var distance: float = main.state.distance
+	check(main._save(), "se guarda la partida")
+	main.free()
+	await start_game()
+	check(main.state.distance == distance and is_equal_approx(main.ship.position.z, distance / 100.0), "al volver, el barco sigue en su sitio")
+	check(find(CRATE).size() == 1 and floor_items().size() == 1, "al volver, siguen el contenedor y el objeto")
+
+
+func check_pause() -> void:
+	main.state.attached = [true, true]
+	main.state.levels.winch_l = 0
+	await aim(find(LEVER)[0], Vector3(0, 0, -2.5))
+	key(KEY_E, true)
+	await wait(0.5)
+	check(main.player.tension > 0.0, "se tensan los cables")
+	await press(KEY_ESCAPE)
+	var time: float = main.state.time
+	var tugs: int = main.state.tugs
+	key(KEY_E, false)
+	await wait(0.3)
+	check(paused and main.menu.visible and main.state.time == time, "la pausa detiene la marea")
+	main.settings.sensitivity = 1.5
+	await press(KEY_ESCAPE)
+	await wait(0.2)
+	check(not paused and main.state.time > time, "Esc continúa la partida")
+	check(main.state.tugs == tugs and main.state.attached == [true, true], "pausar al tensar no da un tirón")
+
+	await press(KEY_ESCAPE)
+	main.menu.confirm.confirmed.emit()
+	await wait(0.4)
+	main = current_scene
+	check(not paused and main.state.distance == 0.0 and main.state.money == 0.0, "partida nueva empieza de cero")
+	check(main.settings.sensitivity == 1.5, "partida nueva conserva los ajustes")
+
+
+func floor_items() -> Array:
+	return find(HOOK_OR_ITEM).filter(func(n: Node3D) -> bool: return n.global_position.z > 5.0)
 
 
 func hook_cables() -> void:
@@ -99,9 +162,9 @@ func hook_cables() -> void:
 
 func pull() -> void:
 	await aim(find(LEVER)[0], Vector3(0, 0, -2.5))
-	key_e(true)
+	key(KEY_E, true)
 	await wait(2.8)
-	key_e(false)
+	key(KEY_E, false)
 	await wait(0.2)
 
 
@@ -131,15 +194,19 @@ func click() -> void:
 
 
 func press_e() -> void:
-	key_e(true)
+	await press(KEY_E)
+
+
+func press(code: Key) -> void:
+	key(code, true)
 	await wait(0.05)
-	key_e(false)
+	key(code, false)
 	await wait(0.05)
 
 
-func key_e(pressed: bool) -> void:
+func key(code: Key, pressed: bool) -> void:
 	var event := InputEventKey.new()
-	event.physical_keycode = KEY_E
+	event.physical_keycode = code
 	event.pressed = pressed
 	Input.parse_input_event(event)
 

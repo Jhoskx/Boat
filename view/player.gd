@@ -2,12 +2,14 @@ extends CharacterBody3D
 ## Jugador: moverse, mirar, usar lo que apunta y lo que lleva en la mano.
 
 const GameState = preload("res://model/game_state.gd")
+const Settings = preload("res://model/settings.gd")
 const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
 const SPEED := 6.0
 const REACH := 4.5
 
 var state: GameState
+var settings: Settings
 var camera := Camera3D.new()
 var ray := RayCast3D.new()
 var shovel := Node3D.new()
@@ -16,8 +18,9 @@ var tension := -1.0 # de la palanca; < 0: no se está tensando
 var shake := 0.0
 
 
-func _init(game_state: GameState) -> void:
+func _init(game_state: GameState, the_settings: Settings) -> void:
 	state = game_state
+	settings = the_settings
 	position = Vector3(0, 0.05, 16)
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -60,15 +63,13 @@ func _physics_process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * 0.0025)
-		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.0025, -1.4, 1.4)
+		rotate_y(-event.relative.x * 0.0025 * settings.sensitivity)
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.0025 * settings.sensitivity, -1.4, 1.4)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_use_tool()
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		elif event.physical_keycode == KEY_E and tension < 0.0:
+		if event.physical_keycode == KEY_E and tension < 0.0:
 			_interact()
 
 

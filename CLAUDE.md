@@ -23,7 +23,7 @@ godot --headless --path . -s tests/test_main.gd # juega un ciclo completo con en
 godot --path . -s /ruta/a/script.gd           # ejecutar un script SceneTree contra el proyecto
 ```
 
-Las pruebas son scripts sin framework: no se puede lanzar una suelta. Pasa las dos después de cualquier cambio. `test_main.gd` encuentra los objetos por el tamaño de su colisión, así que si cambias un tamaño, actualiza sus constantes. Para revisar el aspecto, usa un script `extends SceneTree` temporal, fuera del repositorio, que instancie `main.tscn` y guarde capturas (necesita pantalla, sin `--headless`).
+Las pruebas son scripts sin framework: no se puede lanzar una suelta. Pasa las dos después de cualquier cambio. `test_main.gd` encuentra los objetos por el tamaño de su colisión, así que si cambias un tamaño, actualiza sus constantes. Para revisar el aspecto, usa un script `extends SceneTree` temporal, fuera del repositorio, que cambie las rutas de guardado, instancie `main.tscn` y guarde capturas (necesita pantalla, sin `--headless`).
 
 ## Regla de diseño: nada avanza solo
 
@@ -34,6 +34,7 @@ Con el juego quieto, la distancia, el dinero y las piezas no cambian, ni con tod
 Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin gráficos, guardar la partida desde un solo sitio y añadir máquinas sin tocar lo demás. Se descartaron MVC estricto, ECS y los eventos o singletons globales por ser demasiado para este tamaño. No los introduzcas sin consultarlo.
 
 - **Modelo, `model/game_state.gd`**: todas las reglas y todo lo que habrá que guardar, incluidos los contenedores y objetos del suelo (`loose`) y el de la mano (`held_item`). No conoce nodos ni vistas.
+- **Guardado, `model/save_file.gd`**: escribe y lee la partida (`user://partida.save`). `model/settings.gd` guarda aparte sensibilidad y volumen.
 - **Vistas, `view/`**: muestran el modelo y le piden cambios con sus funciones; no contienen reglas ni economía.
   - `ship.gd`: casco, arena y argollas.
   - `camp.gd`: postes, cables, palanca y puestos.
@@ -41,6 +42,7 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `player.gd`: movimiento, cámara, pala, cable en la mano y tensión de la palanca.
   - `hud.gd`: interfaz, mensajes y formato de números.
   - `effects.gd`: sonidos y polvo.
+  - `pause_menu.gd`: pausa con Esc, ajustes, partida nueva y salir.
 - **Coordinador, `main.gd`** (en la raíz, con `main.tscn`): crea el modelo, las vistas y el escenario, y responde a la señal `tugged` de `camp.gd`.
 - **Apoyo, `support/`**: `build.gd` (mallas y colisiones) e `interactable.gd`.
 
@@ -72,11 +74,17 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 Las simulaciones de `test.gd` exigen que llegar a 10 m cueste entre 15 y 35 tirones. Si cambias costes, valores o crecimiento, mira las cifras que imprimen.
 
+### Guardado
+
+Se guarda cada 10 s, al salir desde el menú y al cerrar la ventana. Un dato nuevo que deba conservarse se añade a `SAVED` en `game_state.gd`; si cambia el formato, sube `SAVE_VERSION` y convierte las partidas viejas en `from_dict()`, porque hoy rechaza cualquier otra versión. Una partida ilegible se aparta como `.danada`.
+
+Todo script que abra `main.tscn` debe cambiar antes `SaveFile.path` y `Settings.path`, como hace `test_main.gd`: si no, sobrescribe la partida del jugador.
+
 ### Interacción
 
 Cada objeto usable es un `Interactable`. Quien lo crea le asigna `prompt` (texto de ayuda), `interact` (tecla E) y `use_tool` (clic con la pala). `player.gd` usa el que apunta el `RayCast3D` de la cámara, así que añadir un objeto no obliga a tocar al jugador ni la interfaz.
 
-Las claves de `ITEMS` y `UPGRADES` (`"sofa"`, `"winch_l"`) son identificadores que irán en la partida guardada: no las renombres.
+Las claves de `ITEMS` y `UPGRADES` (`"sofa"`, `"winch_l"`) son identificadores que van en la partida guardada: no las renombres.
 
 ### Coordenadas
 

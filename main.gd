@@ -2,6 +2,8 @@ extends Node3D
 ## Coordinador: crea el modelo, las vistas y el escenario, y responde al resultado de cada tirón.
 
 const GameState = preload("res://model/game_state.gd")
+const SaveFile = preload("res://model/save_file.gd")
+const Settings = preload("res://model/settings.gd")
 const Build = preload("res://support/build.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
@@ -9,31 +11,82 @@ const Hud = preload("res://view/hud.gd")
 const Ship = preload("res://view/ship.gd")
 const Loot = preload("res://view/loot.gd")
 const Camp = preload("res://view/camp.gd")
+const PauseMenu = preload("res://view/pause_menu.gd")
+const AUTOSAVE_SECONDS := 10.0
 
 var state := GameState.new()
+var settings := Settings.new()
 var effects := Effects.new()
-var player := Player.new(state)
+var player := Player.new(state, settings)
 var hud := Hud.new(state, player)
 var ship := Ship.new(state, player, effects)
 var loot := Loot.new(state, player, effects)
 var camp := Camp.new(state, player, effects, ship, hud)
+var menu := PauseMenu.new(settings, player)
 var water: MeshInstance3D
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false # al cerrar la ventana, primero se guarda
+	settings.load_file()
 	state.rng.randomize()
+	var loaded := SaveFile.load_into(state)
 	_build_world()
 	# El orden importa: cada fotograma, el campamento actualiza la tensión antes que el jugador y la interfaz.
-	for part: Node in [effects, ship, loot, camp, player, hud]:
+	for part: Node in [effects, ship, loot, camp, player, hud, menu]:
 		add_child(part)
+	ship.restore()
+	loot.restore()
 	camp.tugged.connect(_on_tugged)
+	menu.new_game_requested.connect(_new_game)
+	menu.quit_requested.connect(_save_and_quit)
+	var autosave := Timer.new()
+	autosave.timeout.connect(_save)
+	add_child(autosave)
+	autosave.start(AUTOSAVE_SECONDS)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	hud.say("Un carguero bloquea el canal. Tienes una pala y dos cuerdas.\nCava la arena de la proa, engancha los cables y tira de la palanca.", 12.0)
+	if loaded == SaveFile.Result.OK:
+		hud.say("Partida cargada.", 4.0)
+	elif loaded == SaveFile.Result.DAMAGED:
+		hud.say("No se pudo leer la partida guardada. La aparté y empiezas una nueva.", 12.0)
+	else:
+		hud.say("Un carguero bloquea el canal. Tienes una pala y dos cuerdas.\nCava la arena de la proa, engancha los cables y tira de la palanca.", 12.0)
 
 
 func _process(delta: float) -> void:
 	state.tick(delta)
 	water.position.y = -2.2 + (state.tide() - 1.0) * 1.4
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save()
+		get_tree().quit()
+
+
+func _save() -> bool:
+	var ok := SaveFile.save(state)
+	if not ok:
+		hud.say("No se pudo guardar la partida.", 8.0)
+	return ok
+
+
+func _save_and_quit() -> void:
+	settings.save_file()
+	if _save():
+		get_tree().quit()
+	else:
+		menu.close() # para que se vea el aviso
+
+
+func _new_game() -> void:
+	settings.save_file()
+	if not SaveFile.erase():
+		menu.close()
+		hud.say("No se pudo borrar la partida guardada.", 8.0)
+		return
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func _on_tugged(result: Dictionary) -> void:
