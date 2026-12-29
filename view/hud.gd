@@ -80,6 +80,8 @@ func _process(_delta: float) -> void:
 	if state.levels.detector > 0:
 		var bars := ceili(state.metal_near(player.position) * 8.0)
 		power.text += "\nT: detector  " + ("■".repeat(bars) + "□".repeat(8 - bars) if player.detecting else "apagado")
+	if state.double_sales > 0:
+		power.text += "\nArena al doble: quedan %d ventas" % state.double_sales
 	power.text = power.text.strip_edges()
 	goal.text = "ETAPA %d: %s\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
 		state.stage, GameState.STAGES[state.stage - 1].name.to_upper(),

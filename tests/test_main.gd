@@ -188,6 +188,7 @@ func _run() -> void:
 	await check_burial()
 	await check_tools()
 	await check_pack()
+	await check_relic()
 
 	state.removed = 1999.0
 	main._physics_process(0.0)
@@ -445,6 +446,26 @@ func check_pack() -> void:
 	await press(KEY_E)
 	check(main.shop.visible, "y sin arena, la abre")
 	await press(KEY_ESCAPE)
+
+
+func check_relic() -> void:
+	var state = main.state
+	var kg: float = state.removed
+	var count := find(ITEM).size()
+	state.removed = 500.0
+	state.load_kg = 0.0
+	state.barrow_pos = Vector3(3, 0, 9)
+	await look(Vector3(5, 0, 3), Vector3(0, 0, 3))
+	await click()
+	await wait(0.4)
+	check(find(ITEM).size() == count + 1 and "asoma" in main.hud.message.text, "a los 500 kg asoma algo del barco")
+	var relic: Node3D = find(ITEM)[-1]
+	await aim(relic, Vector3(0, 0, 2.5))
+	await press(KEY_E)
+	await wait(0.1)
+	check(state.perks.size() == 1 and state.held_item == "" and find(ITEM).size() == count and state.RELICS[state.perks[0]].gives in main.hud.message.text, "se recoge con E y explica su ayuda")
+	state.perks = state.RELICS.keys() # que no salgan más en las pruebas siguientes
+	state.removed = kg
 
 
 func check_burial() -> void:

@@ -85,7 +85,7 @@ func _carried_kg() -> float:
 
 func _prompt() -> String:
 	if _carried_kg() > 0.0:
-		return "E: vender la arena por $ %s" % Hud.money(_carried_kg() * GameState.PRICE)
+		return "E: vender la arena por $ %s" % Hud.money(state.sand_value(_carried_kg()))
 	if player.pushing:
 		return "La carretilla está vacía"
 	return "E: abrir la tienda"

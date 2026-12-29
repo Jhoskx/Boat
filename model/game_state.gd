@@ -4,10 +4,10 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 15 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 16 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 ## stage va primero: decide el tamaño del terreno en el que se carga la arena.
-const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen"]
+const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales"]
 
 const TOTAL_KG := 1_000_000_000.0 # todo el juego
 ## goal: kg quitados en toda la partida con los que acaba cada etapa.
@@ -72,7 +72,7 @@ const UPGRADES := {
 	tracks = {name = "Orugas", unit = "m/s", base = 3.5, factor = 1.25, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 }
 const CLOG_WET := 0.4 # humedad con la que la aspiradora se atasca
-const RESALE := 0.3 # parte de lo pagado que dan en el reciclaje; los objetos encontrados valen su precio entero
+const RESALE := 0.3 # parte de lo pagado que dan en el reciclaje, sin la placa; los objetos encontrados valen su precio entero
 const PUSH_SPEED := 3.0 # m/s con la carretilla
 const MACHINES := ["excavator", "excavator_medium", "excavator_large", "hopper", "tracks"] # se venden desde la etapa 2
 ## Se compran por unidades y se colocan donde se quiera. watts es la potencia máxima que da; uses, la que gasta encendido.
@@ -91,6 +91,16 @@ const ITEMS := {
 	engine = {name = "Motor", value = 12.0, parts = 3},
 	shoe = {name = "Zapato tibio", value = 20.0, parts = 0},
 }
+## Hallazgos del barco: asoman donde se cava al llegar a cada cantidad de RELIC_KG, en orden al azar. No dan dinero, sino una ayuda.
+const RELIC_KG := [500.0, 1000.0, 1500.0]
+const RELICS := {
+	plate = {name = "Placa de bronce", gives = "El reciclaje te paga el 50 % en vez del 30 %, para siempre."},
+	compass = {name = "Brújula del capitán", gives = "Tus próximas 10 ventas de arena valen el doble."},
+	dynamo = {name = "Dinamo del barco", gives = "Tus herramientas y máquinas gastan la mitad de energía, para siempre."},
+}
+const PLATE_RESALE := 0.5
+const COMPASS_SALES := 10 # en ventas y no en kg, para que valga la pena en cualquier etapa
+const DYNAMO_SAVING := 0.5
 ## Centro de cada contenedor enterrado. Hay uno por objeto.
 const CRATE_SPOTS := [Vector3(3.9, 0.45, 1.2), Vector3(-3.9, 0.45, -1.4), Vector3(0.8, 0.45, 3.6), Vector3(-1.2, 0.45, -3.7), Vector3(1.6, 1.45, 1.0)]
 
@@ -108,6 +118,8 @@ var trips := 0
 var levels := _no_levels()
 ## Contenedores y objetos: {item, hits, pos}. Con hits > 0 es un contenedor cerrado.
 var loose: Array[Dictionary] = []
+var perks := [] # hallazgos recogidos
+var double_sales := 0 # ventas de arena que quedan al doble
 var held_item := "" # vacío: nada en la mano
 var load_kg := 0.0 # arena en la carretilla
 var barrow_pos := Vector3(3.0, 0.0, 9.0)
@@ -181,8 +193,10 @@ func from_dict(data: Dictionary) -> bool:
 	if data.held_item and not ITEMS.has(data.held_item):
 		return false
 	for drop: Variant in data.loose:
-		if not (drop is Dictionary and ITEMS.has(drop.get("item")) and drop.get("hits") is int and drop.get("pos") is Vector3):
+		if not (drop is Dictionary and (ITEMS.has(drop.get("item")) or RELICS.has(drop.get("item"))) and drop.get("hits") is int and drop.get("pos") is Vector3):
 			return false
+	if not RELICS.has_all(data.perks):
+		return false
 	for kind: String in BUILDABLES:
 		if not data.stock.get(kind) is int:
 			return false
@@ -260,6 +274,8 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		for id in ["backpack", "double_barrow", "cart"]:
 			kept.erase(id)
 		data.levels = kept
+	if data.get("version") == 15: # sin hallazgos del barco
+		data = data.merged({version = 16, perks = [], double_sales = 0}, true)
 	return data
 
 
@@ -549,12 +565,21 @@ func using() -> float:
 ## Vatios que gasta una herramienta mientras cava, o 0.
 func tool_use(id: String) -> float:
 	if not UPGRADES[id].has("energy"):
-		return UPGRADES[id].get("watts", 0.0)
-	return UPGRADES[id].energy / (DIG_SECONDS / effect(id, maxi(1, levels[id])) if id == "motor" else SCOOP_SECONDS)
+		return UPGRADES[id].get("watts", 0.0) * _saving()
+	return tool_energy(id) / (DIG_SECONDS / effect(id, maxi(1, levels[id])) if id == "motor" else SCOOP_SECONDS)
+
+
+## Julios por palada.
+func tool_energy(id: String) -> float:
+	return UPGRADES[id].energy * _saving()
+
+
+func _saving() -> float:
+	return DYNAMO_SAVING if "dynamo" in perks else 1.0
 
 
 func _spend(id: String, seconds: float) -> void:
-	battery -= UPGRADES[id].energy
+	battery -= tool_energy(id)
 	tool_watts = tool_use(id)
 	tool_left = seconds + 0.1
 
@@ -594,7 +619,7 @@ func buried(thing: Dictionary) -> bool:
 
 ## Cuántas veces más rápido se cava ahora mismo: con motor y carga, o a mano.
 func dig_speed() -> float:
-	return stat("motor") if levels.motor > 0 and battery >= UPGRADES.motor.energy else 1.0
+	return stat("motor") if levels.motor > 0 and battery >= tool_energy("motor") else 1.0
 
 
 func barrow_full() -> bool:
@@ -676,7 +701,16 @@ func _take_out(point: Vector3, kg: float) -> float:
 	if dug.x > 0.0:
 		removed += dug.y # la arena de fuera de la zona se vende, pero no cuenta para la etapa
 		digs += 1
+		_reveal_relic(point)
 	return dug.x
+
+
+## Saca un hallazgo si toca, de uno en uno: el siguiente espera a que se recoja el anterior.
+func _reveal_relic(point: Vector3) -> void:
+	if perks.size() == RELIC_KG.size() or removed < RELIC_KG[perks.size()] or loose.any(func(drop: Dictionary) -> bool: return drop.item in RELICS):
+		return
+	var left := RELICS.keys().filter(func(id: String) -> bool: return id not in perks)
+	loose.append({item = left.pick_random(), hits = 0, pos = point + Vector3(0, CRATE_HALF, 0)})
 
 
 # --- Excavadora ---
@@ -691,7 +725,7 @@ func hopper_full() -> bool:
 
 
 func scoop_energy() -> float:
-	return UPGRADES[best("excavator")].energy
+	return tool_energy(best("excavator"))
 
 
 ## Una palada de la excavadora a su tolva. Devuelve los kg.
@@ -749,10 +783,17 @@ func sell_sand() -> float:
 
 
 func _sell(kg: float) -> float:
+	var earned := sand_value(kg)
 	if kg > 0.0:
 		trips += 1
-	money += kg * PRICE
-	return kg * PRICE
+		double_sales = maxi(0, double_sales - 1)
+	money += earned
+	return earned
+
+
+## Lo que pagarían ahora por esa arena.
+func sand_value(kg: float) -> float:
+	return kg * PRICE * (2.0 if double_sales > 0 else 1.0)
 
 
 func goal() -> float:
@@ -798,7 +839,12 @@ func hit_crate(crate: Dictionary) -> bool:
 
 func pick_up(drop: Dictionary) -> void:
 	loose.erase(drop)
-	held_item = drop.item
+	if drop.item in RELICS: # no se lleva en la mano: da su ayuda
+		perks.append(drop.item)
+		if drop.item == "compass":
+			double_sales += COMPASS_SALES
+	else:
+		held_item = drop.item
 
 
 func sell_item() -> void:
@@ -912,12 +958,16 @@ func _cost_of(id: String, level: int) -> float:
 	return data.cost * pow(data.growth, level)
 
 
+func resale_share() -> float:
+	return PLATE_RESALE if "plate" in perks else RESALE
+
+
 ## Lo que dan por una herramienta: una parte de todo lo que se pagó por ella y sus mejoras.
 func resale(id: String) -> float:
 	var paid := 0.0
 	for level: int in levels[id]:
 		paid += _cost_of(id, level)
-	return paid * RESALE
+	return paid * resale_share()
 
 
 ## Vende una herramienta con sus mejoras. La pala y la carretilla del principio se quedan, sin mejorar.
@@ -928,7 +978,7 @@ func sell_tool(id: String) -> void:
 
 ## Una parte de lo que costó el último de ese tipo.
 func buildable_resale(kind: String) -> float:
-	return buildable_cost(kind) / BUILDABLES[kind].growth * RESALE
+	return buildable_cost(kind) / BUILDABLES[kind].growth * resale_share()
 
 
 ## Vende uno de los que se llevan encima.

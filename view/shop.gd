@@ -146,7 +146,7 @@ func show_category(name_: String) -> void:
 	category = name_
 	purse.text = "$ " + Hud.money(state.money)
 	side.visible = category != SELL
-	heading_label.text = "KIOSKO" if category != SELL else "RECICLAJE (al %d %%)     " % roundi(GameState.RESALE * 100)
+	heading_label.text = "KIOSKO" if category != SELL else "RECICLAJE (al %d %%)     " % roundi(state.resale_share() * 100)
 	tabs[NEXT].visible = state.can_advance()
 	for key: String in tabs:
 		_paint(tabs[key], ORANGE if key == category else ROW)

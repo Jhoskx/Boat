@@ -1,36 +1,45 @@
 extends Node3D
-## Contenedores enterrados y objetos, tanto en el suelo como en la mano.
+## Contenedores enterrados, objetos, tanto en el suelo como en la mano, y hallazgos del barco.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
+const Hud = preload("res://view/hud.gd")
 const Player = preload("res://view/player.gd")
-const ITEM_COLORS := {ducks = Color(1, 0.85, 0.15), sofa = Color(0.75, 0.3, 0.35), scrap = Color(0.55, 0.58, 0.6), engine = Color(0.3, 0.5, 0.75), shoe = Color(0.5, 0.32, 0.2)}
+const ITEM_COLORS := {ducks = Color(1, 0.85, 0.15), sofa = Color(0.75, 0.3, 0.35), scrap = Color(0.55, 0.58, 0.6), engine = Color(0.3, 0.5, 0.75), shoe = Color(0.5, 0.32, 0.2),
+	plate = Color(0.8, 0.55, 0.25), compass = Color(0.9, 0.72, 0.25), dynamo = Color(0.75, 0.4, 0.25)}
 
 var state: GameState
 var player: Player
 var effects: Effects
+var hud: Hud
 var held_view := Node3D.new()
 var shown_item := ""
 var beep_wait := 0.0
 var shown := {} # nodo -> dato de cada contenedor u objeto en el suelo
 
 
-func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> void:
+func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_hud: Hud) -> void:
 	state = game_state
 	player = the_player
 	effects = the_effects
+	hud = the_hud
 	held_view.position = Vector3(0, -0.5, -1.3)
 	held_view.scale = Vector3.ONE * 0.6
 	player.camera.add_child(held_view)
 
 
 func _process(delta: float) -> void:
-	if shown.size() < state.loose.size(): # contenedores nuevos
+	if shown.size() < state.loose.size(): # contenedores nuevos, o un hallazgo
 		for drop in state.loose:
 			if not shown.values().any(func(other: Dictionary) -> bool: return is_same(other, drop)):
-				add_crate(drop)
+				if drop.item in GameState.RELICS:
+					_show_item(drop)
+					effects.play("groan")
+					hud.say("¡Algo del barco asoma en la arena!\n%s y pulsa E." % ("Bájate, acércate" if player.driving else "Acércate"), 6.0)
+				else:
+					add_crate(drop)
 	_beep(delta)
 	for node: Node3D in shown:
 		node.position.y = shown[node].pos.y + (0.0 if shown[node].hits > 0 else 0.1) # caen si se quedan sin arena debajo
@@ -88,7 +97,8 @@ func _show_item(drop: Dictionary) -> void:
 	body.interact = _pick_up.bind(body, drop)
 	make_item(body, drop.item)
 	var label := Label3D.new()
-	label.text = GameState.ITEMS[drop.item].name
+	label.text = GameState.RELICS[drop.item].name if drop.item in GameState.RELICS else GameState.ITEMS[drop.item].name
+	label.no_depth_test = drop.item in GameState.RELICS # si se le cae arena encima, se sabe dónde está
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.position.y = 1.0
 	label.pixel_size = 0.006
@@ -101,6 +111,9 @@ func _pick_up(body: Interactable, drop: Dictionary) -> void:
 		state.pick_up(drop)
 		shown.erase(body)
 		body.queue_free()
+		if drop.item in GameState.RELICS:
+			effects.play("coin")
+			hud.say("%s\n%s" % [GameState.RELICS[drop.item].name, GameState.RELICS[drop.item].gives], 10.0)
 
 
 static func make_item(parent: Node3D, item: String) -> void:
@@ -126,3 +139,23 @@ static func make_item(parent: Node3D, item: String) -> void:
 		"shoe":
 			Build.box(parent, Vector3(0.28, 0.16, 0.7), Vector3(0, -0.45, 0), c)
 			Build.box(parent, Vector3(0.26, 0.25, 0.3), Vector3(0, -0.28, -0.18), c)
+		"plate":
+			Build.box(parent, Vector3(1.0, 0.65, 0.08), Vector3(0, -0.15, 0), c).rotation.x = -0.3
+			for y in [-0.25, -0.1, 0.05]:
+				Build.box(parent, Vector3(0.7, 0.06, 0.04), Vector3(0, y, 0.05 - y * 0.3), c.darkened(0.4), false).rotation.x = -0.3
+		"compass":
+			for disc: Array in [[0.42, 0.2, -0.4, c], [0.35, 0.03, -0.29, Color(0.95, 0.93, 0.85)]]:
+				var dial := CylinderMesh.new()
+				dial.top_radius = disc[0]
+				dial.bottom_radius = disc[0]
+				dial.height = disc[1]
+				Build.mesh(parent, dial, Vector3(0, disc[2], 0), disc[3])
+			Build.box(parent, Vector3(0.06, 0.03, 0.56), Vector3(0, -0.26, 0), Color(0.8, 0.2, 0.15), false).rotation.y = 0.6
+		"dynamo":
+			var coil := CylinderMesh.new()
+			coil.top_radius = 0.3
+			coil.bottom_radius = 0.3
+			coil.height = 0.7
+			Build.mesh(parent, coil, Vector3(0, -0.2, 0), c).rotation.z = PI / 2
+			Build.box(parent, Vector3(0.8, 0.1, 0.5), Vector3(0, -0.5, 0), Color(0.25, 0.28, 0.32))
+			Build.box(parent, Vector3(1.0, 0.1, 0.1), Vector3(0, -0.2, 0), Color(0.6, 0.63, 0.68))

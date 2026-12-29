@@ -135,6 +135,10 @@ Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su mod
 
 El detector (T) señala contenedores tapados con `metal_near()`; cada nivel entierra otros `CRATES_PER_DETECTOR`, porque los cinco de la duna se encuentran sin él.
 
+### Hallazgos del barco
+
+Al llegar a cada cantidad de `RELIC_KG`, `_reveal_relic()` hace asomar uno de `RELICS` donde se cava, al azar y de uno en uno. No dan dinero sino ayudas (decisión del usuario), que se guardan en `perks`: usa `resale_share()`, `tool_energy()` y `sand_value()`, nunca `RESALE`, `energy` ni `PRICE` directamente. Van en `loose` como los objetos, con `hits` en 0, pero no están en `ITEMS`: no se venden ni salen en los contenedores.
+
 ### Aspiradora
 
 Se elige en el inventario, como lo que se coloca (`Player.placing()` distingue lo uno de lo otro). `suck()` se llama cada `SUCK_SECONDS` mientras se mantiene el clic: usa la carretilla o su bolsa (`pack_kg`), que viene incluida y empieza cargando lo mismo que la carretilla con sus 3 mejoras y crece con cada mejora de la aspiradora (`pack_size()`), y que también sirve para la pala. Gasta `watts` y no cuenta como palada. Llega más lejos que la pala y se atasca con la arena mojada (`CLOG_WET`).

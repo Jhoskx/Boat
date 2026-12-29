@@ -34,6 +34,7 @@ func _init() -> void:
 	_test_stages()
 	_test_lines()
 	_test_pack()
+	_test_relics()
 	_test_excavator()
 	_simulate_deck()
 	for seed_ in 6:
@@ -358,7 +359,7 @@ func _simulate(seed_: int) -> void:
 		_sell_old(s)
 		if s.levels.motor > 0 and not s.placed and s.buy_buildable("panel"):
 			s.place("panel", Vector3(12, 0.3, 11), 0.0)
-	print("Etapa 1: %d eventos, %d paladas, %d viajes, %.0f min, 1.ª mejora en el viaje %d, niveles %s, $%.0f, el motor ahorra %.0f s, compras en los viajes %s" % [events, s.digs, s.trips, seconds / 60, first_buy, s.levels.values(), s.money, saved, bought])
+	print("Etapa 1: %d eventos, %d paladas, %d viajes, %.0f min, 1.ª mejora en el viaje %d, niveles %s, hallazgos %s, $%.0f, el motor ahorra %.0f s, compras en los viajes %s" % [events, s.digs, s.trips, seconds / 60, first_buy, s.levels.values(), s.perks, s.money, saved, bought])
 	check(s.digs >= 150 and s.digs <= 400, "la etapa 1 debe costar entre 150 y 400 paladas")
 	check(first_buy <= 2, "la primera mejora llega como mucho en el segundo viaje")
 
@@ -771,6 +772,42 @@ func _test_pack() -> void:
 		check(absf(s.money - (10.0 + back + (-6.0 if vacuum else 1.0))) < 0.01 and s.pack_kg == (16.0 if vacuum else 0.0), "y devuelve lo pagado")
 
 
+func _test_relics() -> void:
+	var s := GameState.new()
+	s.loose.clear()
+	s.removed = 490.0
+	s.dig(_at(s, 1, 5))
+	check(s.loose.is_empty(), "antes de los 500 kg no hay hallazgos")
+	s.removed = 1600.0 # le tocan los tres
+	for i in 3:
+		for j in 3:
+			s.load_kg = 0.0
+			s.dig(_at(s, 1, 5))
+		check(s.loose.size() == 1 and s.loose[0].item in GameState.RELICS, "asoman de uno en uno")
+		var copy := GameState.new()
+		check(copy.from_dict(s.to_dict()) and copy.loose == s.loose and copy.perks == s.perks, "y se guardan")
+		s.pick_up(s.loose[0])
+		check(s.held_item == "" and s.perks.size() == i + 1, "dan su ayuda sin ocupar las manos")
+	s.load_kg = 0.0
+	s.dig(_at(s, 1, 5))
+	check(s.loose.is_empty() and GameState.RELICS.keys().all(func(id: String) -> bool: return id in s.perks) and s.money == 0.0, "son tres distintos y no dan dinero")
+
+	for i in 11:
+		s.load_kg = 40.0
+		var pays := 5.0 if i < 10 else 2.5
+		check(absf(s.sand_value(40.0) - pays) < 0.01 and absf(s.sell_sand() - pays) < 0.01, "la brújula dobla 10 ventas, y la 11 ya no")
+		s.sell_sand() # sin arena no gasta ninguna
+	s.levels.vacuum = 1
+	check(absf(s.resale("vacuum") - 11.0) < 0.01, "la placa sube el reciclaje al 50 %")
+	check(s.tool_use("vacuum") == 150.0 and s.tool_energy("motor") == 75.0 and s.scoop_energy() == 200.0, "la dinamo deja el gasto en la mitad")
+	var old := s.to_dict().duplicate(true)
+	old.version = 15
+	old.erase("perks")
+	old.erase("double_sales")
+	s = GameState.new()
+	check(s.from_dict(old) and s.perks.is_empty(), "se convierte una partida de la versión 15")
+
+
 func _test_excavator() -> void:
 	var s := GameState.new()
 	s.money = 1000.0
@@ -815,6 +852,7 @@ func _simulate_deck() -> void:
 	s.removed = 2000.0
 	s.next_stage()
 	s.money = 10.0
+	s.perks = GameState.RELICS.keys() # llega con los hallazgos de la etapa 1
 	s.levels.merge({shovel = 3, wide_shovel = 3, barrow = 3}, true)
 	var seconds := 0.0
 	var digs := 0
