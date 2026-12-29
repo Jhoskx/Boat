@@ -4,7 +4,7 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 16 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 17 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 ## stage va primero: decide el tamaño del terreno en el que se carga la arena.
 const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales"]
@@ -53,10 +53,10 @@ const STORM_CRATE_CHANCE := 0.5
 
 ## Las claves de UPGRADES e ITEMS identifican cada cosa en la partida: no las renombres.
 ## El efecto de cada nivel es base × factor^nivel.
-## Cada herramienta admite 3 mejoras; después hace falta otra. replaces: a cuál sustituye. energy: julios por palada.
+## Cada herramienta admite 3 mejoras, y después hace falta otra; la excavadora es una sola, con 5. replaces: a cuál sustituye. energy: julios por palada, que suben con energy_growth.
 ## watts: lo que gasta si trabaja sin parar. parts: piezas que cuesta comprarla; mejorarla, no.
 ## upgrade: precio de la primera mejora, si no sigue al de compra.
-const FROM_NOTHING := ["vacuum", "wide_shovel", "motor", "tarp", "detector", "excavator", "excavator_medium", "excavator_large"] # en el nivel 0 no se tienen: comprarlas es el nivel 1
+const FROM_NOTHING := ["vacuum", "wide_shovel", "motor", "tarp", "detector", "excavator"] # en el nivel 0 no se tienen: comprarlas es el nivel 1
 const UPGRADES := {
 	shovel = {name = "Pala", unit = "kg", base = 4.0, factor = 1.18, cost = 2.5, growth = 1.35, parts = 0, max = 3},
 	wide_shovel = {name = "Pala ancha", unit = "kg", base = 7.5, factor = 1.14, cost = 12.0, upgrade = 7.0, growth = 1.3, parts = 0, max = 4, replaces = "shovel"},
@@ -65,16 +65,14 @@ const UPGRADES := {
 	barrow = {name = "Carretilla", unit = "kg", base = 40.0, factor = 1.15, cost = 4.0, growth = 1.35, parts = 0, max = 3},
 	tarp = {name = "Lona", unit = "m", base = 1.6, factor = 1.25, cost = 3.0, growth = 1.7, parts = 0, max = 4},
 	detector = {name = "Detector de metales", unit = "m", base = 5.0, factor = 1.3, cost = 12.0, growth = 1.8, parts = 0, max = 4},
-	excavator = {name = "Excavadora", unit = "kg", base = 150.0, factor = 1.25, cost = 40.0, growth = 1.6, parts = 0, max = 4, energy = 400.0},
-	excavator_medium = {name = "Excavadora mediana", unit = "kg", base = 400.0, factor = 1.25, cost = 300.0, growth = 1.5, parts = 0, max = 4, replaces = "excavator", energy = 700.0},
-	excavator_large = {name = "Excavadora grande", unit = "kg", base = 1000.0, factor = 1.3, cost = 1800.0, growth = 1.5, parts = 0, max = 4, replaces = "excavator_medium", energy = 1100.0},
+	excavator = {name = "Excavadora", unit = "kg", base = 150.0, factor = 1.71, cost = 40.0, upgrade = 150.0, growth = 2.8, parts = 0, max = 6, energy = 400.0, energy_growth = 1.22},
 	hopper = {name = "Tolva", unit = "paladas", base = 8.0, factor = 1.12, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 	tracks = {name = "Orugas", unit = "m/s", base = 3.5, factor = 1.25, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 }
 const CLOG_WET := 0.4 # humedad con la que la aspiradora se atasca
 const RESALE := 0.3 # parte de lo pagado que dan en el reciclaje, sin la placa; los objetos encontrados valen su precio entero
 const PUSH_SPEED := 3.0 # m/s con la carretilla
-const MACHINES := ["excavator", "excavator_medium", "excavator_large", "hopper", "tracks"] # se venden desde la etapa 2
+const MACHINES := ["excavator", "hopper", "tracks"] # se venden desde la etapa 2
 ## Se compran por unidades y se colocan donde se quiera. watts es la potencia máxima que da; uses, la que gasta encendido.
 const BUILDABLES := {
 	prop = {name = "Puntal", many = "Puntales", cost = 1.0, growth = 1.0, watts = 0.0, tall = 0.0},
@@ -276,6 +274,23 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		data.levels = kept
 	if data.get("version") == 15: # sin hallazgos del barco
 		data = data.merged({version = 16, perks = [], double_sales = 0}, true)
+	if data.get("version") == 16 and data.get("levels") is Dictionary and data.get("money") is float: # había tres excavadoras: queda una, que cava al menos lo mismo
+		var kept: Dictionary = data.levels.duplicate()
+		var digs_kg := 0.0
+		var back := 0.0
+		for old: Array in [["excavator", 150.0, 1.25, 40.0, 1.6], ["excavator_medium", 400.0, 1.25, 300.0, 1.5], ["excavator_large", 1000.0, 1.3, 1800.0, 1.5]]: # kg, factor, precio y subida
+			if kept.has("excavator_large") and kept.get(old[0], 0) > 0:
+				if digs_kg > 0.0: # la anterior se recicla
+					data = data.merged({money = data.money + back}, true)
+				digs_kg = old[1] * pow(old[2], kept[old[0]] - 1)
+				back = 0.0
+				for level: int in kept[old[0]]:
+					back += old[3] * pow(old[4], level) * RESALE
+		if digs_kg > 0.0:
+			_match_tool(kept, "excavator", digs_kg)
+		kept.erase("excavator_medium")
+		kept.erase("excavator_large")
+		data = data.merged({version = 17, levels = kept}, true)
 	return data
 
 
@@ -571,7 +586,7 @@ func tool_use(id: String) -> float:
 
 ## Julios por palada.
 func tool_energy(id: String) -> float:
-	return UPGRADES[id].energy * _saving()
+	return UPGRADES[id].energy * pow(UPGRADES[id].get("energy_growth", 1.0), maxi(0, levels[id] - 1)) * _saving()
 
 
 func _saving() -> float:
@@ -725,7 +740,7 @@ func hopper_full() -> bool:
 
 
 func scoop_energy() -> float:
-	return tool_energy(best("excavator"))
+	return tool_energy("excavator")
 
 
 ## Una palada de la excavadora a su tolva. Devuelve los kg.
@@ -734,7 +749,7 @@ func scoop(point: Vector3) -> float:
 		return 0.0
 	var kg := _take_out(point, minf(stat("excavator") * lerpf(1.0, RAIN_DIG, weather.wet), hopper_size() - hopper_kg))
 	if kg > 0.0 and battery >= scoop_energy():
-		_spend(best("excavator"), SCOOP_SECONDS)
+		_spend("excavator", SCOOP_SECONDS)
 	hopper_kg += kg
 	return kg
 

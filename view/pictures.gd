@@ -74,10 +74,6 @@ static func model(id: String) -> Node3D:
 			Build.box(made, Vector3(0.2, 0.16, 0.28), Vector3(0, 1.12, 0.6), Color(0.95, 0.62, 0.22))
 		"excavator":
 			return Excavator.model()
-		"excavator_medium":
-			return Excavator.model(1)
-		"excavator_large":
-			return Excavator.model(2)
 		"hopper":
 			Excavator.build_hopper(made, Vector3.ZERO)
 			var heap := Build.ball(made, 0.7, Vector3(0, 0.2, 0), Color(0.93, 0.78, 0.5))

@@ -7,7 +7,7 @@ const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
 const SIZE := Vector3(2.4, 2.4, 2.9)
-const YELLOW := Color(0.95, 0.68, 0.15)
+const PAINT := Color(0.75, 0.2, 0.18)
 const DARK := Color(0.2, 0.21, 0.24)
 const ARM_REST := 0.5
 const STICK_REST := -1.7
@@ -18,7 +18,6 @@ var effects: Effects
 var body: Interactable
 var made: Node3D
 var heap: MeshInstance3D
-var tier := 0
 var rumble: AudioStreamPlayer
 var swing: Tween
 
@@ -32,20 +31,12 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> v
 	body.interact = func() -> void:
 		if not player.hands_busy() and not state.excavator_buried():
 			player.drive()
-	_dress()
-	rumble = effects.loop(0.5, 0.03)
-	player.scooped.connect(_scoop)
-
-
-## El modelo de la que se tenga, y la arena de su tolva.
-func _dress() -> void:
-	tier = state.tier("excavator")
-	if made:
-		made.queue_free()
-	made = model(tier)
+	made = model()
 	made.position.y = -SIZE.y / 2
 	body.add_child(made)
 	heap = Build.ball(made, 0.7, Vector3(0, 1.2, 0.85), Color(0.93, 0.78, 0.5))
+	rumble = effects.loop(0.5, 0.03)
+	player.scooped.connect(_scoop)
 
 
 func _ready() -> void:
@@ -60,8 +51,6 @@ func _physics_process(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	visible = state.has("excavator")
-	if tier != state.tier("excavator"):
-		_dress()
 	body.shape.disabled = player.driving or not visible
 	body.position = (player.position if player.driving else state.excavator_pos) + Vector3(0, SIZE.y / 2, 0)
 	body.rotation.y = state.excavator_yaw if not player.driving else player.rotation.y
@@ -92,10 +81,10 @@ func _scoop(seconds: float) -> void:
 
 
 ## Apoyada en y = 0 y mirando hacia −Z. Los metadatos arm y stick son las dos partes del brazo.
-static func model(which := 0) -> Node3D:
+static func model() -> Node3D:
 	var it := Node3D.new()
-	it.scale = Vector3.ONE * [1.0, 1.1, 1.2][which]
-	var paint: Color = [YELLOW, Color(0.9, 0.45, 0.15), Color(0.75, 0.2, 0.18)][which]
+	it.scale = Vector3.ONE * 1.2
+	var paint := PAINT
 	for x in [-0.95, 0.95]:
 		build_track(it, Vector3(x, 0.33, 0))
 	Build.box(it, Vector3(1.8, 0.3, 2.5), Vector3(0, 0.75, 0.1), paint)
@@ -123,7 +112,7 @@ static func model(which := 0) -> Node3D:
 	return it
 
 
-static func build_hopper(parent: Node3D, pos: Vector3, paint := YELLOW) -> void:
+static func build_hopper(parent: Node3D, pos: Vector3, paint := PAINT) -> void:
 	for x in [-0.9, 0.9]:
 		Build.box(parent, Vector3(0.08, 0.85, 1.1), pos + Vector3(x, 0, 0), paint.darkened(0.15))
 	for z in [-0.52, 0.52]:

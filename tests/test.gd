@@ -35,6 +35,7 @@ func _init() -> void:
 	_test_lines()
 	_test_pack()
 	_test_relics()
+	_test_one_excavator()
 	_test_excavator()
 	_simulate_deck()
 	for seed_ in 6:
@@ -624,20 +625,21 @@ func _test_stages() -> void:
 ## Cada herramienta tiene 3 mejoras, y después hace falta otra mejor.
 func _test_lines() -> void:
 	for id: String in GameState.UPGRADES:
-		check(GameState.UPGRADES[id].max == (4 if id in GameState.FROM_NOTHING else 3), "3 mejoras: " + id)
+		check(GameState.UPGRADES[id].max == (6 if id == "excavator" else 4 if id in GameState.FROM_NOTHING else 3), "3 mejoras, y 5 la excavadora: " + id)
 	var s := GameState.new()
 	s.stage = 2
 	s.money = 1.0e6
 	s.parts = 10
-	for line: Array in [["shovel", "wide_shovel"], ["barrow"], ["excavator", "excavator_medium", "excavator_large"]]:
+	for line: Array in [["shovel", "wide_shovel"], ["barrow"], ["excavator"]]:
 		var last := 0.0
 		for i in line.size():
 			while s.can_buy(line[i]):
 				s.buy(line[i])
 				var now := s.stat(line[0])
-				check(now > last * 1.08 and (last == 0.0 or now < last * 1.6), "%s: cada compra se nota sin saltos (%.1f a %.1f)" % [line[i], last, now])
+				check(now > last * 1.08 and (last == 0.0 or now < last * 1.75), "%s: cada compra se nota sin saltos (%.1f a %.1f)" % [line[i], last, now])
 				last = now
 			check(s.tier(line[0]) == i, "se usa la mejor que se tiene")
+	check(absf(s.stat("excavator") - 2197.0) < 10.0, "la excavadora acaba cavando como la antigua grande")
 
 	# Sin bloqueos: se compra cualquiera, y no hace falta tener las anteriores.
 	s = GameState.new()
@@ -645,10 +647,10 @@ func _test_lines() -> void:
 	s.parts = 2
 	for id in ["wide_shovel", "motor", "vacuum"]:
 		check(s.buy(id), "se compra sin tener las anteriores: " + id)
-	check(s.locked("excavator_medium") and s.locked("tracks"), "la excavadora espera a la etapa 2")
+	check(s.locked("excavator") and s.locked("tracks"), "la excavadora espera a la etapa 2")
 	s.stage = 2
-	check(s.locked("tracks") and s.buy("excavator_medium") and s.has("excavator") and not s.locked("tracks"), "sirve cualquier excavadora")
-	check(s.scoop(_at(s, 3, -20)) > 399.0, "y cava")
+	check(s.locked("tracks") and s.buy("excavator") and s.has("excavator") and not s.locked("tracks"), "con ella se compran sus mejoras")
+	check(s.scoop(_at(s, 3, -20)) > 149.0, "y cava")
 
 	# Vender
 	s = GameState.new()
@@ -770,6 +772,16 @@ func _test_pack() -> void:
 		check(s.from_dict(old) and s.parts == 2 and not s.levels.has("cart"), "se convierte una partida de la versión 14")
 		var back := 14.1 + 18.0 + 9.0 + 11.7 + 45.0
 		check(absf(s.money - (10.0 + back + (-6.0 if vacuum else 1.0))) < 0.01 and s.pack_kg == (16.0 if vacuum else 0.0), "y devuelve lo pagado")
+
+
+func _test_one_excavator() -> void:
+	for had: Array in [[1, 0, 0, 1, 0.0], [0, 1, 0, 3, 0.0], [2, 4, 0, 5, 104.0 * 0.3], [4, 4, 4, 6, (370.24 + 2437.5) * 0.3], [0, 0, 0, 0, 0.0]]: # niveles de las tres, el nuevo y lo que devuelven
+		var old := GameState.new().to_dict().duplicate(true)
+		old.version = 16
+		old.money = 5.0
+		old.levels.merge({excavator = had[0], excavator_medium = had[1], excavator_large = had[2]}, true)
+		var s := GameState.new()
+		check(s.from_dict(old) and s.levels.excavator == had[3] and not s.levels.has("excavator_large") and absf(s.money - 5.0 - had[4]) < 0.01, "se convierten las excavadoras %s: nivel %d, $ %.2f" % [had, s.levels.excavator, s.money])
 
 
 func _test_relics() -> void:

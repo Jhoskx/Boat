@@ -103,7 +103,7 @@ Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1 y la cu
 
 Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y le cabe, y si no, a la bolsa de la aspiradora (`store_for()`); se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel`.
 
-**Cada herramienta tiene 3 mejoras y después hace falta otra mejor** (decisión del usuario). La nueva dice a cuál sustituye con `replaces`; `stat("shovel")` da siempre la mejor de esa línea, así que añadir una no obliga a tocar lo demás. Se compra cualquiera sin tener las anteriores (decisión del usuario), salvo las máquinas, que esperan a la etapa 2 (`locked()`): para saber si hay una de una línea usa `has()`, no `levels`. Comprar una herramienta es su nivel 1 (`FROM_NOTHING`), por eso su `max` es 4. Lo comprado se vende al 30 % de lo pagado (`resale()`) en el contenedor de reciclaje junto al kiosko, y los objetos encontrados, por su valor entero. Solo hay una carretilla (decisión del usuario): lo siguiente para cargar más es la aspiradora, y después la excavadora.
+**Cada herramienta tiene 3 mejoras y después hace falta otra mejor** (decisión del usuario). La nueva dice a cuál sustituye con `replaces`; `stat("shovel")` da siempre la mejor de esa línea, así que añadir una no obliga a tocar lo demás. Se compra cualquiera sin tener las anteriores (decisión del usuario), salvo las máquinas, que esperan a la etapa 2 (`locked()`): para saber si hay una de una línea usa `has()`, no `levels`. Comprar una herramienta es su nivel 1 (`FROM_NOTHING`), por eso su `max` es 4 (6 en la excavadora). Lo comprado se vende al 30 % de lo pagado (`resale()`) en el contenedor de reciclaje junto al kiosko, y los objetos encontrados, por su valor entero. Solo hay una carretilla (decisión del usuario): lo siguiente para cargar más es la aspiradora, y después la excavadora.
 
  Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
 
@@ -145,7 +145,7 @@ Se elige en el inventario, como lo que se coloca (`Player.placing()` distingue l
 
 ### Excavadora
 
-La excavadora, sus dos sucesoras, la tolva y las orugas (`MACHINES`) se ven siempre en la tienda, pero solo se venden desde la etapa 2 (`locked()`), y el nivel 0 de `excavator` es no tenerla. Al subir (`Player.drive()`), el jugador se mueve con ella: cápsula ancha, cámara de la cabina y más alcance; `excavator.gd` solo la dibuja donde esté. `scoop()` llena su tolva sin necesitar la carretilla y gasta `scoop_energy()`; sin batería va más despacio, no se para. Aparcada, la arena puede enterrarla (`excavator_buried()`): hay que quitársela para subir.
+La excavadora es una sola, con 5 mejoras en vez de 3 (decisión del usuario): empieza cavando 150 kg y acaba en unos 2.200, y su gasto sube con `energy_growth`. Ella, la tolva y las orugas (`MACHINES`) se ven siempre en la tienda, pero solo se venden desde la etapa 2 (`locked()`), y el nivel 0 de `excavator` es no tenerla. Al subir (`Player.drive()`), el jugador se mueve con ella: cápsula ancha, cámara de la cabina y más alcance; `excavator.gd` solo la dibuja donde esté. `scoop()` llena su tolva sin necesitar la carretilla y gasta `scoop_energy()`; sin batería va más despacio, no se para. Aparcada, la arena puede enterrarla (`excavator_buried()`): hay que quitársela para subir.
 
 `_simulate_deck()` exige que la etapa 2 dure entre 35 y 70 minutos.
 
