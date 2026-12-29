@@ -4,7 +4,7 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 11 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 12 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 ## stage va primero: decide el tamaño del terreno en el que se carga la arena.
 const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg"]
@@ -19,8 +19,7 @@ const PRICE := 0.0625 # $ por kg: la primera palada (4 kg) vale 25 centavos
 const BARROW_REACH := 12.0 # distancia a la que la pala alcanza la carretilla
 const HITS_TO_OPEN := 3
 const RESCUE_SHARE := 0.2 # parte del dinero que cuesta reaparecer
-const DIG_ENERGY := 150.0 # julios por palada a motor
-const SCOOP_ENERGY := 400.0 # julios por palada de la excavadora
+const DIG_SECONDS := 0.35 # entre paladas a mano
 const SCOOP_SECONDS := 1.2
 const SCOOP_SECONDS_FLAT := 4.0 # sin batería
 const BATTERY_SECONDS := 40.0 # segundos de potencia máxima que guarda la batería
@@ -54,19 +53,27 @@ const STORM_CRATE_CHANCE := 0.5
 
 ## Las claves de UPGRADES e ITEMS identifican cada cosa en la partida: no las renombres.
 ## El efecto de cada nivel es base × factor^nivel.
-const FROM_NOTHING := ["tarp", "motor", "detector", "excavator"] # en el nivel 0 no se tienen
+## Cada herramienta admite 3 mejoras; después hace falta otra. replaces: a cuál sustituye, y needs: cuál hay que tener,
+## en los dos casos con sus 3 mejoras. energy: julios por palada. parts: piezas que cuesta
+## comprarla; mejorarla, no.
+const FROM_NOTHING := ["wide_shovel", "motor", "double_barrow", "cart", "tarp", "detector", "excavator", "excavator_medium", "excavator_large"] # en el nivel 0 no se tienen: comprarlas es el nivel 1
 const UPGRADES := {
-	shovel = {name = "Pala", unit = "kg", base = 4.0, factor = 1.35, cost = 3.0, growth = 1.7, parts = 0, max = 7},
-	barrow = {name = "Carretilla", unit = "kg", base = 40.0, factor = 1.4, cost = 5.0, growth = 1.7, parts = 0, max = 7},
-	wheel = {name = "Rueda", unit = "m/s", base = 3.0, factor = 1.25, cost = 5.0, growth = 1.7, parts = 1, max = 4},
+	shovel = {name = "Pala", unit = "kg", base = 4.0, factor = 1.18, cost = 2.5, growth = 1.35, parts = 0, max = 3},
+	wide_shovel = {name = "Pala ancha", unit = "kg", base = 7.5, factor = 1.14, cost = 8.0, growth = 1.3, parts = 0, max = 4, replaces = "shovel"},
+	motor = {name = "Pala a motor", unit = "×", base = 1.15, factor = 1.1, cost = 14.0, growth = 1.4, parts = 0, max = 4, needs = "wide_shovel", energy = 150.0},
+	barrow = {name = "Carretilla", unit = "kg", base = 40.0, factor = 1.15, cost = 4.0, growth = 1.35, parts = 0, max = 3},
+	double_barrow = {name = "Carretilla doble", unit = "kg", base = 70.0, factor = 1.12, cost = 10.0, growth = 1.3, parts = 0, max = 4, replaces = "barrow"},
+	cart = {name = "Carro", unit = "kg", base = 115.0, factor = 1.12, cost = 24.0, growth = 1.3, parts = 2, max = 4, replaces = "double_barrow"},
 	tarp = {name = "Lona", unit = "m", base = 1.6, factor = 1.25, cost = 3.0, growth = 1.7, parts = 0, max = 4},
-	motor = {name = "Pala a motor", unit = "×", base = 1.15, factor = 1.1, cost = 15.0, growth = 1.8, parts = 0, max = 4},
-	detector = {name = "Detector de metales", unit = "m", base = 5.0, factor = 1.4, cost = 12.0, growth = 2.0, parts = 0, max = 3},
-	excavator = {name = "Excavadora", unit = "kg", base = 150.0, factor = 1.45, cost = 40.0, growth = 2.0, parts = 0, max = 8},
-	hopper = {name = "Tolva", unit = "kg", base = 1200.0, factor = 1.45, cost = 50.0, growth = 2.0, parts = 0, max = 7},
-	tracks = {name = "Orugas", unit = "m/s", base = 3.5, factor = 1.2, cost = 60.0, growth = 2.0, parts = 0, max = 4},
+	detector = {name = "Detector de metales", unit = "m", base = 5.0, factor = 1.3, cost = 12.0, growth = 1.8, parts = 0, max = 4},
+	excavator = {name = "Excavadora", unit = "kg", base = 150.0, factor = 1.25, cost = 40.0, growth = 1.6, parts = 0, max = 4, energy = 400.0},
+	excavator_medium = {name = "Excavadora mediana", unit = "kg", base = 400.0, factor = 1.25, cost = 300.0, growth = 1.5, parts = 0, max = 4, replaces = "excavator", energy = 700.0},
+	excavator_large = {name = "Excavadora grande", unit = "kg", base = 1000.0, factor = 1.3, cost = 1800.0, growth = 1.5, parts = 0, max = 4, replaces = "excavator_medium", energy = 1100.0},
+	hopper = {name = "Tolva", unit = "paladas", base = 8.0, factor = 1.12, cost = 60.0, growth = 3.0, parts = 0, max = 3},
+	tracks = {name = "Orugas", unit = "m/s", base = 3.5, factor = 1.25, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 }
-const MACHINES := ["excavator", "hopper", "tracks"] # desde la etapa 2; lo demás exige tener la excavadora
+const PUSH_SPEED := [3.0, 3.7, 4.5] # m/s con la carretilla, la doble y el carro
+const MACHINES := ["excavator", "excavator_medium", "excavator_large", "hopper", "tracks"] # se venden desde la etapa 2
 ## Se compran por unidades y se colocan donde se quiera. watts es la potencia máxima que da; uses, la que gasta encendido.
 const BUILDABLES := {
 	prop = {name = "Puntal", many = "Puntales", cost = 1.0, growth = 1.0, watts = 0.0, tall = 0.0},
@@ -97,7 +104,7 @@ var money := 0.0
 var parts := 0
 var digs := 0
 var trips := 0
-var levels := {shovel = 0, barrow = 0, wheel = 0, tarp = 0, motor = 0, detector = 0, excavator = 0, hopper = 0, tracks = 0}
+var levels := _no_levels()
 ## Contenedores y objetos: {item, hits, pos}. Con hits > 0 es un contenedor cerrado.
 var loose: Array[Dictionary] = []
 var held_item := "" # vacío: nada en la mano
@@ -117,6 +124,8 @@ var excavator_yaw := 0.0
 var hopper_kg := 0.0 # arena en la tolva
 var breeze := FastNoiseLite.new()
 var battery := 0.0 # julios
+var tool_watts := 0.0 # lo que gasta la última palada a motor, durante tool_left segundos
+var tool_left := 0.0
 var active := 0.0 # segundos hasta considerar quieto al jugador
 var field := SandField.new(stage)
 var sand: PackedByteArray: # comprimida, para guardarla
@@ -133,6 +142,13 @@ func _init() -> void:
 	items.shuffle()
 	for i in CRATE_SPOTS.size():
 		loose.append({item = items[i], hits = HITS_TO_OPEN, pos = CRATE_SPOTS[i]})
+
+
+static func _no_levels() -> Dictionary:
+	var none := {}
+	for id: String in UPGRADES:
+		none[id] = 0
+	return none
 
 
 func to_dict() -> Dictionary:
@@ -210,7 +226,30 @@ func _upgraded(data: Dictionary) -> Dictionary:
 	if data.get("version") == 10 and data.get("levels") is Dictionary: # sin excavadora
 		data = data.merged({version = 11, excavator_pos = excavator_pos, excavator_yaw = excavator_yaw, hopper_kg = hopper_kg,
 			levels = data.levels.merged({excavator = 0, hopper = 0, tracks = 0})}, true)
+	if data.get("version") == 11 and data.get("levels") is Dictionary: # una herramienta tenía muchos niveles; ahora, 3 mejoras y otra mejor
+		var had: Dictionary = data.levels
+		var now := _no_levels()
+		for id: String in had:
+			if id in now: # la rueda ya no existe: cada carretilla tiene su velocidad
+				now[id] = mini(had[id], UPGRADES[id].max)
+		_match_tool(now, "shovel", 4.0 * pow(1.35, had.get("shovel", 0)))
+		_match_tool(now, "barrow", 40.0 * pow(1.4, had.get("barrow", 0)))
+		if had.get("excavator", 0) > 0:
+			_match_tool(now, "excavator", 150.0 * pow(1.45, had.excavator - 1))
+		data = data.merged({version = 12, levels = now}, true)
 	return data
+
+
+## Pone en into la primera herramienta de la línea de id que llega a value, y las anteriores al máximo.
+func _match_tool(into: Dictionary, id: String, value: float) -> void:
+	while true:
+		for level in range(1 if id in FROM_NOTHING else 0, UPGRADES[id].max + 1):
+			into[id] = level
+			if effect(id, level) >= value * 0.99:
+				return
+		id = _next(id)
+		if not id:
+			return
 
 
 ## Vacía si los datos no son válidos.
@@ -224,6 +263,7 @@ func _unpacked(data: PackedByteArray) -> PackedFloat32Array:
 func tick(delta: float) -> String:
 	time += delta
 	active -= delta
+	tool_left -= delta
 	_tick_sky(delta)
 	if active > 0.0: # con el jugador quieto no se carga: nada avanza solo
 		battery = clampf(battery + (power() - _lamps_use()) * delta, 0.0, battery_size())
@@ -404,8 +444,29 @@ func effect(id: String, level: int) -> float:
 	return UPGRADES[id].base * pow(UPGRADES[id].factor, level)
 
 
+## La herramienta que sustituye a id, o vacío.
+func _next(id: String) -> String:
+	for other: String in UPGRADES:
+		if UPGRADES[other].get("replaces") == id:
+			return other
+	return ""
+
+
+## La mejor que se tiene en la línea de id: id misma o la que la sustituyó.
+func best(id: String) -> String:
+	var next := _next(id)
+	return best(next) if next and levels[next] > 0 else id
+
+
+## Efecto actual de la línea de id: stat("shovel") son los kg de la mejor pala.
 func stat(id: String) -> float:
+	id = best(id)
 	return effect(id, levels[id])
+
+
+## Qué lugar ocupa en su línea la herramienta que se usa: 0, 1 o 2.
+func tier(id: String) -> int:
+	return 0 if best(id) == id else 1 + tier(_next(id))
 
 
 ## Kg por palada ahora mismo: mojada, la arena pesa más.
@@ -413,11 +474,16 @@ func shovel_kg() -> float:
 	return stat("shovel") * lerpf(1.0, RAIN_DIG, weather.wet)
 
 
-func battery_size() -> float:
+## Vatios que darían todos los paneles y molinos a plena potencia.
+func power_size() -> float:
 	var total := 0.0
 	for thing in placed:
 		total += BUILDABLES[thing.kind].watts
-	return total * BATTERY_SECONDS
+	return total
+
+
+func battery_size() -> float:
+	return power_size() * BATTERY_SECONDS
 
 
 ## Vatios que da ahora mismo un panel o un molino.
@@ -432,6 +498,28 @@ func power() -> float:
 	for thing in placed:
 		total += watts(thing)
 	return total
+
+
+## Vatios que se están gastando ahora mismo.
+func using() -> float:
+	var total := _lamps_use() + (tool_watts if tool_left > 0.0 else 0.0)
+	for thing in placed:
+		if vibrating(thing):
+			total += BUILDABLES.vibrator.uses
+	return total
+
+
+## Vatios que gasta una herramienta mientras cava, o 0.
+func tool_use(id: String) -> float:
+	if not UPGRADES[id].has("energy"):
+		return 0.0
+	return UPGRADES[id].energy / (DIG_SECONDS / effect(id, maxi(1, levels[id])) if id == "motor" else SCOOP_SECONDS)
+
+
+func _spend(id: String, seconds: float) -> void:
+	battery -= UPGRADES[id].energy
+	tool_watts = tool_use(id)
+	tool_left = seconds + 0.1
 
 
 ## Una lámpara se enciende sola de noche o bajo techo, si queda batería.
@@ -469,7 +557,11 @@ func buried(thing: Dictionary) -> bool:
 
 ## Cuántas veces más rápido se cava ahora mismo: con motor y carga, o a mano.
 func dig_speed() -> float:
-	return stat("motor") if levels.motor > 0 and battery >= DIG_ENERGY else 1.0
+	return stat("motor") if levels.motor > 0 and battery >= UPGRADES.motor.energy else 1.0
+
+
+func push_speed() -> float:
+	return PUSH_SPEED[tier("barrow")]
 
 
 func barrow_full() -> bool:
@@ -486,7 +578,7 @@ func dig(point: Vector3) -> float:
 		return 0.0
 	var kg := _take_out(point, minf(shovel_kg(), stat("barrow") - load_kg))
 	if kg > 0.0 and dig_speed() > 1.0:
-		battery -= DIG_ENERGY
+		_spend("motor", DIG_SECONDS)
 	load_kg += kg
 	return kg
 
@@ -501,24 +593,33 @@ func _take_out(point: Vector3, kg: float) -> float:
 
 # --- Excavadora ---
 
+## Kg que caben: la tolva se mide en paladas de la excavadora que se tenga.
+func hopper_size() -> float:
+	return stat("hopper") * maxf(1.0, stat("excavator"))
+
+
 func hopper_full() -> bool:
-	return hopper_kg >= stat("hopper") - 0.01
+	return hopper_kg >= hopper_size() - 0.01
+
+
+func scoop_energy() -> float:
+	return UPGRADES[best("excavator")].energy
 
 
 ## Una palada de la excavadora a su tolva. Devuelve los kg.
 func scoop(point: Vector3) -> float:
 	if levels.excavator == 0 or hopper_full() or covered(point):
 		return 0.0
-	var kg := _take_out(point, minf(stat("excavator") * lerpf(1.0, RAIN_DIG, weather.wet), stat("hopper") - hopper_kg))
-	if kg > 0.0 and battery >= SCOOP_ENERGY:
-		battery -= SCOOP_ENERGY
+	var kg := _take_out(point, minf(stat("excavator") * lerpf(1.0, RAIN_DIG, weather.wet), hopper_size() - hopper_kg))
+	if kg > 0.0 and battery >= scoop_energy():
+		_spend(best("excavator"), SCOOP_SECONDS)
 	hopper_kg += kg
 	return kg
 
 
 ## Sin batería sigue cavando, pero mucho más despacio: nunca deja al jugador sin poder seguir.
 func scoop_seconds() -> float:
-	return SCOOP_SECONDS if battery >= SCOOP_ENERGY else SCOOP_SECONDS_FLAT
+	return SCOOP_SECONDS if battery >= scoop_energy() else SCOOP_SECONDS_FLAT
 
 
 func excavator_buried() -> bool:
@@ -708,22 +809,36 @@ func cost(id: String) -> float:
 	return UPGRADES[id].cost * pow(UPGRADES[id].growth, levels[id])
 
 
-## Por qué no se vende todavía, o vacío si ya se vende.
-func locked(id: String) -> String:
-	if id in MACHINES and stage < 2:
-		return "En la etapa 2"
-	return "Falta excavadora" if id in ["hopper", "tracks"] and levels.excavator == 0 else ""
+## La herramienta que hay que tener con sus 3 mejoras para comprar id, si falta; o vacío. Lo que ya se tiene no exige nada.
+func missing(id: String) -> String:
+	if id in ["hopper", "tracks"]:
+		return "excavator" if levels.excavator == 0 else ""
+	var before: String = UPGRADES[id].get("replaces", UPGRADES[id].get("needs", ""))
+	return before if before and levels[id] == 0 and levels[before] < UPGRADES[before].max else ""
+
+
+func locked(id: String) -> bool:
+	return id in MACHINES and stage < 2 or missing(id) != ""
+
+
+## Las que ya tienen otra mejor en su lugar no se muestran.
+func outdated(id: String) -> bool:
+	return best(id) != id
+
+
+func parts_cost(id: String) -> int:
+	return UPGRADES[id].parts if levels[id] == 0 else 0
 
 
 func can_buy(id: String) -> bool:
-	return not locked(id) and levels[id] < UPGRADES[id].max and money >= cost(id) and parts >= UPGRADES[id].parts
+	return not locked(id) and levels[id] < UPGRADES[id].max and money >= cost(id) and parts >= parts_cost(id)
 
 
 func buy(id: String) -> bool:
 	if not can_buy(id):
 		return false
 	money -= cost(id)
-	parts -= UPGRADES[id].parts
+	parts -= parts_cost(id)
 	levels[id] += 1
 	if id == "detector":
 		_bury_crates()

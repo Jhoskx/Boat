@@ -49,14 +49,17 @@ static func model(id: String) -> Node3D:
 	var made := Node3D.new()
 	var steel := Color(0.6, 0.63, 0.68)
 	match id:
-		"shovel", "motor":
+		"shovel", "wide_shovel", "motor":
 			var motor := Player.build_shovel(made)
 			motor.visible = id == "motor"
+			Player.blade(made).scale.x = 1.0 if id == "shovel" else Player.WIDE
 			made.rotation = Vector3(0.9, 0.9, 0)
 		"barrow":
-			Barrow.build(made)
-		"wheel":
-			Barrow.build_wheel(made, Vector3.ZERO)
+			return Barrow.build(0)
+		"double_barrow":
+			return Barrow.build(1)
+		"cart":
+			return Barrow.build(2)
 		"tarp":
 			for i in 5: # tela doblada
 				Build.box(made, Vector3(1.2 - i * 0.03, 0.09, 0.9), Vector3(0, i * 0.1, 0), Color(0.2, 0.45, 0.75).darkened(0.12 * (i % 2)))
@@ -72,6 +75,10 @@ static func model(id: String) -> Node3D:
 			Build.box(made, Vector3(0.2, 0.16, 0.28), Vector3(0, 1.12, 0.6), Color(0.95, 0.62, 0.22))
 		"excavator":
 			return Excavator.model()
+		"excavator_medium":
+			return Excavator.model(1)
+		"excavator_large":
+			return Excavator.model(2)
 		"hopper":
 			Excavator.build_hopper(made, Vector3.ZERO)
 			var heap := Build.ball(made, 0.7, Vector3(0, 0.2, 0), Color(0.93, 0.78, 0.5))

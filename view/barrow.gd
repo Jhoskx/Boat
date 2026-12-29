@@ -10,6 +10,8 @@ var state: GameState
 var player: Player
 var body: Interactable
 var heap: MeshInstance3D
+var look: Node3D
+var tier := 0
 
 
 func _init(game_state: GameState, the_player: Player) -> void:
@@ -18,14 +20,27 @@ func _init(game_state: GameState, the_player: Player) -> void:
 	body = Interactable.new(self, Vector3(1.0, 0.9, 1.4), Vector3.ZERO)
 	body.prompt = func() -> String: return "Tienes las manos ocupadas" if player.hands_busy() else "E: empujar la carretilla"
 	body.interact = func() -> void: player.pushing = not player.hands_busy()
-	build(body)
-	heap = Build.ball(body, 0.5, Vector3(0, -0.07, 0), Color(0.93, 0.78, 0.5))
+	_dress()
+
+
+## El modelo de la carretilla que se tenga, y su montón de arena.
+func _dress() -> void:
+	tier = state.tier("barrow")
+	if look:
+		look.queue_free()
+	look = build(tier)
+	body.add_child(look)
+	heap = Build.ball(look, 0.5, Vector3(0, -0.07, 0), Color(0.93, 0.78, 0.5))
 	heap.mesh.is_hemisphere = true
 	heap.mesh.height = 0.5
 
 
-static func build(parent: Node3D) -> void:
-	var green := Color(0.25, 0.5, 0.35)
+## which: carretilla, carretilla doble o carro.
+static func build(which: int) -> Node3D:
+	var parent := Node3D.new()
+	parent.scale = [Vector3.ONE, Vector3(1.25, 1.1, 1.15), Vector3(1.4, 1.25, 1.5)][which]
+	parent.position.y = 0.45 * (parent.scale.y - 1.0) # apoyada en el suelo
+	var green: Color = [Color(0.25, 0.5, 0.35), Color(0.22, 0.42, 0.65), Color(0.8, 0.42, 0.18)][which]
 	var wood := Color(0.55, 0.38, 0.22)
 	Build.box(parent, Vector3(0.9, 0.08, 1.1), Vector3(0, -0.12, 0), green)
 	for x in [-0.45, 0.45]:
@@ -34,7 +49,9 @@ static func build(parent: Node3D) -> void:
 		Build.box(parent, Vector3(0.07, 0.35, 0.07), Vector3(x * 0.8, -0.28, 0.4), wood)
 	for z in [-0.55, 0.55]:
 		Build.box(parent, Vector3(0.96, 0.4, 0.06), Vector3(0, 0.08, z), green)
-	build_wheel(parent, Vector3(0, -0.21, -0.6))
+	for x: float in [[0.0], [-0.3, 0.3], [-0.38, 0.38]][which]:
+		build_wheel(parent, Vector3(x, -0.21, -0.6))
+	return parent
 
 
 static func build_wheel(parent: Node3D, pos: Vector3) -> void:
@@ -56,6 +73,8 @@ func _physics_process(delta: float) -> void:
 
 ## Muestra lo que dicen las reglas.
 func restore() -> void:
+	if tier != state.tier("barrow"):
+		_dress()
 	body.position = state.barrow_pos + Vector3(0, 0.45, 0)
 	body.rotation.y = state.barrow_yaw
 	var fill := state.load_kg / state.stat("barrow")

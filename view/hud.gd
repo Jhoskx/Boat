@@ -67,12 +67,14 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var load_kg := state.hopper_kg if player.driving else state.load_kg
-	var room := state.stat("hopper" if player.driving else "barrow")
+	var room := state.hopper_size() if player.driving else state.stat("barrow")
 	stats.text = "$ %s\nPiezas: %d\n%s: %s de %s" % [money(state.money), state.parts, "Tolva" if player.driving else "Carretilla", weight(load_kg), weight(room)]
 	barrow_bar.value = load_kg / room
 	power.text = ""
 	if state.battery_size() > 0.0:
-		power.text = "Batería: %d %%    Sol: %d %%    Viento: %d %%" % [100.0 * state.battery / state.battery_size(), 100.0 * state.sunlight(), 100.0 * state.wind()]
+		power.text = "Batería: %d %%    Sol: %d %%    Viento: %d %%\nGenera: %d W    Gasta: %d W%s" % [
+			100.0 * state.battery / state.battery_size(), 100.0 * state.sunlight(), 100.0 * state.wind(),
+			roundi(state.power()), roundi(state.using()), "    (en pausa: estás quieto)" if state.active <= 0.0 else ""]
 	if state.levels.detector > 0:
 		var bars := ceili(state.metal_near(player.position) * 8.0)
 		power.text += "\nT: detector  " + ("■".repeat(bars) + "□".repeat(8 - bars) if player.detecting else "apagado")

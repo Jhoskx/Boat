@@ -132,9 +132,13 @@ func _run() -> void:
 	await press(KEY_ESCAPE)
 	check(not main.shop.visible and not paused and not main.menu.visible, "Esc cierra la tienda, sin abrir la pausa")
 	state.money = 200.0
-	for id in ["shovel", "barrow", "wheel", "tarp", "motor"]:
+	await shop("motor")
+	check(state.levels.motor == 0 and main.shop.buttons.motor.text == "Bloqueada", "la pala a motor espera a la ancha")
+	state.levels.merge({shovel = 3, wide_shovel = 4}, true)
+	for id in ["barrow", "tarp", "motor"]:
 		await shop(id)
-	check(state.levels.values() == [1, 1, 1, 1, 1, 0, 0, 0, 0], "se compran las cinco mejoras")
+	check(state.levels.barrow == 1 and state.levels.tarp == 1 and state.levels.motor == 1, "se compran las mejoras")
+	check(not main.shop.buttons.has("shovel"), "la pala sustituida ya no se muestra")
 	for id in ["prop", "panel", "turbine"]:
 		await shop(id)
 	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0}, "se compran puntal, panel y molino")
@@ -158,7 +162,7 @@ func _run() -> void:
 	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
 	check(main.player.selected == "panel", "la rueda pasa por lo que se lleva")
 	await click()
-	check(state.placed.size() == 2 and state.placed[1].kind == "panel" and "Batería" in main.hud.power.text, "se pone el panel, también fuera de la arena")
+	check(state.placed.size() == 2 and state.placed[1].kind == "panel" and "Genera:" in main.hud.power.text and "Gasta:" in main.hud.power.text, "se pone el panel, y se ve lo que genera y gasta")
 	await look(main.placed.get_child(1).global_position, Vector3(0, 0, 2.5))
 	await press(KEY_E)
 	check(state.placed.size() == 1 and state.stock.panel == 1, "E lo recoge")

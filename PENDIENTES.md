@@ -21,6 +21,10 @@ Regla: **al principio nada avanza solo; la automatización se gana y gasta energ
 - [x] Derrumbes que pueden sepultar al jugador, y pagar el 20 % por reaparecer
 - [x] Huellas, y techos finos que se rompen al pisarlos
 - [x] Puntales de madera para sostener túneles
+- [x] Herramientas con 3 mejoras cada una: 3 palas, 3 carretillas y, en la etapa 2, 3 excavadoras
+- [x] Lo que se genera y se gasta de energía, en pantalla y en la tienda
+- [ ] Avisar cuando se cava arena que no cuenta para la etapa
+- [ ] Hallazgos del barco a los 500, 1.000 y 1.500 kg
 - [ ] Más eventos, si estos funcionan: calor, niebla o derrumbes
 - [ ] Que el usuario la juegue y diga qué divierte y qué cansa
 - [ ] Mejorar cómo se siente cavar: arena que vuela a la carretilla, mejores sonidos

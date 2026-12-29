@@ -16,9 +16,9 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Estado actual
 
-- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 5 mejoras, paneles solares, molinos, pala a motor, lámpara, vibrador y detector, kiosko con tienda por categorías, inventario con silueta, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
-- Simulación: 260 a 300 paladas, 27 a 30 viajes, 10 minutos y 1 o 2 eventos de clima; a mano será algo más.
-- Etapa 2: se pasa desde el kiosko, el terreno crece y hay excavadora. Simulación: unos 52 minutos, 570 paladas y 120 viajes. Falta que el usuario la juegue.
+- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 3 palas y 3 carretillas, paneles solares, molinos, pala a motor, lámpara, vibrador y detector, kiosko con tienda por categorías, inventario con silueta, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
+- Simulación: 290 a 330 paladas, 32 a 34 viajes, 11 o 12 minutos, y una compra cada 1 a 3 viajes; a mano es mucho más.
+- Etapa 2: se pasa desde el kiosko, el terreno crece y hay tres excavadoras. Simulación: unos 63 minutos, 560 paladas y 117 viajes. Falta que el usuario la juegue.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
 
@@ -31,7 +31,9 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - La tormenta devuelve del 5 al 12 % de lo quitado, sin tope (el usuario la quiso más fuerte). No toca el dinero, y la lona salva una zona: difícil, pero justo.
 - Modelo y vista, por componentes (decisión del usuario): reglas comprobables sin gráficos y guardado en un solo sitio.
 - La primera palada es de 4 kg y vale 25 centavos (decisiones del usuario): $ 0,0625 por kg.
-- La pala a motor ayuda poco (de 1,15 a 1,5 veces más rápida) y es cara: con 2,6 veces, al usuario se le acababa el juego demasiado pronto.
+- La pala a motor ayuda poco (de 1,15 a 1,5 veces más rápida): con 2,6 veces, al usuario se le acababa el juego demasiado pronto.
+- Cada herramienta tiene 3 mejoras y luego hace falta otra (decisión del usuario, 29-12-2026): el avance se nota poco a poco. En su partida llevaba 284 paladas con la pala sin mejorar porque la tienda no decía qué ganaba con cada compra; ahora muestra el porcentaje.
+- Sin rueda en la tienda (decisión del usuario): la carga mejora cambiando de carretilla, y las piezas son para el carro.
 - Paneles y molinos se colocan donde se quiera, sin límite, y el molino es más caro porque también sirve de noche (decisión del usuario). Cada uno encarece el siguiente.
 - Herramientas de la fase 2 elegidas con el usuario (lista en `PENDIENTES.md`): cada una resuelve un problema distinto, no es otra pala más rápida. La cinta va en la fase 2 porque en la 1 quitaría los viajes, que son casi todo lo que dura.
 - La etapa 2 amplía el mismo sitio en vez de llevar a otro: se conserva el hoyo y se entiende que el barco es enorme. Abajo la arena pesa más por m³ (116 kg, frente a unos 10), para que 498 t sean la cubierta y no un desierto.
@@ -49,7 +51,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Migración de datos
 
-- Formato 11 (con excavadora). Las del 2 al 10 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
+- Formato 12 (3 mejoras por herramienta). Las del 2 al 11 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 

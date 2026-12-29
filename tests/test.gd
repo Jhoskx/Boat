@@ -32,6 +32,7 @@ func _init() -> void:
 	_test_energy()
 	_test_tools()
 	_test_stages()
+	_test_lines()
 	_test_excavator()
 	_simulate_deck()
 	for seed_ in 6:
@@ -42,7 +43,8 @@ func _init() -> void:
 ## Quieto 10 minutos con todo comprado y la duna a medio cavar: nada avanza.
 func _test_idle() -> void:
 	var s := GameState.new()
-	s.levels = {shovel = 7, barrow = 7, wheel = 4, tarp = 4, motor = 4, detector = 3, excavator = 0, hopper = 0, tracks = 0}
+	for id: String in GameState.UPGRADES:
+		s.levels[id] = GameState.UPGRADES[id].max
 	for kind in ["panel", "turbine"]:
 		s.stock[kind] = 1
 		check(s.place(kind, Vector3(12 if kind == "panel" else 9, 0.3, 11), 0.0), "se coloca: " + kind)
@@ -94,7 +96,13 @@ func _test_items() -> void:
 	check(s.money == 9.0 and s.held_item == "", "el sofá se vende")
 	s.held_item = "engine"
 	check(s.dismantle() and s.parts == 3, "el motor da piezas")
-	check(s.buy("wheel") and s.parts == 2 and not s.buy("barrow"), "se compra solo si alcanza")
+	check(s.buy("shovel") and absf(s.money - 6.5) < 0.01 and s.buy("barrow") and not s.buy("shovel"), "se compra solo si alcanza")
+	s.levels.merge({barrow = 3, double_barrow = 4}, true)
+	s.money = 100.0
+	s.parts = 1
+	check(not s.can_buy("cart"), "el carro pide 2 piezas")
+	s.parts = 2
+	check(s.buy("cart") and s.parts == 0 and s.can_buy("cart") and s.push_speed() == 4.5, "y mejorarlo ya no pide más")
 
 
 func _test_save() -> void:
@@ -322,6 +330,7 @@ func _simulate(seed_: int) -> void:
 	var seconds := 0.0
 	var first_buy := 0
 	var saved := 0.0
+	var bought := []
 	var events := 0
 	while not s.stage_done() and s.digs < 1000:
 		s.barrow_pos = _highest(s, false)
@@ -333,7 +342,7 @@ func _simulate(seed_: int) -> void:
 			saved += 0.6 - pause
 			for i in 3:
 				events += _pass(s, pause / 3)
-		var trip := 6.0 + 24.0 / s.stat("wheel")
+		var trip := 6.0 + 24.0 / s.push_speed()
 		seconds += trip
 		for i in int(trip):
 			events += _pass(s, 1.0)
@@ -348,11 +357,12 @@ func _simulate(seed_: int) -> void:
 		ids.erase("detector") # la simulación no busca contenedores
 		ids.sort_custom(func(a: String, b: String) -> bool: return s.cost(a) < s.cost(b))
 		for id: String in ids:
-			if s.buy(id) and first_buy == 0:
-				first_buy = s.trips
+			if s.buy(id):
+				bought.append(s.trips)
+				first_buy = bought[0]
 		if s.levels.motor > 0 and not s.placed and s.buy_buildable("panel"):
 			s.place("panel", Vector3(12, 0.3, 11), 0.0)
-	print("Etapa 1: %d eventos, %d paladas, %d viajes, %.0f min, 1.ª mejora en el viaje %d, niveles %s, $%.0f, el motor ahorra %.0f s" % [events, s.digs, s.trips, seconds / 60, first_buy, s.levels.values(), s.money, saved])
+	print("Etapa 1: %d eventos, %d paladas, %d viajes, %.0f min, 1.ª mejora en el viaje %d, niveles %s, $%.0f, el motor ahorra %.0f s, compras en los viajes %s" % [events, s.digs, s.trips, seconds / 60, first_buy, s.levels.values(), s.money, saved, bought])
 	check(s.digs >= 150 and s.digs <= 350, "la etapa 1 debe costar entre 150 y 350 paladas")
 	check(first_buy <= 2, "la primera mejora llega como mucho en el segundo viaje")
 
@@ -614,6 +624,63 @@ func _test_stages() -> void:
 	check(s.stage_done() and not s.can_advance(), "aún no hay etapa 3")
 
 
+## Cada herramienta tiene 3 mejoras, y después hace falta otra mejor.
+func _test_lines() -> void:
+	for id: String in GameState.UPGRADES:
+		check(GameState.UPGRADES[id].max == (4 if id in GameState.FROM_NOTHING else 3), "3 mejoras: " + id)
+	var s := GameState.new()
+	s.stage = 2
+	s.money = 1.0e6
+	s.parts = 10
+	for line: Array in [["shovel", "wide_shovel"], ["barrow", "double_barrow", "cart"], ["excavator", "excavator_medium", "excavator_large"]]:
+		var last := 0.0
+		for i in line.size():
+			check(s.tier(line[0]) == maxi(0, i - 1), "se usa la mejor que se tiene")
+			while s.can_buy(line[i]):
+				check(i + 1 == line.size() or not s.can_buy(line[i + 1]), "la siguiente exige las 3 mejoras")
+				s.buy(line[i])
+				var now := s.stat(line[0])
+				check(now > last * 1.08 and (last == 0.0 or now < last * 1.6), "%s: cada compra se nota sin saltos (%.1f a %.1f)" % [line[i], last, now])
+				last = now
+	check(s.missing("motor") == "" and GameState.new().missing("motor") == "wide_shovel", "la pala a motor va después de la ancha")
+
+	var old := GameState.new().to_dict()
+	old.version = 11
+	old.levels = {shovel = 0, barrow = 1, wheel = 4, tarp = 0, motor = 2, detector = 0, excavator = 3, hopper = 5, tracks = 4}
+	s = GameState.new()
+	check(s.from_dict(old) and s.stat("shovel") == 4.0 and s.stat("barrow") >= 56.0 and s.levels.motor == 2 and not s.levels.has("wheel") and s.stat("excavator") >= 315.0, "se convierte una partida de la versión 11, sin perder")
+	check(not s.locked("motor"), "lo que ya se tiene se puede seguir mejorando")
+
+	# Cada panel o molino encarece el siguiente, también los ya colocados: no se pueden poner cientos.
+	for kind in ["panel", "turbine"]:
+		s = GameState.new()
+		s.money = 1.0e5
+		var price := s.buildable_cost(kind)
+		for i in 9:
+			s.buy_buildable(kind)
+			check(is_equal_approx(s.buildable_cost(kind), price * 1.5), "sube el precio: " + kind)
+			price = s.buildable_cost(kind)
+		s.place(kind, Vector3(12, 0.3, 11), 0.0)
+		check(is_equal_approx(s.buildable_cost(kind), price) and price > 200.0, "colocarlo no lo abarata")
+
+	# Lo que se gasta y se genera
+	s = GameState.new()
+	s.stock.merge({panel = 1, lamp = 2}, true)
+	s.weather.merge({clouds = 0.0, goal = 0.0, shift = 999.0}, true)
+	s.place("panel", Vector3(12, 0.3, 11), 0.0)
+	check(s.using() == 0.0 and absf(s.power() - 60.0 * s.sunlight()) < 0.01 and s.power_size() == 60.0, "un panel genera según el sol")
+	s.levels.motor = 1
+	s.battery = 1000.0
+	s.dig(_at(s, 2, 5))
+	check(absf(s.using() - s.tool_use("motor")) < 0.01 and s.using() > 400.0, "al cavar a motor se ve el gasto")
+	for i in 60:
+		s.tick(1.0 / 60)
+	check(s.using() == 0.0, "y al parar, deja de gastar")
+	s.time += GameState.DAY_SECONDS / 2
+	s.place("lamp", Vector3(9, 0.3, 11), 0.0)
+	check(s.using() == 5.0 and s.power() == 0.0, "de noche la lámpara gasta y el panel no genera")
+
+
 func _test_excavator() -> void:
 	var s := GameState.new()
 	s.money = 1000.0
@@ -651,10 +718,11 @@ func _simulate_deck() -> void:
 	s.removed = 2000.0
 	s.next_stage()
 	s.money = 10.0
-	s.levels.merge({shovel = 4, barrow = 3, wheel = 3, motor = 1}, true)
+	s.levels.merge({shovel = 3, wide_shovel = 3, barrow = 3, double_barrow = 2}, true)
 	var seconds := 0.0
 	var digs := 0
 	var first := 0.0
+	var bought := []
 	var spots: Array[int] = []
 	for c in s.field.NX * s.field.NZ:
 		var p := s.field.center_of(c)
@@ -663,7 +731,7 @@ func _simulate_deck() -> void:
 	while not s.stage_done() and seconds < 3.0 * 3600:
 		if s.levels.excavator == 0: # con la carretilla
 			s.money += s.stat("barrow") * GameState.PRICE
-			seconds += s.stat("barrow") / s.shovel_kg() * 0.35 + 40.0 / s.stat("wheel") + 6.0
+			seconds += s.stat("barrow") / s.shovel_kg() * 0.35 + 40.0 / s.push_speed() + 6.0
 			first = seconds
 		else:
 			var best := spots[0]
@@ -685,17 +753,19 @@ func _simulate_deck() -> void:
 			s.battery = minf(s.battery_size(), s.battery + s.battery_size() / GameState.BATTERY_SECONDS * 0.45 * way / s.stat("tracks"))
 			s.sell_hopper()
 		for i in 3: # lo más barato primero; un panel si la batería se queda corta
-			if s.levels.excavator > 0 and (s.battery_size() / GameState.BATTERY_SECONDS) < 900.0 and s.money >= s.buildable_cost("panel") and s.buildable_cost("panel") < 0.3 * s.cost("excavator"):
+			if s.levels.excavator > 0 and (s.battery_size() / GameState.BATTERY_SECONDS) < 900.0 and s.money >= s.buildable_cost("panel") and s.buildable_cost("panel") < 10.0 + 0.2 * s.money:
 				s.buy_buildable("panel")
 				s.placed.append({kind = "panel", pos = Vector3(-28 + s.placed.size(), 0, 12), tall = 0.9, yaw = 0.0})
 				s.stock.panel = 0
-			var id: String = GameState.MACHINES.reduce(func(a: String, b: String) -> String: return b if s.levels[b] < GameState.UPGRADES[b].max and (s.levels[a] >= GameState.UPGRADES[a].max or s.cost(b) < s.cost(a)) else a)
-			if s.levels.excavator == 0:
-				id = "excavator"
-			if s.can_buy(id):
+			var id := ""
+			for other: String in GameState.MACHINES:
+				if s.can_buy(other) and (not id or s.cost(other) < s.cost(id)):
+					id = other
+			if id:
 				s.buy(id)
+				bought.append(roundi(seconds / 60))
 				seconds += 4.0
-	print("Etapa 2: excavadora a los %.0f min, %d paladas, %d viajes, %.0f min, niveles %s, %d paneles, $%.0f" % [first / 60, digs, s.trips, seconds / 60, GameState.MACHINES.map(func(id: String) -> int: return s.levels[id]), s.placed.size(), s.money])
+	print("Etapa 2: excavadora a los %.0f min, %d paladas, %d viajes, %.0f min, niveles %s, %d paneles, $%.0f, compras en los minutos %s" % [first / 60, digs, s.trips, seconds / 60, GameState.MACHINES.map(func(id: String) -> int: return s.levels[id]), s.placed.size(), s.money, bought])
 	check(s.stage_done() and seconds > 35 * 60 and seconds < 70 * 60, "la etapa 2 debe durar entre 35 y 70 minutos")
 
 

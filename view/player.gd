@@ -17,7 +17,7 @@ const BURY_SECONDS := 0.8 # con la cabeza bajo la arena
 const CLIMB_SPEED := 1.5 # al salir de la arena que cae encima
 const STEP := 0.45 # m entre pisadas
 const PRINT := 0.075 # m que se hunde cada pisada
-const DIG_SECONDS := 0.35 # entre paladas
+const WIDE := 1.6 # ancho de la hoja de la pala ancha
 
 const RADIUS := 0.35
 const CAB_TALL := 2.75 # subido a la excavadora
@@ -78,12 +78,17 @@ static func build_shovel(parent: Node3D) -> MeshInstance3D:
 	return Build.box(parent, Vector3(0.09, 0.09, 0.16), Vector3(-0.05, 0.1, -0.24), Color(0.85, 0.35, 0.2), false)
 
 
+static func blade(of: Node3D) -> Node3D:
+	return of.get_child(1)
+
+
 func _process(delta: float) -> void:
 	shake = move_toward(shake, 0.0, delta * 0.12)
 	camera.h_offset = randf_range(-shake, shake)
 	camera.v_offset = randf_range(-shake, shake)
 	shovel.visible = not hands_busy() and selected == ""
 	motor.visible = state.levels.motor > 0
+	blade(shovel).scale.x = WIDE if state.tier("shovel") > 0 else 1.0
 
 
 func _physics_process(delta: float) -> void:
@@ -91,7 +96,7 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).normalized()
 	_crouch(delta)
-	var speed := state.stat("tracks") if driving else state.stat("wheel") if pushing else SPEED
+	var speed := state.stat("tracks") if driving else state.push_speed() if pushing else SPEED
 	if capsule.height < STAND - 0.05:
 		speed *= CROUCH_SPEED
 	var dir := basis * Vector3(input.x, 0, input.y)
@@ -294,7 +299,7 @@ func _use_tool() -> void:
 			scooped.emit(cooldown)
 		return
 	var speed := state.dig_speed()
-	cooldown = DIG_SECONDS / speed
+	cooldown = GameState.DIG_SECONDS / speed
 	var point := ray.get_collision_point()
 	blocked = not t.use_tool.call(point)
 	if not blocked:

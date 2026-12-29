@@ -11,13 +11,16 @@ const NAVY := Color(0.1, 0.12, 0.18, 0.97)
 const ROW := Color(0.17, 0.2, 0.28)
 const ORANGE := Color(0.95, 0.62, 0.22)
 const DIM := Color(0.72, 0.75, 0.82)
-const ICON := 84
+const ICON := 80
+const ENERGY := "Energía y luz"
+const GREEN := Color(0.55, 0.9, 0.5)
 const MACHINES := "Máquinas" # se ven desde el principio y se venden desde la etapa 2
 const OBJECTS := "Objetos"
 const NEXT := "Siguiente etapa" # solo se ve al acabar la etapa
 const CATEGORIES := {
-	"Cavar y llevar": ["shovel", "barrow", "wheel", "motor"],
-	"Energía y luz": ["panel", "turbine", "lamp"],
+	"Cavar": ["shovel", "wide_shovel", "motor"],
+	"Llevar": ["barrow", "double_barrow", "cart"],
+	ENERGY: ["panel", "turbine", "lamp"],
 	"Arena y túneles": ["prop", "vibrator", "tarp"],
 	MACHINES: GameState.MACHINES,
 	"Buscar": ["detector"],
@@ -29,19 +32,23 @@ const ABOUT_STAGE := {
 }
 const ABOUT := {
 	shovel = "Más arena en cada palada.",
+	wide_shovel = "Hoja más grande: sustituye a la pala.",
 	barrow = "Menos viajes al kiosko.",
-	wheel = "Empujas la carretilla más rápido.",
+	double_barrow = "Dos ruedas: lleva más y va un 23 % más rápida.",
+	cart = "Lo más grande que se empuja a mano, y lo más rápido.",
 	motor = "Cavas más rápido mientras haya batería.",
 	tarp = "Protege una zona de las tormentas. Se pone con Q.",
 	prop = "Sostiene el techo de un túnel.",
-	panel = "60 W a pleno sol. De noche, nada.",
-	lamp = "Se enciende sola de noche y en los túneles. Gasta 5 W.",
+	panel = "A pleno sol. De noche, nada.",
+	lamp = "Se enciende sola de noche y en los túneles.",
 	vibrator = "Sacude 5 s: tira las cuestas, y también los túneles.",
 	detector = "Pita cerca de lo enterrado. Cada nivel revela 4 contenedores.",
 	excavator = "Se conduce: E para subir, clic para cavar.",
+	excavator_medium = "Brazo más fuerte: sustituye a la pequeña.",
+	excavator_large = "La más grande que cabe en la cubierta.",
 	hopper = "Más arena en la excavadora antes de ir a vender.",
 	tracks = "La excavadora va más rápido.",
-	turbine = "90 W a todo viento, también de noche.",
+	turbine = "A todo viento, también de noche.",
 }
 
 signal stage_requested
@@ -140,6 +147,8 @@ func show_category(name_: String) -> void:
 		list.remove_child(old)
 		old.queue_free()
 	buttons.clear()
+	if category == ENERGY:
+		Ui.label(list, "Ahora generas %d W de %d W posibles y gastas %d W." % [roundi(state.power()), roundi(state.power_size()), roundi(state.using())], 18)
 	for id: String in CATEGORIES[category]:
 		if id in GameState.UPGRADES:
 			_upgrade_row(id)
@@ -153,15 +162,32 @@ func show_category(name_: String) -> void:
 
 
 func _upgrade_row(id: String) -> void:
+	if state.outdated(id):
+		return
 	var data: Dictionary = GameState.UPGRADES[id]
 	var level: int = state.levels[id]
-	var now := _amount(state.stat(id), data.unit) if state.stat(id) > 0.0 else "nada"
+	var first := 1 if id in GameState.FROM_NOTHING else 0 # nivel sin ninguna mejora
+	var title: String = data.name + ("   mejora %d de %d" % [level - first, data.max - first] if level >= first else "")
 	if level >= data.max:
-		_row(id, "%s   nivel %d" % [data.name, level], "%s\nTienes %s." % [ABOUT[id], now], "Al máximo", false, Callable())
+		_row(id, title, "%s\nTienes %s." % [ABOUT[id], _amount(state.stat(id), data.unit)], "Al máximo", false, Callable())
 		return
-	var price := "$ %s" % Hud.money(state.cost(id)) + (" + %d pieza" % data.parts if data.parts else "")
-	_row(id, "%s   nivel %d" % [data.name, level], "%s\n%s  →  %s" % [ABOUT[id], now, _amount(state.effect(id, level + 1), data.unit)],
-		state.locked(id) if state.locked(id) else price, state.can_buy(id), state.buy.bind(id))
+	var missing := state.missing(id)
+	var detail := ""
+	if missing and state.stage > 1 or missing and id not in GameState.MACHINES:
+		detail = "Antes: %s%s." % [GameState.UPGRADES[missing].name.to_lower(), "" if id in ["hopper", "tracks"] else " con sus 3 mejoras"]
+	else:
+		var now := state.stat(data.get("replaces", id)) if level == 0 else state.effect(id, level)
+		var next := state.effect(id, level + 1)
+		detail = "%s  →  %s  (+%d %%)" % [_amount(now, data.unit), _amount(next, data.unit), roundi((next / now - 1.0) * 100)] if now > 0.0 else _amount(next, data.unit)
+	var price := "$ %s" % Hud.money(state.cost(id)) + (" + %d piezas" % state.parts_cost(id) if state.parts_cost(id) else "")
+	if state.locked(id):
+		price = "En la etapa 2" if state.stage < 2 and id in GameState.MACHINES else "Bloqueada"
+	_row(id, title, "%s\n%s" % [ABOUT[id], detail], price, state.can_buy(id), state.buy.bind(id))
+
+
+## Vatios que gasta mientras se usa.
+func _uses(id: String) -> float:
+	return state.tool_use(id) if id in GameState.UPGRADES else GameState.BUILDABLES[id].get("uses", 0.0) if id in GameState.BUILDABLES else 0.0
 
 
 static func _amount(n: float, unit: String) -> String:
@@ -170,7 +196,9 @@ static func _amount(n: float, unit: String) -> String:
 
 func _buildable_row(id: String) -> void:
 	var placed := state.owned(id) - int(state.stock[id])
-	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. Aparece en tu inventario." % [ABOUT[id], state.stock[id], placed],
+	var growth: float = GameState.BUILDABLES[id].growth
+	var note := "El precio sube con cada uno: después, $ %s." % Hud.money(state.buildable_cost(id) * growth) if growth > 1.0 else "Aparece en tu inventario."
+	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. %s" % [ABOUT[id], state.stock[id], placed, note],
 		"$ %s" % Hud.money(state.buildable_cost(id)), state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
 
 
@@ -180,14 +208,14 @@ func _object_rows() -> void:
 		return
 	var item: Dictionary = GameState.ITEMS[state.held_item]
 	_row("sell", item.name, "Véndelo entero.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item, state.held_item)
-	_row("dismantle", "Desmontar", "Las piezas sirven para mejorar la rueda." if item.parts else "De esto no salen piezas.",
+	_row("dismantle", "Desmontar", "Las piezas sirven para comprar el carro." if item.parts else "De esto no salen piezas.",
 		"+ %d piezas" % item.parts, item.parts > 0, state.dismantle, "scrap")
 
 
 ## picture: de qué es la imagen, si no es de id.
 func _row(id: String, title: String, about: String, action: String, enabled: bool, run: Callable, picture := "") -> void:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _box(ROW, 8, 14))
+	panel.add_theme_stylebox_override("panel", _box(ROW, 8, 8))
 	list.add_child(panel)
 	var line := HBoxContainer.new()
 	panel.add_child(line)
@@ -201,7 +229,15 @@ func _row(id: String, title: String, about: String, action: String, enabled: boo
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(texts)
-	Ui.label(texts, title, 22)
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 16)
+	texts.add_child(heading)
+	Ui.label(heading, title, 22)
+	var makes: float = GameState.BUILDABLES[id].watts if id in GameState.BUILDABLES else 0.0
+	var uses := _uses(id)
+	if makes > 0.0 or uses > 0.0:
+		var energy := Ui.label(heading, "Produce hasta %d W" % makes if makes > 0.0 else "Gasta %d W" % roundi(uses), 18)
+		energy.modulate = GREEN if makes > 0.0 else ORANGE
 	Ui.label(texts, about, 16).modulate = DIM
 	var button := Ui.button(line, action, func() -> void:
 		run.call()

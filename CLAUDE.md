@@ -101,7 +101,11 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1 y la cubierta con sus cuestas en la 2; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
 
-Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y no está llena; se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel` (`stat()`). Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
+Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y no está llena; se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel`.
+
+**Cada herramienta tiene 3 mejoras y después hace falta otra mejor** (decisión del usuario). La nueva dice a cuál sustituye con `replaces` y exige tenerla con sus 3 mejoras; `stat("shovel")` da siempre la mejor de esa línea, así que añadir una no obliga a tocar lo demás. Comprar una herramienta es su nivel 1 (`FROM_NOTHING`), por eso su `max` es 4. No hay mejoras de velocidad para la carretilla: cada una tiene la suya (`PUSH_SPEED`).
+
+ Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
 
 La simulación de `test.gd` exige que la etapa 1 cueste entre 100 y 250 paladas. Si cambias costes o cantidades, mira las cifras que imprime.
 
@@ -127,13 +131,13 @@ El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con des
 
 Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su modelo en `placed.gd`, y `CATEGORIES` y `ABOUT` en `shop.gd`.
 
-`tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena, y solo si el jugador ha hecho algo hace poco. Cada palada a motor gasta `DIG_ENERGY`; sin carga se cava a mano, nunca se bloquea. Las lámparas gastan solo donde está oscuro (`lit()`), y un vibrador trabaja `VIBRATOR_SECONDS` cada vez que se clava. Una herramienta nueva que use energía debe seguir ese modelo.
+`tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena, y solo si el jugador ha hecho algo hace poco. Cada palada a motor gasta los julios de `energy` en `UPGRADES`; sin carga se cava a mano, nunca se bloquea. Las lámparas gastan solo donde está oscuro (`lit()`), y un vibrador trabaja `VIBRATOR_SECONDS` cada vez que se clava. Una herramienta nueva que use energía debe seguir ese modelo y sumar en `using()`: la pantalla muestra lo que se genera y se gasta, y la tienda, los vatios de cada cosa.
 
 El detector (T) señala contenedores tapados con `metal_near()`; cada nivel entierra otros `CRATES_PER_DETECTOR`, porque los cinco de la duna se encuentran sin él.
 
 ### Excavadora
 
-Sus tres mejoras (`MACHINES`) se ven siempre en la tienda, pero solo se venden desde la etapa 2 (`locked()` da el motivo), y el nivel 0 de `excavator` es no tenerla. Al subir (`Player.drive()`), el jugador se mueve con ella: cápsula ancha, cámara de la cabina y más alcance; `excavator.gd` solo la dibuja donde esté. `scoop()` llena su tolva sin necesitar la carretilla y gasta `SCOOP_ENERGY`; sin batería va más despacio, no se para. Aparcada, la arena puede enterrarla (`excavator_buried()`): hay que quitársela para subir.
+La excavadora, sus dos sucesoras, la tolva y las orugas (`MACHINES`) se ven siempre en la tienda, pero solo se venden desde la etapa 2 (`locked()` da el motivo), y el nivel 0 de `excavator` es no tenerla. Al subir (`Player.drive()`), el jugador se mueve con ella: cápsula ancha, cámara de la cabina y más alcance; `excavator.gd` solo la dibuja donde esté. `scoop()` llena su tolva sin necesitar la carretilla y gasta `scoop_energy()`; sin batería va más despacio, no se para. Aparcada, la arena puede enterrarla (`excavator_buried()`): hay que quitársela para subir.
 
 `_simulate_deck()` exige que la etapa 2 dure entre 35 y 70 minutos.
 

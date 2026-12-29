@@ -115,7 +115,7 @@ func _prompt() -> String:
 	if player.driving:
 		if state.hopper_full():
 			return "Tolva llena: llévala al kiosko    E: bajar"
-		return "Mantén clic: cavar    E: bajar" + ("    Sin batería: va despacio" if state.battery < GameState.SCOOP_ENERGY else "")
+		return "Mantén clic: cavar    E: bajar" + ("    Sin batería: va despacio" if state.battery < state.scoop_energy() else "")
 	if player.hands_busy():
 		return "Tienes las manos ocupadas"
 	if state.barrow_full():
