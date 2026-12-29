@@ -12,7 +12,11 @@ const Ship = preload("res://view/ship.gd")
 const Loot = preload("res://view/loot.gd")
 const Camp = preload("res://view/camp.gd")
 const PauseMenu = preload("res://view/pause_menu.gd")
+const TitleScreen = preload("res://view/title_screen.gd")
 const AUTOSAVE_SECONDS := 10.0
+
+## Al empezar de nuevo se recarga la escena y se entra directamente al juego.
+static var skip_title := false
 
 var state := GameState.new()
 var settings := Settings.new()
@@ -23,6 +27,7 @@ var ship := Ship.new(state, player, effects)
 var loot := Loot.new(state, player, effects)
 var camp := Camp.new(state, player, effects, ship, hud)
 var menu := PauseMenu.new(settings, player)
+var title := TitleScreen.new(settings)
 var water: MeshInstance3D
 
 
@@ -33,24 +38,27 @@ func _ready() -> void:
 	var loaded := SaveFile.load_into(state)
 	_build_world()
 	# El orden importa: cada fotograma, el campamento actualiza la tensión antes que el jugador y la interfaz.
-	for part: Node in [effects, ship, loot, camp, player, hud, menu]:
+	for part: Node in [effects, ship, loot, camp, player, hud, menu, title]:
 		add_child(part)
 	ship.restore()
 	loot.restore()
 	camp.tugged.connect(_on_tugged)
-	menu.new_game_requested.connect(_new_game)
-	menu.quit_requested.connect(_save_and_quit)
+	menu.title_requested.connect(_save_and.bind(_show_title.bind(true)))
+	menu.quit_requested.connect(_save_and.bind(_quit))
+	title.continue_requested.connect(_play)
+	title.new_game_requested.connect(_new_game)
+	title.quit_requested.connect(_quit)
 	var autosave := Timer.new()
 	autosave.timeout.connect(_save)
 	add_child(autosave)
 	autosave.start(AUTOSAVE_SECONDS)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if loaded == SaveFile.Result.OK:
-		hud.say("Partida cargada.", 4.0)
-	elif loaded == SaveFile.Result.DAMAGED:
-		hud.say("No se pudo leer la partida guardada. La aparté y empiezas una nueva.", 12.0)
-	else:
+	if skip_title:
+		skip_title = false
+		_play()
 		hud.say("Un carguero bloquea el canal. Tienes una pala y dos cuerdas.\nCava la arena de la proa, engancha los cables y tira de la palanca.", 12.0)
+	else:
+		_show_title(loaded == SaveFile.Result.OK,
+			"No se pudo leer la partida guardada.\nLa aparté y puedes empezar otra." if loaded == SaveFile.Result.DAMAGED else "")
 
 
 func _process(delta: float) -> void:
@@ -60,8 +68,28 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_save()
-		get_tree().quit()
+		if not title.visible: # en la pantalla principal ya está guardada, o aún no hay partida
+			_save()
+		_quit()
+
+
+func _show_title(has_game: bool, warning := "") -> void:
+	menu.visible = false
+	menu.set_process_unhandled_input(false)
+	hud.visible = false
+	player.visible = false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	title.open(Hud.length(state.distance) if has_game else "", warning)
+
+
+func _play() -> void:
+	title.visible = false
+	menu.set_process_unhandled_input(true)
+	hud.visible = true
+	player.visible = true
+	player.camera.make_current()
+	menu.close()
 
 
 func _save() -> bool:
@@ -71,20 +99,25 @@ func _save() -> bool:
 	return ok
 
 
-func _save_and_quit() -> void:
-	settings.save_file()
+## Guarda y sigue con la acción. Si falla, vuelve al juego para que se vea el aviso.
+func _save_and(action: Callable) -> void:
 	if _save():
-		get_tree().quit()
+		action.call()
 	else:
-		menu.close() # para que se vea el aviso
+		menu.close()
+
+
+func _quit() -> void:
+	settings.save_file()
+	get_tree().quit()
 
 
 func _new_game() -> void:
 	settings.save_file()
 	if not SaveFile.erase():
-		menu.close()
-		hud.say("No se pudo borrar la partida guardada.", 8.0)
+		_show_title(true, "No se pudo borrar la partida guardada.")
 		return
+	skip_title = true
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 

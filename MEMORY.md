@@ -7,8 +7,8 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 - Prototipo jugable de 0 a 10 m: cavar, enganchar cables, esperar la marea, tirar, abrir contenedores, vender o desmontar, y mejorar.
 - Duración simulada: 24 a 26 tirones, unos 40 minutos. Los 5 primeros tirones suman unos 84 cm.
 - Pasos 0 y 1 de `PENDIENTES.md` terminados; falta que el usuario pruebe el paso 1.
-- La partida se guarda sola; menú de pausa con Esc.
-- Git: rama `main`, origen `https://github.com/Jhoskx/Boat.git`.
+- Pantalla principal (pedida por el usuario), pausa con Esc y guardado automático.
+- Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`.
 
 ## Decisiones (y por qué)
 
@@ -18,6 +18,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 - Contenedores y objetos viven en el modelo, no solo en la escena: si no, se perderían al guardar.
 - Objetos y mejoras con identificador de texto: reordenarlos no estropeará las partidas guardadas.
 - Comienzo más rápido con más fuerza base (4 cm por cable) y mejoras más suaves (+25 % por nivel), para no acortar mucho la partida.
+- Partida nueva solo está en la pantalla principal, con confirmación; la pausa lleva hasta ella.
 - Pausar mientras se tensa cancela el tirón: soltar E en pausa no debe darlo.
 - Primero que cavar y tirar se sienta bien; después, máquinas nuevas.
 

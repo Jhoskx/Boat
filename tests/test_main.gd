@@ -32,7 +32,7 @@ func _run() -> void:
 	SaveFile.path = "user://prueba_partida_%d.save" % OS.get_process_id()
 	Settings.path = "user://prueba_ajustes_%d.cfg" % OS.get_process_id()
 	clean()
-	await start_game()
+	await check_empty_title()
 	var state = main.state
 	state.rng.seed = 1
 
@@ -105,6 +105,17 @@ func start_game() -> void:
 	await wait(0.3)
 
 
+func check_empty_title() -> void:
+	await start_game()
+	check(main.title.visible and paused and not main.title.continue_button.visible, "sin partida, la pantalla principal no ofrece continuar")
+	await press(KEY_ESCAPE)
+	check(main.title.visible and not main.menu.visible, "Esc no abre la pausa en la pantalla principal")
+	main.title.new_button.pressed.emit()
+	await wait(0.4)
+	main = current_scene
+	check(not main.title.visible and not paused and main.player.camera.current, "Partida nueva entra al juego")
+
+
 func clean() -> void:
 	for path in [SaveFile.path, Settings.path]:
 		DirAccess.remove_absolute(path)
@@ -116,6 +127,13 @@ func check_save_and_reload() -> void:
 	check(main._save(), "se guarda la partida")
 	main.free()
 	await start_game()
+	var time: float = main.state.time
+	check(main.title.visible and main.title.continue_button.visible, "con partida, se puede continuar")
+	await wait(0.3)
+	check(main.state.time == time, "la pantalla principal detiene la marea")
+	main.title.continue_button.pressed.emit()
+	await wait(0.2)
+	check(not paused and main.hud.visible, "Continuar entra al juego")
 	check(main.state.distance == distance and is_equal_approx(main.ship.position.z, distance / 100.0), "al volver, el barco sigue en su sitio")
 	check(find(CRATE).size() == 1 and floor_items().size() == 1, "al volver, siguen el contenedor y el objeto")
 
@@ -140,7 +158,13 @@ func check_pause() -> void:
 	check(main.state.tugs == tugs and main.state.attached == [true, true], "pausar al tensar no da un tirón")
 
 	await press(KEY_ESCAPE)
-	main.menu.confirm.confirmed.emit()
+	main.menu.title_requested.emit()
+	await wait(0.2)
+	check(main.title.visible and paused and FileAccess.file_exists(SaveFile.path), "la pausa lleva a la pantalla principal y guarda")
+	main.title.new_button.pressed.emit()
+	await wait(0.1)
+	check(main.title.confirm.visible, "con partida, empezar de nuevo pide confirmación")
+	main.title.confirm.confirmed.emit()
 	await wait(0.4)
 	main = current_scene
 	check(not paused and main.state.distance == 0.0 and main.state.money == 0.0, "partida nueva empieza de cero")

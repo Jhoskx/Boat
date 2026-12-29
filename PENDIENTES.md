@@ -15,7 +15,8 @@ Regla que no cambia: **nada avanza solo**. Cada paso se prueba jugando antes de 
 ## 1. Base sólida
 
 - [x] Guardar y cargar la partida, con número de versión y prueba de ida y vuelta
-- [x] Menú de pausa: continuar, sensibilidad del ratón, volumen, partida nueva y salir
+- [x] Menú de pausa: continuar, sensibilidad del ratón, volumen y salir
+- [x] Pantalla principal: continuar, partida nueva, ajustes y salir
 - [x] Comienzo más rápido: los 5 primeros tirones pasan de unos 24 a 84 cm
 
 ## 2. Que se sienta bien

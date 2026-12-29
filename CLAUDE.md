@@ -42,9 +42,11 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `player.gd`: movimiento, cámara, pala, cable en la mano y tensión de la palanca.
   - `hud.gd`: interfaz, mensajes y formato de números.
   - `effects.gd`: sonidos y polvo.
-  - `pause_menu.gd`: pausa con Esc, ajustes, partida nueva y salir.
+  - `title_screen.gd`: pantalla principal, con continuar, partida nueva, ajustes y salir. El juego está en pausa detrás.
+  - `pause_menu.gd`: pausa con Esc, ajustes, volver a la pantalla principal y salir.
+  - `settings_panel.gd`: sensibilidad y volumen, compartido por las dos anteriores.
 - **Coordinador, `main.gd`** (en la raíz, con `main.tscn`): crea el modelo, las vistas y el escenario, y responde a la señal `tugged` de `camp.gd`.
-- **Apoyo, `support/`**: `build.gd` (mallas y colisiones) e `interactable.gd`.
+- **Apoyo, `support/`**: `build.gd` (mallas y colisiones), `interactable.gd` y `ui.gd` (textos y botones de los menús).
 
 Cada vista recibe en `_init()` lo que necesita. Los scripts se cargan con `preload`, sin `class_name`; evita que dos se carguen mutuamente. `main.tscn` es un nodo vacío y todo se genera por código, sin recursos importados. Cuando haya arte propio, cada vista puede pasar a ser una escena sin tocar el modelo.
 
@@ -76,9 +78,9 @@ Las simulaciones de `test.gd` exigen que llegar a 10 m cueste entre 15 y 35 tiro
 
 ### Guardado
 
-Se guarda cada 10 s, al salir desde el menú y al cerrar la ventana. Un dato nuevo que deba conservarse se añade a `SAVED` en `game_state.gd`; si cambia el formato, sube `SAVE_VERSION` y convierte las partidas viejas en `from_dict()`, porque hoy rechaza cualquier otra versión. Una partida ilegible se aparta como `.danada`.
+Se guarda cada 10 s, al salir o volver a la pantalla principal desde la pausa y al cerrar la ventana. Un dato nuevo que deba conservarse se añade a `SAVED` en `game_state.gd`; si cambia el formato, sube `SAVE_VERSION` y convierte las partidas viejas en `from_dict()`, porque hoy rechaza cualquier otra versión. Una partida ilegible se aparta como `.danada`.
 
-Todo script que abra `main.tscn` debe cambiar antes `SaveFile.path` y `Settings.path`, como hace `test_main.gd`: si no, sobrescribe la partida del jugador.
+Todo script que abra `main.tscn` debe cambiar antes `SaveFile.path` y `Settings.path`, como hace `test_main.gd`: si no, sobrescribe la partida del jugador. El juego abre en la pantalla principal y en pausa: para jugar, llama a `_play()` o pulsa uno de sus botones.
 
 ### Interacción
 
