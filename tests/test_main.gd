@@ -119,19 +119,34 @@ func _run() -> void:
 		await press(KEY_E)
 		check(state.held_item != "", "se recoge un objeto")
 		var dismantle: bool = state.ITEMS[state.held_item].parts > 0
-		await aim(counter("DESMONTAR" if dismantle else "VENDER"), Vector3(0, 0, -2.5))
-		await press(KEY_E)
+		await shop("dismantle" if dismantle else "sell")
 		check(state.held_item == "", "se vende o se desmonta")
 	check(state.parts == 4 and state.money > 35.0, "los objetos dan dinero y piezas")
 
-	state.money = 100.0
-	for text in ["Pala", "Carretilla", "Rueda", "Lona"]:
-		await aim(counter(text), Vector3(0, 0, -2.5))
-		await press(KEY_E)
-	check(state.levels.values() == [1, 1, 1, 1], "se compran las cuatro mejoras")
-	await aim(counter("PUNTAL"), Vector3(0, 0, -2.5))
+	state.money = 0.0
+	await aim(kiosk(), Vector3(0, 0, -2.5))
 	await press(KEY_E)
-	check(state.prop_stock == 1, "se compra un puntal")
+	check(main.shop.visible and paused and main.shop.buttons.shovel.disabled, "E abre la tienda, y sin dinero no se compra")
+	await press(KEY_ESCAPE)
+	check(not main.shop.visible and not paused and not main.menu.visible, "Esc cierra la tienda, sin abrir la pausa")
+	state.money = 200.0
+	for id in ["shovel", "barrow", "wheel", "tarp", "motor"]:
+		await shop(id)
+	check(state.levels.values() == [1, 1, 1, 1, 1], "se compran las cinco mejoras")
+	for id in ["prop", "panel", "turbine"]:
+		await shop(id)
+	check(state.stock == {prop = 1, panel = 1, turbine = 1}, "se compran puntal, panel y molino")
+	await look(Vector3(15, 0, 9), Vector3(0, 0, 3))
+	check("F: poner panel solar    R: cambiar" in main.hud.prompt.text, "al aire libre se ofrecen panel y molino, no el puntal")
+	await press(KEY_R)
+	await press(KEY_F)
+	check(state.placed.size() == 1 and state.placed[0].kind == "turbine", "R cambia y F pone el molino")
+	await look(Vector3(-17.5, 0, 9), Vector3(0, 0, 3))
+	await press(KEY_F)
+	check(state.placed.size() == 2 and state.placed[1].kind == "panel" and main.hud.power.visible, "F pone el panel, también fuera de la arena")
+	await look(main.placed.get_child(1).global_position, Vector3(0, 0, 2.5))
+	await press(KEY_E)
+	check(state.placed.size() == 1 and state.stock.panel == 1, "E lo recoge")
 
 	await check_weather()
 	await check_burial()
@@ -253,7 +268,7 @@ func push_and_sell() -> void:
 	await aim(find(BARROW)[0], Vector3(0, 0, 2.5))
 	await press(KEY_E)
 	check(main.player.pushing, "se empuja la carretilla")
-	await aim(counter("VENDER"), Vector3(0, 0, -2.8))
+	await aim(kiosk(), Vector3(0, 0, -2.8))
 	await press(KEY_E)
 
 
@@ -300,21 +315,22 @@ func check_burial() -> void:
 	check(player.position.y < -2.0 and above > -0.6 and player.position.z > 7.5, "el túnel tiene suelo, pared y techo (%s, arena hasta %.1f)" % [player.position, above])
 	state.barrow_pos = Vector3(9, 0, 12)
 	state.load_kg = 0.0
+	state.battery = state.battery_size()
 	var digs: int = state.digs
 	await click()
-	check(state.digs == digs + 1, "y dentro se puede seguir cavando")
-	state.prop_stock = 1
+	check(state.digs == digs + 1 and state.battery < state.battery_size(), "y dentro se puede seguir cavando, con el motor")
+	state.stock.prop = 1
 	await wait(0.1)
-	check("F: poner un puntal" in main.hud.prompt.text, "dentro se ofrece poner un puntal")
+	check("F: poner puntal" in main.hud.prompt.text, "dentro se ofrece poner un puntal")
 	await press(KEY_F)
-	check(state.props.size() == 1 and state.prop_stock == 0 and main.props.get_child_count() == 1, "F pone un puntal")
-	var prop: Node3D = main.props.get_child(0)
+	check(state.placed.size() == 2 and state.stock.prop == 0 and main.placed.get_child_count() == 2, "F pone un puntal")
+	var prop: Node3D = main.placed.get_child(1)
 	var toward: Vector3 = prop.global_position - player.camera.global_position
 	player.rotation.y = atan2(-toward.x, -toward.z)
 	player.camera.rotation.x = atan2(toward.y, Vector2(toward.x, toward.z).length())
 	await wait(0.1)
 	await press(KEY_E)
-	check(state.props.is_empty() and state.prop_stock == 1, "E lo quita")
+	check(state.placed.size() == 1 and state.stock.prop == 1, "E lo quita")
 	key(KEY_CTRL, false)
 	await wait(0.2)
 	player.respawn()
@@ -328,8 +344,20 @@ func side(target: Node3D) -> Vector3:
 	return Vector3(0, 0, signf(p.z) * 2.5)
 
 
-func counter(text: String) -> Node3D:
-	return find(COUNTER).filter(func(n: Node3D) -> bool: return n.get_meta("label").text.begins_with(text))[0]
+func kiosk() -> Node3D:
+	return find(COUNTER)[0]
+
+
+## Abre la tienda, busca la categoría de id, pulsa su botón y cierra.
+func shop(id: String) -> void:
+	await aim(kiosk(), Vector3(0, 0, -2.5))
+	await press(KEY_E)
+	for category: String in main.shop.CATEGORIES:
+		if id in main.shop.CATEGORIES[category]:
+			main.shop.tabs[category].pressed.emit()
+	if main.shop.buttons.has(id) and not main.shop.buttons[id].disabled:
+		main.shop.buttons[id].pressed.emit()
+	await press(KEY_E)
 
 
 func find(size: Vector3) -> Array:

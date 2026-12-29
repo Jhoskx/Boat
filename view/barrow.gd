@@ -1,5 +1,5 @@
 extends Node3D
-## La carretilla: se llena al cavar cerca y se empuja hasta el puesto de venta.
+## La carretilla: se llena al cavar cerca y se empuja hasta el kiosko.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")

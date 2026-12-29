@@ -25,6 +25,7 @@ func _init() -> void:
 	_test_save()
 	_test_weather()
 	_test_tunnels()
+	_test_energy()
 	for seed_ in 6:
 		_simulate(seed_)
 	quit(1 if failed else 0)
@@ -33,13 +34,17 @@ func _init() -> void:
 ## Quieto 10 minutos con todo comprado y la duna a medio cavar: nada avanza.
 func _test_idle() -> void:
 	var s := GameState.new()
-	s.levels = {shovel = 7, barrow = 7, wheel = 4, tarp = 4}
+	s.levels = {shovel = 7, barrow = 7, wheel = 4, tarp = 4, motor = 4}
+	for kind in ["panel", "turbine"]:
+		s.stock[kind] = 1
+		check(s.place(kind, Vector3(12 if kind == "panel" else 9, 0.3, 11), 0.0), "se coloca: " + kind)
 	s.digs = 100 # con los eventos ya permitidos
 	s.dig(_at(s, 1, 5))
 	var before := s.to_dict()
 	var kg := s.field.total_kg()
 	for i in 600:
 		check(s.tick(1.0) == "", "quieto no empieza ningún evento")
+	check(s.battery == before.battery, "quieto tampoco se carga la batería")
 	check(s.removed == before.removed and s.money == 0.0 and s.parts == 0 and s.load_kg == before.load_kg, "quieto 10 min no debe dar nada")
 	check(absf(s.field.total_kg() - kg) < 0.1, "desmoronarse no crea ni quita arena")
 	check(not s.field.moving(), "la arena acaba quieta")
@@ -100,7 +105,7 @@ func _test_save() -> void:
 	var copy := GameState.new()
 	check(SaveFile.load_into(copy) == SaveFile.Result.OK and copy.to_dict() == s.to_dict(), "la partida cargada es igual a la guardada")
 
-	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {props = [{pos = 3}]}]:
+	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {placed = [{pos = 3}]}, {stock = {prop = 1}}]:
 		var data := s.to_dict()
 		data.merge(change, true)
 		var fresh := GameState.new()
@@ -130,10 +135,25 @@ func _test_save() -> void:
 
 	var five := s.to_dict().duplicate(true)
 	five.version = 5
-	five.erase("props")
-	five.erase("prop_stock")
+	five.erase("placed")
+	five.erase("stock")
+	five.erase("battery")
+	five.levels.erase("motor")
+	var six := five.duplicate(true)
+	six.version = 6
+	six.props = []
+	six.prop_stock = 2
 	copy = GameState.new()
-	check(copy.from_dict(five) and copy.sand == s.sand and copy.props.is_empty(), "se convierte una partida de la versión 5")
+	check(copy.from_dict(six) and copy.stock.prop == 2 and copy.levels.motor == 0, "se convierte una partida de la versión 6")
+	var seven := six.duplicate(true)
+	seven.version = 7
+	seven.battery = 5.0
+	seven.levels.merge({panel = 3, motor = 2})
+	seven.props = [{pos = Vector3(9, -2, 9), tall = 1.2, yaw = 0.0}]
+	copy = GameState.new()
+	check(copy.from_dict(seven) and copy.stock.panel == 3 and copy.levels.motor == 2 and not copy.levels.has("panel") and copy.placed[0].kind == "prop", "se convierte una partida de la versión 7: el panel fijo pasa a paneles sueltos")
+	copy = GameState.new()
+	check(copy.from_dict(five) and copy.sand == s.sand and copy.placed.is_empty(), "se convierte una partida de la versión 5")
 
 	_write(func(file: FileAccess) -> void: file.store_var({version = 1, distance = 15.6}))
 	check(SaveFile.load_into(GameState.new()) == SaveFile.Result.OUTDATED, "se reconoce una partida de la versión anterior")
@@ -274,13 +294,18 @@ func _simulate(seed_: int) -> void:
 	var s := GameState.new()
 	var seconds := 0.0
 	var first_buy := 0
+	var saved := 0.0
 	var events := 0
 	while not s.stage_done() and s.digs < 1000:
 		s.barrow_pos = _highest(s, false)
-		while not s.barrow_full() and s.dig(_highest(s, true)) > 0.5:
-			seconds += 0.6
+		while not s.barrow_full():
+			var pause := 0.25 + 0.35 / s.dig_speed() # apuntar y cavar
+			if s.dig(_highest(s, true)) <= 0.5:
+				break
+			seconds += pause
+			saved += 0.6 - pause
 			for i in 3:
-				events += _pass(s, 0.2)
+				events += _pass(s, pause / 3)
 		var trip := 6.0 + 24.0 / s.stat("wheel")
 		seconds += trip
 		for i in int(trip):
@@ -297,7 +322,9 @@ func _simulate(seed_: int) -> void:
 		for id: String in ids:
 			if s.buy(id) and first_buy == 0:
 				first_buy = s.trips
-	print("Etapa 1: %d eventos, %d paladas, %d viajes, %.0f min, 1.ª mejora en el viaje %d, niveles %s, $%.0f" % [events, s.digs, s.trips, seconds / 60, first_buy, s.levels.values(), s.money])
+		if s.levels.motor > 0 and not s.placed and s.buy_buildable("panel"):
+			s.place("panel", Vector3(12, 0.3, 11), 0.0)
+	print("Etapa 1: %d eventos, %d paladas, %d viajes, %.0f min, 1.ª mejora en el viaje %d, niveles %s, $%.0f, el motor ahorra %.0f s" % [events, s.digs, s.trips, seconds / 60, first_buy, s.levels.values(), s.money, saved])
 	check(s.digs >= 150 and s.digs <= 350, "la etapa 1 debe costar entre 150 y 350 paladas")
 	check(first_buy <= 2, "la primera mejora llega como mucho en el segundo viaje")
 
@@ -332,28 +359,28 @@ func _test_tunnels() -> void:
 
 	# Puntales: el mismo túnel, al secarse, aguanta. Sin ellos, cae.
 	s = GameState.new()
-	check(not s.buy_prop(), "sin dinero no hay puntales")
+	check(not s.buy_buildable("prop"), "sin dinero no hay puntales")
 	s.money = 5.0
 	for i in 5:
-		s.buy_prop()
-	check(s.money == 0.0 and s.prop_stock == 5, "se compran cinco puntales")
-	check(not s.place_prop(Vector3(9, 0.5, 9), 0.0) and s.prop_stock == 5, "al aire libre no se ponen")
+		s.buy_buildable("prop")
+	check(s.money == 0.0 and s.stock.prop == 5, "se compran cinco puntales")
+	check(not s.place("prop", Vector3(9, 0.5, 9), 0.0) and s.stock.prop == 5, "al aire libre no se ponen")
 	s.field.wetness = 1.0
 	_tunnel(s, 4)
 	for i in 5:
-		check(s.place_prop(Vector3(8.0 + i * 0.85, -2, 9), 0.0), "cabe un puntal")
-	check(not s.place_prop(Vector3(8.1, -2, 9), 0.0), "no se ponen dos juntos ni sin tenerlos")
+		check(s.place("prop", Vector3(8.0 + i * 0.85, -2, 9), 0.0), "cabe un puntal")
+	check(not s.place("prop", Vector3(8.1, -2, 9), 0.0), "no se ponen dos juntos ni sin tenerlos")
 	s.field.wetness = 0.0
 	for i in 1500:
 		s.field.settle()
 	check(_open(s) == 5, "con puntales, el túnel seco aguanta (%d de 5 tramos)" % _open(s))
 	var copy := GameState.new()
-	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.props.size() == 5 and copy.field.posts == s.field.posts, "los puntales se guardan y siguen sosteniendo")
-	while s.props:
-		s.take_prop(s.props[0])
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.placed.size() == 5 and copy.field.posts == s.field.posts, "los puntales se guardan y siguen sosteniendo")
+	while s.placed:
+		s.take(s.placed[0])
 	for i in 1500:
 		s.field.settle()
-	check(s.prop_stock == 5 and _open(s) < 5, "al quitarlos se derrumba (%d de 5 tramos)" % _open(s))
+	check(s.stock.prop == 5 and _open(s) < 5, "al quitarlos se derrumba (%d de 5 tramos)" % _open(s))
 
 	# Pisadas
 	s = GameState.new()
@@ -385,6 +412,53 @@ func _test_tunnels() -> void:
 	check(is_equal_approx(s.rescue(), 10.0) and is_equal_approx(s.money, 40.0), "reaparecer cuesta el 20 %")
 	s.money = 0.0
 	check(s.rescue() == 0.0 and s.money == 0.0, "sin dinero, reaparecer es gratis")
+
+
+func _test_energy() -> void:
+	var s := GameState.new()
+	s.time = (0.5 - GameState.START_HOUR) * GameState.DAY_SECONDS # mediodía
+	s.weather.clouds = 0.0
+	s.weather.goal = 0.0
+	s.weather.shift = 999.0
+	s.levels.barrow = 7
+	check(s.dig_speed() == 1.0 and s.battery_size() == 0.0, "al empezar no hay energía")
+	s.levels.motor = 1
+	check(s.dig_speed() == 1.0, "sin energía, la pala a motor va a mano")
+	s.money = 100.0
+	check(s.buildable_cost("turbine") > s.buildable_cost("panel") * 2, "el molino es más caro que el panel")
+	check(s.buy_buildable("panel") and s.buy_buildable("panel") and s.money < 86.0, "se compran varios paneles, cada vez más caros")
+	check(s.place("panel", Vector3(9, 0.3, 11), 0.0) and not s.place("panel", Vector3(9.5, 0.3, 11), 0.0), "no caben dos en el mismo sitio")
+	check(s.place("panel", Vector3(-17, 0.3, 5), 0.0), "también fuera de la arena que se cava")
+	for i in 100:
+		s.touch()
+		s.tick(0.1)
+	check(absf(s.battery - 1200.0) < 20.0, "a pleno sol, dos paneles de 60 W dan 1.200 J en 10 s (%.0f)" % s.battery)
+	check(s.dig_speed() == 1.15, "con carga cava más rápido")
+	var digs := 0
+	while s.dig_speed() > 1.0:
+		s.dig(_at(s, 2, 5))
+		digs += 1
+	check(digs in [7, 8] and s.battery >= 0.0 and s.dig(_at(s, 2, 5)) > 3.9, "gasta en cada palada y, sin carga, se sigue a mano")
+	for i in 100:
+		s.touch()
+		s.tick(1.0)
+	check(is_equal_approx(s.battery, s.battery_size()), "la batería tiene un tope")
+	s.field.pile(Vector3(9, 0, 11), 60.0, Vector3.ZERO, 0.0)
+	check(s.watts(s.placed[0]) == 0.0 and s.power() > 0.0, "un panel tapado por la arena no da energía")
+
+	# De noche solo sirve el molino, y el viento va y viene.
+	s.time += GameState.DAY_SECONDS / 2
+	check(s.power() == 0.0, "de noche los paneles no dan nada")
+	s.stock.turbine = 1
+	check(s.place("turbine", Vector3(12, 0.3, 11), 0.0), "se coloca un molino")
+	var winds: Array[float] = []
+	for i in 600:
+		s.time += 1.0
+		winds.append(s.wind())
+	print("Viento en 10 minutos: de %.2f a %.2f, media %.2f" % [winds.min(), winds.max(), winds.reduce(func(a: float, b: float) -> float: return a + b) / 600])
+	check(winds.max() - winds.min() > 0.25, "el viento cambia")
+	s._start_weather("storm")
+	check(s.wind() == 1.0 and s.watts(s.placed[2]) == 90.0, "en la tormenta el molino da el máximo")
 
 
 ## Cava por x, de lado a lado width palas. Devuelve los kg.

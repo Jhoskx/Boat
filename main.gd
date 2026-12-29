@@ -12,10 +12,11 @@ const Ship = preload("res://view/ship.gd")
 const Sand = preload("res://view/sand.gd")
 const Barrow = preload("res://view/barrow.gd")
 const Loot = preload("res://view/loot.gd")
+const Shop = preload("res://view/shop.gd")
 const Camp = preload("res://view/camp.gd")
 const Grains = preload("res://view/grains.gd")
 const Tarp = preload("res://view/tarp.gd")
-const Props = preload("res://view/props.gd")
+const Placed = preload("res://view/placed.gd")
 const Weather = preload("res://view/weather.gd")
 const PauseMenu = preload("res://view/pause_menu.gd")
 const TitleScreen = preload("res://view/title_screen.gd")
@@ -38,9 +39,10 @@ var grains := Grains.new(state)
 var sand := Sand.new(state, player, effects, grains)
 var barrow := Barrow.new(state, player)
 var loot := Loot.new(state, player, effects)
-var camp := Camp.new(state, player, effects, hud)
+var shop := Shop.new(state, player, effects)
+var camp := Camp.new(state, player, effects, hud, shop)
 var tarp := Tarp.new(state)
-var props := Props.new(state, player, effects)
+var placed := Placed.new(state, player, effects)
 var weather := Weather.new(state, player, effects)
 var menu := PauseMenu.new(settings, player)
 var title := TitleScreen.new(settings)
@@ -52,7 +54,7 @@ func _ready() -> void:
 	settings.load_file()
 	var loaded := SaveFile.load_into(state)
 	_build_world()
-	for part: Node in [effects, ship, grains, sand, tarp, props, weather, loot, camp, player, barrow, hud, menu, title]:
+	for part: Node in [effects, ship, grains, sand, tarp, placed, weather, loot, camp, player, barrow, hud, shop, menu, title]:
 		add_child(part)
 	was_done = state.stage_done()
 	loot.restore()
@@ -71,7 +73,7 @@ func _ready() -> void:
 	if skip_title:
 		skip_title = false
 		_play()
-		hud.say("Bajo esta duna hay un carguero entero. Tienes una pala.\nCava junto a la carretilla y llévala a VENDER cuando se llene.", 12.0)
+		hud.say("Bajo esta duna hay un carguero entero. Tienes una pala.\nCava junto a la carretilla y llévala al kiosko cuando se llene.", 12.0)
 	else:
 		_show_title(loaded == SaveFile.Result.OK, WARNINGS.get(loaded, ""))
 
@@ -82,7 +84,7 @@ func _physics_process(delta: float) -> void:
 		"rain_over":
 			hud.say("Dejó de llover: la arena se seca y vuelve a desmoronarse.", 4.0)
 		"warning":
-			hud.say("¡Viene una tormenta! " + ("Pon la lona con Q sobre lo que quieras salvar." if state.levels.tarp > 0 else "Con una lona podrías cubrir tu hoyo: se vende en los puestos."), 8.0)
+			hud.say("¡Viene una tormenta! " + ("Pon la lona con Q sobre lo que quieras salvar." if state.levels.tarp > 0 else "Con una lona podrías cubrir tu hoyo: se vende en el kiosko."), 8.0)
 		"storm_over":
 			var found := state.loose.size() > crates
 			if found:

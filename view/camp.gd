@@ -1,5 +1,5 @@
 extends Node3D
-## Campamento: los puestos de venta, desguace y mejoras.
+## Campamento: el kiosko, donde se vende la arena y se abre la tienda.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
@@ -7,111 +7,75 @@ const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
 const Hud = preload("res://view/hud.gd")
-const Z := 20.0
+const Shop = preload("res://view/shop.gd")
+const PLACE := Vector3(0, 1.4, 20)
 
 var state: GameState
 var player: Player
 var effects: Effects
 var hud: Hud
-var props_sign: Label3D
-var signs := {} # id de mejora -> Label3D
+var shop: Shop
 
 
-func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_hud: Hud) -> void:
+func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_hud: Hud, the_shop: Shop) -> void:
 	state = game_state
 	player = the_player
 	effects = the_effects
 	hud = the_hud
-	_counter("VENDER\narena y objetos", 0.0, Color(0.3, 0.65, 0.4), _sell_prompt, _sell).works_pushing = true
-	_counter("DESMONTAR\nchatarra y motores\ndan piezas", 4.0, Color(0.35, 0.45, 0.65), _dismantle_prompt, _dismantle)
-	props_sign = _counter("PUNTAL\nsostiene un túnel\n$ %s" % Hud.money(GameState.PROP_PRICE), 7.6, Color(0.6, 0.42, 0.24), _prop_prompt, _buy_prop).get_meta("label")
-	var x := -4.0
-	for id: String in GameState.UPGRADES:
-		signs[id] = _counter("", x, Color(0.9, 0.6, 0.2), _buy_prompt.bind(id), _buy.bind(id)).get_meta("label")
-		x -= 3.6
+	shop = the_shop
+	var kiosk := Interactable.new(self, Vector3(3.2, 2.8, 0.9), PLACE)
+	kiosk.rotation.y = PI
+	kiosk.prompt = _prompt
+	kiosk.interact = _use
+	kiosk.works_pushing = true
+	_build_kiosk(kiosk)
 
 
-func _process(_delta: float) -> void:
-	props_sign.modulate = Color.WHITE if state.money >= GameState.PROP_PRICE else Color(0.6, 0.62, 0.68)
-	for id: String in signs:
-		var u: Dictionary = GameState.UPGRADES[id]
-		var level: int = state.levels[id]
-		var text := "%s  nv. %d\n%s %s" % [u.name, level, Hud.decimal(state.stat(id)), u.unit]
-		if level >= u.max:
-			text += "\nAL MÁXIMO"
-		else:
-			text += " → %s %s\n$ %s%s" % [Hud.decimal(state.effect(id, level + 1)), u.unit, Hud.money(state.cost(id)), "  y  1 pieza" if u.parts else ""]
-		signs[id].text = text
-		signs[id].modulate = Color.WHITE if state.can_buy(id) else Color(0.6, 0.62, 0.68)
-
-
-func _sell() -> void:
-	if state.held_item:
-		var item: Dictionary = GameState.ITEMS[state.held_item]
-		state.sell_item()
-		hud.say("Vendido: %s  +$ %s" % [item.name, Hud.money(item.value)], 3.0)
-		effects.play("coin")
-	elif player.pushing and state.load_kg > 0.0:
+## Con la carretilla se vende la arena sin abrir nada; si no, se abre la tienda.
+func _use() -> void:
+	if not player.pushing:
+		shop.open()
+	elif state.load_kg > 0.0:
 		var kg := state.load_kg
 		hud.say("Vendidos %s de arena  +$ %s" % [Hud.weight(kg), Hud.money(state.sell_sand())], 3.0)
 		effects.play("coin")
 
 
-func _sell_prompt() -> String:
-	if state.held_item:
-		return "E: vender por $ %s" % Hud.money(GameState.ITEMS[state.held_item].value)
+func _prompt() -> String:
 	if player.pushing:
 		return "E: vender la arena por $ %s" % Hud.money(state.load_kg * GameState.PRICE) if state.load_kg > 0.0 else "La carretilla está vacía"
-	return "Trae la carretilla o un objeto"
+	return "E: vender o desmontar lo que llevas" if state.held_item else "E: abrir la tienda"
 
 
-func _dismantle() -> void:
-	var item := state.held_item
-	if state.dismantle():
-		hud.say("%s desmontado: +%d piezas" % [GameState.ITEMS[item].name, GameState.ITEMS[item].parts], 3.0)
-		effects.play("clang")
-
-
-func _dismantle_prompt() -> String:
-	if not state.held_item:
-		return "Trae chatarra o motores"
-	var parts: int = GameState.ITEMS[state.held_item].parts
-	return "E: desmontar por %d piezas" % parts if parts else "De esto no salen piezas: véndelo"
-
-
-func _buy(id: String) -> void:
-	if state.buy(id):
-		effects.play("coin")
-
-
-func _buy_prompt(id: String) -> String:
-	if state.levels[id] >= GameState.UPGRADES[id].max:
-		return "Ya está al máximo"
-	return "E: comprar" if state.can_buy(id) else "Te falta dinero o piezas"
-
-
-func _buy_prop() -> void:
-	if state.buy_prop():
-		effects.play("coin")
-		hud.say("Tienes %d. Dentro de un túnel, F lo pone y E lo quita." % state.prop_stock, 4.0)
-
-
-func _prop_prompt() -> String:
-	return "E: comprar" if state.money >= GameState.PROP_PRICE else "Te falta dinero"
-
-
-func _counter(text: String, x: float, color: Color, prompt: Callable, interact: Callable) -> Interactable:
-	var body := Interactable.new(self, Vector3(3.2, 2.8, 0.9), Vector3(x, 1.4, Z))
-	body.prompt = prompt
-	body.interact = interact
-	body.rotation.y = PI
-	Build.box(body, Vector3(3.0, 1.0, 0.9), Vector3(0, -0.9, 0), color)
-	Build.box(body, Vector3(3.2, 1.6, 0.12), Vector3(0, 0.6, -0.3), Color(0.15, 0.18, 0.25))
+## Caseta con toldo, balanza y montones de arena. El cartel va encima del toldo.
+func _build_kiosk(body: Interactable) -> void:
+	var wood := Color(0.55, 0.38, 0.22)
+	Build.box(body, Vector3(3.0, 1.0, 0.9), Vector3(0, -0.9, 0), Color(0.72, 0.5, 0.3))
+	for i in 7: # tablas
+		Build.box(body, Vector3(0.38, 0.92, 0.04), Vector3((i - 3) * 0.42, -0.9, 0.46), Color(0.72, 0.5, 0.3).darkened(0.08 * (i % 2)), false)
+	Build.box(body, Vector3(3.0, 1.1, 0.12), Vector3(0, 2.02, 0.1), Color(0.15, 0.18, 0.25)) # cartel
 	var label := Label3D.new()
-	label.text = text
+	label.text = "KIOSKO\ncompra y venta"
 	label.font_size = 44
 	label.pixel_size = 0.005
-	label.position = Vector3(0, 0.6, -0.2)
+	label.position = Vector3(0, 2.02, 0.2)
 	body.add_child(label)
-	body.set_meta("label", label)
-	return body
+	Build.box(body, Vector3(3.6, 2.9, 0.12), Vector3(0, 0.05, -1.6), Color(0.86, 0.76, 0.58)) # fondo
+	for x in [-1.75, 1.75]:
+		Build.box(body, Vector3(0.12, 2.9, 1.6), Vector3(x, 0.05, -0.8), Color(0.8, 0.68, 0.5))
+		Build.box(body, Vector3(0.14, 2.7, 0.14), Vector3(x, -0.05, 0.9), wood)
+	Build.box(body, Vector3(3.3, 0.1, 1.15), Vector3(0, -0.36, 0.05), wood) # mostrador
+	var awning := Node3D.new()
+	awning.position = Vector3(0, 1.5, -0.25)
+	awning.rotation.x = 0.16
+	body.add_child(awning)
+	for i in 8:
+		Build.box(awning, Vector3(0.5, 0.08, 2.9), Vector3((i - 3.5) * 0.5, 0, 0), Color(0.85, 0.3, 0.25) if i % 2 else Color(0.95, 0.93, 0.88), false)
+	# Balanza
+	Build.box(body, Vector3(0.5, 0.14, 0.4), Vector3(-0.9, -0.24, 0.1), Color(0.35, 0.4, 0.45))
+	Build.box(body, Vector3(0.08, 0.5, 0.08), Vector3(-0.9, 0.05, 0.0), Color(0.35, 0.4, 0.45))
+	Build.box(body, Vector3(0.7, 0.05, 0.4), Vector3(-0.9, 0.3, 0.1), Color(0.75, 0.77, 0.8))
+	# Arena en venta
+	for i in 3:
+		var heap := Build.ball(body, 0.26, Vector3(0.1 + i * 0.6, -0.31, 0.1), Color(0.93, 0.78, 0.5))
+		heap.scale.y = 0.8 + i * 0.25

@@ -99,9 +99,12 @@ func _tell_news() -> void:
 
 
 func _dig(point: Vector3) -> bool:
+	var powered := state.dig_speed() > 1.0
 	if state.dig(point) == 0.0:
 		return false
 	effects.play("dig")
+	if powered:
+		effects.play("motor")
 	if state.weather.wet < Grains.WET: # mojada no levanta polvo
 		effects.burst(point, COLOR)
 	grains.throw(point)
@@ -112,7 +115,7 @@ func _prompt() -> String:
 	if player.hands_busy():
 		return "Tienes las manos ocupadas"
 	if state.barrow_full():
-		return "Carretilla llena: llévala a VENDER"
+		return "Carretilla llena: llévala al kiosko"
 	if not state.barrow_near(player.ray.get_collision_point()):
 		return "Acerca la carretilla para cavar aquí"
 	return "Mantén clic: cavar" + ("    Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else "")

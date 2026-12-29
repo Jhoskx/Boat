@@ -16,15 +16,15 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Estado actual
 
-- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 4 mejoras, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
-- Simulación: 230 a 300 paladas, 24 a 28 viajes, 9 minutos y 1 o 2 eventos de clima; a mano será algo más.
+- Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 5 mejoras, paneles solares, molinos y pala a motor, kiosko con tienda por categorías, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
+- Simulación: 260 a 300 paladas, 27 a 30 viajes, 10 minutos y 1 o 2 eventos de clima; a mano será algo más.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
 
 ## Decisiones (y por qué)
 
 - El usuario cambió la idea (29-12-2026): el juego de tirones, cables y marea no le convencía; quiere el barco enterrado y cantidades obscenas.
-- Nada avanza solo: descartó "Ciudad a oscuras" porque el número subía sin parar con 3 mejoras. Cada máquina la maneja el jugador y se detiene al llenarse.
+- La automatización se gana y gasta energía (decisión del usuario): descartó "Ciudad a oscuras" porque el número subía solo desde el principio con 3 mejoras, pero quiere un final automático. En la etapa 1 nada avanza solo.
 - Clima al azar de verdad (decisión del usuario): sin patrón ni conteo de paladas, con descanso de 2 a 4 minutos, y nublarse no anuncia lluvia (llueve 1 de cada 4 veces).
 - Física de la arena lo más realista posible (decisión del usuario): arena 3D, y la seca solo aguanta túneles estrechos o hondos. Si sepulta al jugador, reaparece pagando el 20 % de su dinero: duele siempre y nunca deja sin poder seguir. El sol y las nubes están en el modelo porque las herramientas futuras necesitarán energía.
 - La tormenta dura de 30 a 70 s y devuelve del 5 al 12 % de lo quitado, sin tope (el usuario la quiso más fuerte). No toca el dinero, y la lona salva una zona: difícil, pero justo.
@@ -32,7 +32,10 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - Modelo y vista, por componentes (decisión del usuario): reglas comprobables sin gráficos y guardado en un solo sitio.
 - La duna pesa 2.200 kg y la meta es 2.000, para no buscar los últimos granos. Se dibuja más voluminosa que su peso real, para que cada palada se note.
 - La primera palada es de 4 kg y vale 25 centavos (decisiones del usuario): $ 0,0625 por kg.
-- Un puntal cuesta $ 1 y se recupera al quitarlo: equivocarse de sitio no castiga. No estorba al andar, porque en un túnel estrecho cerraría el paso.
+- La pala a motor ayuda poco (de 1,15 a 1,5 veces más rápida) y es cara: con 2,6 veces, al usuario se le acababa el juego demasiado pronto.
+- Paneles y molinos se colocan donde se quiera, sin límite, y el molino es más caro porque también sirve de noche (decisión del usuario). Cada uno encarece el siguiente.
+- Todo se compra en un menú con categorías: los puestos en forma de cubo le parecían feos.
+- Un puntal cuesta $ 1 y, como todo lo que se coloca, se recupera: equivocarse de sitio no castiga. No estorba al andar, porque en un túnel estrecho cerraría el paso.
 - Solo la rueda pide piezas, y hay un contenedor por objeto: nadie se queda atascado por mala suerte.
 
 ## Aprendizajes y errores a evitar
@@ -47,7 +50,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Migración de datos
 
-- Formato 6 (arena 3D comprimida y puntales). Las del 2 al 5 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
+- Formato 8 (arena 3D comprimida y cosas colocadas). Las del 2 al 7 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 

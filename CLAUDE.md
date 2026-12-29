@@ -26,9 +26,13 @@ godot --path . -s /ruta/a/script.gd           # ejecutar un script SceneTree con
 
 Las pruebas son scripts sin framework: no se puede lanzar una suelta. Pasa las dos después de cualquier cambio. `test_main.gd` encuentra los objetos por el tamaño de su colisión, así que si cambias un tamaño, actualiza sus constantes. Para revisar el aspecto, usa un script `extends SceneTree` temporal, fuera del repositorio, que cambie las rutas de guardado, instancie `main.tscn` y guarde capturas (necesita pantalla, sin `--headless`).
 
-## Regla de diseño: nada avanza solo
+## Regla de diseño: la automatización se gana
 
-Con el juego quieto, la arena quitada, el dinero y las piezas no cambian, y no empieza ningún evento del clima, ni con todo mejorado. El usuario descartó un prototipo anterior porque el número subía sin parar. `GameState.tick()` solo desmorona la arena, que cambia de sitio sin cambiar de peso; no añadas ahí ingresos ni avance. Las máquinas futuras deben detenerse y pedir trabajo al jugador. La primera prueba de `test.gd` protege esta regla.
+Al principio nada avanza solo; la automatización se gana y gasta energía (decisión del usuario, 29-12-2026). Descartó un prototipo anterior porque el número subía sin parar desde el principio, con solo 3 mejoras, pero quiere que el final sea automático, como en casi todos los incrementales.
+
+- **Etapa 1:** con el juego quieto, la arena quitada, el dinero, las piezas y la batería no cambian, y no empieza ningún evento del clima, ni con todo mejorado. La primera prueba de `test.gd` lo protege.
+- **Después:** una máquina puede trabajar sola si el jugador la compró, tiene energía y se detiene cuando le falta algo (carga, sitio o reparación).
+- `GameState.tick()` no debe dar ingresos ni avance que no vengan de una máquina así.
 
 ## Arquitectura: modelo y vista, por componentes
 
@@ -41,9 +45,10 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `ship.gd`: mástil y techo del puente.
   - `sand.gd`: malla y colisión de la arena y del suelo, y cavar.
   - `barrow.gd`: carretilla.
-  - `camp.gd`: puestos de venta, desguace y mejoras.
+  - `camp.gd`: el kiosko, donde se vende la arena y se abre la tienda.
+  - `shop.gd`: la tienda, con lo que se compra por categorías. El juego está en pausa mientras está abierta. Todo lo que se venda va aquí, en `CATEGORIES` y `ABOUT`: el usuario no quiere puestos físicos.
   - `tarp.gd`: lona sobre la duna.
-  - `props.gd`: puntales de madera.
+  - `placed.gd`: lo que coloca el jugador: puntales, paneles y molinos.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
   - `weather.gd`: día y noche, nubes, lluvia y tormentas, con su luz y su sonido.
   - `loot.gd`: contenedores y objetos, enterrados y en la mano.
@@ -82,7 +87,7 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 - **Avalanchas (`_settle_tops`)**: una cuesta aguanta hasta `DRY_HOLD` (38°) y, si empieza a caer, no para hasta `DRY_REST` (34°); mojada aguanta mucho más. Solo recorre los bloques de `awake`.
 - **Derrumbes (`_settle_roofs`)**: `roofs` guarda los bloques con hueco debajo. Un techo necesita apoyo en dos lados opuestos, como un arco, a una distancia que crece con su grosor y con la humedad (`_roof_reach`). Si no lo tiene, cruje unos segundos y cae.
-- **Puntales (`posts`)**: cada uno sostiene el techo hasta `POST_REACH` bloques a su alrededor, también si ya crujía. `GameState.props` guarda los puestos y `_set_posts()` los pasa a la arena: llámala tras cualquier cambio. Si se cava debajo, bajan y dejan de sostener.
+- **Puntales (`posts`)**: cada uno sostiene el techo hasta `POST_REACH` bloques a su alrededor, también si ya crujía. `GameState.placed` los guarda y `_set_posts()` los pasa a la arena: llámala tras cualquier cambio. Si se cava debajo, bajan y dejan de sostener.
 - **Pisadas (`press`)**: hunden y apartan la arena, sueltan cuestas empinadas y rompen techos finos.
 - `surface()` da lo más alto de la columna; dentro de un túnel usa `ground_at()`.
 - `slides`, `falls` y `creaks` son novedades para que las vistas suelten granos y suenen.
@@ -91,7 +96,7 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 Solo cuenta para la etapa lo que se saca a menos de `RADIUS` del centro; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
 
-Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y no está llena; se empuja hasta VENDER (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel` (`stat()`). Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
+Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y no está llena; se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel` (`stat()`). Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
 
 La simulación de `test.gd` exige que la etapa 1 cueste entre 100 y 250 paladas. Si cambias costes o cantidades, mira las cifras que imprime.
 
@@ -99,11 +104,17 @@ La simulación de `test.gd` exige que la etapa 1 cueste entre 100 y 250 paladas.
 
 El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con descanso entre eventos y un cielo que cambie como el real. No lo cambies por intervalos fijos ni por conteo de paladas, ni hagas que nublarse anuncie lluvia.
 
-- **Cielo:** la hora sale de `time` (`day_time()`); las nubes (`weather.clouds`) van y vienen por su cuenta. `sunlight()` da la luz real, de 0 a 1: de ahí saldrá la energía solar de las herramientas futuras.
+- **Cielo:** la hora sale de `time` (`day_time()`); las nubes (`weather.clouds`) van y vienen por su cuenta. `sunlight()` da la luz real, de 0 a 1: carga la batería.
 - **Eventos:** `weather.kind` pasa de `clear` a `rain`, o a `warning` y luego `storm`. Tras cada uno hay un descanso al azar (`COOLDOWN`); después, la misma probabilidad en cada instante. La lluvia exige cielo cubierto. Solo empiezan si el jugador ha hecho algo hace poco (`touch()`), tras las primeras `CALM_DIGS` paladas y antes de acabar la etapa.
 - **Efectos:** la lluvia empapa la arena (`weather.wet`): la palada saca menos y las paredes aguantan; al secarse, se derrumban. La tormenta devuelve arena a lo cavado (baja `removed`, nunca el dinero), salvo bajo la lona (tecla Q).
 
 `GameState.tick()` devuelve cada cambio de clima y `main.gd` lo anuncia.
+
+### Energía y cosas que se colocan
+
+`BUILDABLES` son las que se compran por unidades y se ponen donde se quiera (F, con R para cambiar; E las recoge): puntales bajo un techo de arena, paneles y molinos al aire libre. `stock` son las que lleva el jugador y `placed`, las puestas. `fit()` decide si caben.
+
+`tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena, y solo si el jugador ha hecho algo hace poco. Cada palada a motor gasta `DIG_ENERGY`; sin carga se cava a mano, nunca se bloquea. Una herramienta nueva que use energía debe seguir ese modelo.
 
 ### Guardado
 
@@ -119,4 +130,4 @@ Las claves de `ITEMS` y `UPGRADES` (`"sofa"`, `"shovel"`) son identificadores qu
 
 ### Coordenadas
 
-1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar está al fondo, en −Z, y los puestos detrás, en `z = 20`. Los puestos miran al revés, así que su orden en X está invertido. La arena que se puede cavar ocupa x de −16 a 16 y z de −14 a 14; fuera, el suelo es fijo. Está en la capa de colisión 2, para que la carretilla no la tome por una pared. Los puntales están en la 3: se pueden apuntar, pero no cierran el paso.
+1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar está al fondo, en −Z, y el kiosko detrás, en `z = 20`. La arena que se puede cavar ocupa x de −16 a 16 y z de −14 a 14; fuera, el suelo es fijo. Está en la capa de colisión 2, para que la carretilla no la tome por una pared. Los puntales están en la 3: se pueden apuntar, pero no cierran el paso.

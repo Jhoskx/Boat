@@ -36,6 +36,9 @@ var blocked := false # el último intento de usar la pala no sirvió
 var shake := 0.0
 var sunk := 0.0 # segundos con la cabeza bajo la arena
 var last_step := CAMP
+var swing: Tween
+var chosen := "" # lo que se coloca con F
+var motor: MeshInstance3D
 var foot := 0.12 # pie que toca, a un lado u otro
 
 
@@ -58,6 +61,7 @@ func _init(game_state: GameState, the_settings: Settings) -> void:
 	camera.add_child(shovel)
 	Build.box(shovel, Vector3(0.05, 0.05, 0.9), Vector3.ZERO, Color(0.55, 0.38, 0.22), false).rotation = Vector3(0.35, 0.2, 0)
 	Build.box(shovel, Vector3(0.26, 0.03, 0.32), Vector3(-0.1, 0.2, -0.55), Color(0.7, 0.72, 0.76), false).rotation = Vector3(0.35, 0.2, 0)
+	motor = Build.box(shovel, Vector3(0.09, 0.09, 0.16), Vector3(-0.05, 0.1, -0.24), Color(0.85, 0.35, 0.2), false)
 	for part: MeshInstance3D in shovel.get_children():
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -67,6 +71,7 @@ func _process(delta: float) -> void:
 	camera.h_offset = randf_range(-shake, shake)
 	camera.v_offset = randf_range(-shake, shake)
 	shovel.visible = not hands_busy()
+	motor.visible = state.levels.motor > 0
 
 
 func _physics_process(delta: float) -> void:
@@ -149,18 +154,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			_interact()
 		elif event.physical_keycode == KEY_Q and aims_at_dune():
 			state.toggle_tarp(ray.get_collision_point())
-		elif event.physical_keycode == KEY_F and can_prop():
+		elif event.physical_keycode == KEY_F and choice():
 			state.touch()
-			state.place_prop(_prop_point(), rotation.y)
+			state.place(choice(), _place_point(), rotation.y)
+		elif event.physical_keycode == KEY_R and choice():
+			var kinds := options()
+			chosen = kinds[(kinds.find(choice()) + 1) % kinds.size()]
 
 
-## Si puede poner un puntal donde apunta.
-func can_prop() -> bool:
-	return state.prop_stock > 0 and not hands_busy() and ray.is_colliding() and not state.prop_at(_prop_point()).is_empty()
+## Lo que lleva y cabe donde apunta.
+func options() -> Array[String]:
+	var kinds: Array[String] = []
+	if hands_busy() or not ray.is_colliding() or target() and target().interact.is_valid():
+		return kinds
+	var point := _place_point()
+	for kind: String in state.stock:
+		if state.stock[kind] > 0 and state.fit(kind, point) and (kind == "prop" or position.distance_to(point) > 1.3):
+			kinds.append(kind)
+	return kinds
+
+
+## De eso, lo que pondría F: lo último elegido con R, si cabe.
+func choice() -> String:
+	var kinds := options()
+	return "" if not kinds else chosen if chosen in kinds else kinds[0]
 
 
 ## Un poco separado de la pared, el suelo o el techo que señala.
-func _prop_point() -> Vector3:
+func _place_point() -> Vector3:
 	return ray.get_collision_point() + ray.get_collision_normal() * 0.3
 
 
@@ -182,17 +203,20 @@ func _use_tool() -> void:
 	var t := target()
 	if not t or not t.use_tool.is_valid() or hands_busy():
 		return
-	cooldown = DIG_SECONDS
+	var speed := state.dig_speed()
+	cooldown = DIG_SECONDS / speed
 	var point := ray.get_collision_point()
 	blocked = not t.use_tool.call(point)
 	if not blocked:
-		_swing(point)
+		_swing(point, speed)
 
 
 ## La pala llega hasta donde golpea y vuelve.
-func _swing(point: Vector3) -> void:
+func _swing(point: Vector3, speed: float) -> void:
 	var tip := Vector3(-0.1, 0.0, -0.9) # punta de la pala respecto a su centro
-	var swing := create_tween()
+	if swing: # a motor, una palada empieza antes de acabar la anterior
+		swing.kill()
+	swing = create_tween().set_speed_scale(speed)
 	swing.tween_property(shovel, "position", camera.to_local(point) - tip, 0.1)
 	swing.parallel().tween_property(shovel, "rotation:x", -0.5, 0.1)
 	swing.tween_property(shovel, "position", SHOVEL_REST, 0.18)

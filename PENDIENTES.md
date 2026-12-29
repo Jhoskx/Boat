@@ -1,6 +1,6 @@
 # Pendientes
 
-Regla que no cambia: **nada avanza solo**. Cada etapa se prueba jugando antes de empezar la siguiente.
+Regla: **al principio nada avanza solo; la automatización se gana y gasta energía**. Cada etapa se prueba jugando antes de empezar la siguiente.
 
 ## Hecho
 
@@ -27,7 +27,10 @@ Regla que no cambia: **nada avanza solo**. Cada etapa se prueba jugando antes de
 
 ## Energía para las herramientas
 
-- [ ] Herramientas que gasten energía, y formas de producirla: sol, viento o combustible
+- [x] Paneles solares y molinos de viento que se colocan donde se quiera, y pala a motor
+- [x] Tienda con categorías en el kiosko, en lugar de los puestos
+- [ ] Más herramientas con energía, y quizá combustible
+- [ ] Venta automática de arena (idea del usuario): cinta que lleva la arena al kiosko
 
 ## Etapa 2: la cubierta (498 toneladas)
 

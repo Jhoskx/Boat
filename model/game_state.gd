@@ -4,9 +4,9 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 6 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 8 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
-const SAVED := ["time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "props", "prop_stock"]
+const SAVED := ["time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery"]
 
 const TOTAL_KG := 1_000_000_000.0 # todo el juego
 const GOAL_KG := 2000.0 # etapa 1
@@ -15,7 +15,9 @@ const PRICE := 0.0625 # $ por kg: la primera palada (4 kg) vale 25 centavos
 const BARROW_REACH := 12.0 # distancia a la que la pala alcanza la carretilla
 const HITS_TO_OPEN := 3
 const RESCUE_SHARE := 0.2 # parte del dinero que cuesta reaparecer
-const PROP_PRICE := 1.0
+const DIG_ENERGY := 150.0 # julios por palada a motor
+const BATTERY_SECONDS := 40.0 # segundos de potencia máxima que guarda la batería
+const CAMP_Z := 18.5 # desde aquí está el kiosko
 const PROP_TALL := Vector2(0.7, 3.0) # m que puede medir un puntal
 const CRATE_HALF := 0.45 # media altura de un contenedor
 
@@ -42,11 +44,19 @@ const STORM_CRATE_CHANCE := 0.5
 
 ## Las claves de UPGRADES e ITEMS identifican cada cosa en la partida: no las renombres.
 ## El efecto de cada nivel es base × factor^nivel.
+const FROM_NOTHING := ["tarp", "motor"] # en el nivel 0 no se tienen
 const UPGRADES := {
 	shovel = {name = "Pala", unit = "kg", base = 4.0, factor = 1.35, cost = 3.0, growth = 1.7, parts = 0, max = 7},
 	barrow = {name = "Carretilla", unit = "kg", base = 40.0, factor = 1.4, cost = 5.0, growth = 1.7, parts = 0, max = 7},
 	wheel = {name = "Rueda", unit = "m/s", base = 3.0, factor = 1.25, cost = 5.0, growth = 1.7, parts = 1, max = 4},
 	tarp = {name = "Lona", unit = "m", base = 1.6, factor = 1.25, cost = 3.0, growth = 1.7, parts = 0, max = 4},
+	motor = {name = "Pala a motor", unit = "×", base = 1.15, factor = 1.1, cost = 15.0, growth = 1.8, parts = 0, max = 4},
+}
+## Se compran por unidades y se colocan donde se quiera. watts es la potencia máxima.
+const BUILDABLES := {
+	prop = {name = "Puntal", many = "Puntales", cost = 1.0, growth = 1.0, watts = 0.0, tall = 0.0},
+	panel = {name = "Panel solar", many = "Paneles", cost = 6.0, growth = 1.5, watts = 60.0, tall = 0.9},
+	turbine = {name = "Molino de viento", many = "Molinos", cost = 18.0, growth = 1.5, watts = 90.0, tall = 3.0},
 }
 ## parts = piezas que da si lo desmontas en vez de venderlo.
 const ITEMS := {
@@ -65,7 +75,7 @@ var money := 0.0
 var parts := 0
 var digs := 0
 var trips := 0
-var levels := {shovel = 0, barrow = 0, wheel = 0, tarp = 0}
+var levels := {shovel = 0, barrow = 0, wheel = 0, tarp = 0, motor = 0}
 ## Contenedores y objetos: {item, hits, pos}. Con hits > 0 es un contenedor cerrado.
 var loose: Array[Dictionary] = []
 var held_item := "" # vacío: nada en la mano
@@ -78,8 +88,10 @@ var barrow_yaw := 0.0
 var weather := {kind = "clear", left = 0.0, kg = 0.0, drifts = [], clouds = 0.1, goal = 0.1, shift = 40.0, wet = 0.0}
 var tarp_pos := Vector3.ZERO
 var tarp_on := false
-var props: Array[Dictionary] = [] # puntales puestos: {pos, tall, yaw}, con pos en el suelo
-var prop_stock := 0 # los que lleva el jugador
+var placed: Array[Dictionary] = [] # {kind, pos, tall, yaw}, con pos en el suelo
+var stock := {prop = 0, panel = 0, turbine = 0} # lo que lleva el jugador sin colocar
+var breeze := FastNoiseLite.new()
+var battery := 0.0 # julios
 var active := 0.0 # segundos hasta considerar quieto al jugador
 var field := SandField.new(DUNE_KG)
 var sand: PackedByteArray: # comprimida, para guardarla
@@ -90,6 +102,8 @@ var sand: PackedByteArray: # comprimida, para guardarla
 
 
 func _init() -> void:
+	breeze.seed = randi()
+	breeze.frequency = 0.02 # cambia en cosa de un minuto
 	var items := ITEMS.keys()
 	items.shuffle()
 	for i in CRATE_SPOTS.size():
@@ -123,11 +137,14 @@ func from_dict(data: Dictionary) -> bool:
 	for drop: Variant in data.loose:
 		if not (drop is Dictionary and ITEMS.has(drop.get("item")) and drop.get("hits") is int and drop.get("pos") is Vector3):
 			return false
-	for prop: Variant in data.props:
-		if not (prop is Dictionary and prop.get("pos") is Vector3 and prop.get("tall") is float and prop.get("yaw") is float):
+	for kind: String in BUILDABLES:
+		if not data.stock.get(kind) is int:
+			return false
+	for thing: Variant in data.placed:
+		if not (thing is Dictionary and BUILDABLES.has(thing.get("kind")) and thing.get("pos") is Vector3 and thing.get("tall") is float and thing.get("yaw") is float):
 			return false
 	for key: String in SAVED:
-		if key in ["loose", "props"]:
+		if key in ["loose", "placed"]:
 			get(key).assign(data[key])
 		else:
 			set(key, data[key])
@@ -149,6 +166,16 @@ func _upgraded(data: Dictionary) -> Dictionary:
 			data = data.merged({version = 5, sand = blocks.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)}, true)
 	if data.get("version") == 5: # sin puntales
 		data = data.merged({version = 6, props = [], prop_stock = 0}, true)
+	if data.get("version") == 6 and data.get("levels") is Dictionary: # sin energía
+		data = data.merged({version = 7, battery = 0.0, levels = data.levels.merged({panel = 0, motor = 0})}, true)
+	if data.get("version") == 7 and data.get("levels") is Dictionary and data.get("props") is Array: # el panel era una mejora fija
+		var old_levels: Dictionary = data.levels.duplicate()
+		var things := []
+		for prop: Variant in data.props:
+			things.append(prop.merged({kind = "prop"}) if prop is Dictionary else prop)
+		data = data.merged({version = 8, placed = things, stock = {prop = data.get("prop_stock"), panel = old_levels.get("panel", 0), turbine = 0}}, true)
+		old_levels.erase("panel")
+		data.levels = old_levels
 	return data
 
 
@@ -164,12 +191,14 @@ func tick(delta: float) -> String:
 	time += delta
 	active -= delta
 	_tick_sky(delta)
+	if active > 0.0: # con el jugador quieto no se carga: nada avanza solo
+		battery = minf(battery_size(), battery + power() * delta)
 	var event := _tick_weather(delta)
 	if absf(field.wetness - weather.wet) > 0.03 or weather.wet in [0.0, 1.0] and field.wetness != weather.wet:
 		field.wetness = weather.wet
 	field.settle()
 	_drop_loose(delta)
-	_drop_props(delta)
+	_drop_placed(delta)
 	return event
 
 
@@ -190,9 +219,16 @@ func sun_height() -> float:
 	return -cos(day_time() * TAU)
 
 
-## Luz que llega al suelo, de 0 a 1. De aquí saldrá la energía solar de las herramientas futuras.
+## Luz que llega al suelo, de 0 a 1. Carga la batería.
 func sunlight() -> float:
-	return maxf(0.0, sun_height()) * (1.0 - 0.75 * weather.clouds)
+	return maxf(0.0, sun_height()) * (1.0 - 0.75 * weather.clouds) * (0.4 if weather.kind == "storm" else 1.0)
+
+
+## Viento, de 0 a 1. Va y viene sin horario, de día y de noche; en la tormenta sopla del todo.
+func wind() -> float:
+	if weather.kind == "storm":
+		return 1.0
+	return clampf(0.45 + breeze.get_noise_1d(time) * 0.9 + (0.2 if weather.kind != "clear" else 0.0), 0.0, 1.0)
 
 
 func raining() -> bool:
@@ -300,10 +336,10 @@ func toggle_tarp(point: Vector3) -> bool:
 
 # --- Cavar y llevar arena ---
 
-## Efecto de una mejora: kg por palada, kg de la carretilla, velocidad al empujarla o radio de la lona.
+## Efecto de una mejora, en la unidad que indica UPGRADES.
 func effect(id: String, level: int) -> float:
-	if id == "tarp": # al empezar no hay lona
-		return UPGRADES.tarp.base * pow(UPGRADES.tarp.factor, level - 1) if level > 0 else 0.0
+	if id in FROM_NOTHING:
+		return UPGRADES[id].base * pow(UPGRADES[id].factor, level - 1) if level > 0 else 0.0
 	return UPGRADES[id].base * pow(UPGRADES[id].factor, level)
 
 
@@ -314,6 +350,36 @@ func stat(id: String) -> float:
 ## Kg por palada ahora mismo: mojada, la arena pesa más.
 func shovel_kg() -> float:
 	return stat("shovel") * lerpf(1.0, RAIN_DIG, weather.wet)
+
+
+func battery_size() -> float:
+	var total := 0.0
+	for thing in placed:
+		total += BUILDABLES[thing.kind].watts
+	return total * BATTERY_SECONDS
+
+
+## Vatios que da ahora mismo un panel o un molino.
+func watts(thing: Dictionary) -> float:
+	if thing.kind == "prop" or buried(thing):
+		return 0.0
+	return BUILDABLES[thing.kind].watts * (sunlight() if thing.kind == "panel" else wind())
+
+
+func power() -> float:
+	var total := 0.0
+	for thing in placed:
+		total += watts(thing)
+	return total
+
+
+func buried(thing: Dictionary) -> bool:
+	return field.surface(thing.pos) > thing.pos.y + thing.tall
+
+
+## Cuántas veces más rápido se cava ahora mismo: con motor y carga, o a mano.
+func dig_speed() -> float:
+	return stat("motor") if levels.motor > 0 and battery >= DIG_ENERGY else 1.0
 
 
 func barrow_full() -> bool:
@@ -330,6 +396,8 @@ func dig(point: Vector3) -> float:
 		return 0.0
 	var dug := field.dig(point, minf(shovel_kg(), stat("barrow") - load_kg))
 	if dug.x > 0.0:
+		if dig_speed() > 1.0:
+			battery -= DIG_ENERGY
 		load_kg += dug.x
 		removed += dug.y # la arena de fuera de la duna se vende, pero no cuenta para la etapa
 		digs += 1
@@ -393,58 +461,78 @@ func dismantle() -> bool:
 	return true
 
 
-# --- Puntales ---
+# --- Cosas que se colocan ---
 
-func buy_prop() -> bool:
-	if money < PROP_PRICE:
+## Los que lleva y los que ha puesto.
+func owned(kind: String) -> int:
+	return stock[kind] + placed.filter(func(thing: Dictionary) -> bool: return thing.kind == kind).size()
+
+
+## Cada panel o molino que ya se tiene encarece el siguiente.
+func buildable_cost(kind: String) -> float:
+	return BUILDABLES[kind].cost * pow(BUILDABLES[kind].growth, owned(kind))
+
+
+func buy_buildable(kind: String) -> bool:
+	if money < buildable_cost(kind):
 		return false
-	money -= PROP_PRICE
-	prop_stock += 1
+	money -= buildable_cost(kind)
+	stock[kind] += 1
 	return true
 
 
-## El puntal que cabe en un punto despejado bajo un techo de arena, o vacío si no cabe.
-func prop_at(point: Vector3) -> Dictionary:
+## Cómo quedaría colocado en un punto despejado, o vacío si no cabe: los puntales van bajo un techo de arena y lo demás, al aire libre.
+func fit(kind: String, point: Vector3) -> Dictionary:
 	var foot := Vector3(point.x, field.ground_at(point), point.z)
-	var tall := field.ceiling_above(point) - foot.y
-	if foot.y > point.y or tall < PROP_TALL.x or tall > PROP_TALL.y:
+	if foot.y > point.y:
 		return {}
-	for prop in props:
-		if Vector2(prop.pos.x - foot.x, prop.pos.z - foot.z).length() < 0.5 and absf(prop.pos.y - foot.y) < 1.0:
+	var tall: float = field.ceiling_above(point) - foot.y
+	var room := 0.5
+	if kind == "prop":
+		if tall < PROP_TALL.x or tall > PROP_TALL.y:
 			return {}
-	return {pos = foot, tall = tall, yaw = 0.0}
+	elif tall > 0.0 or point.y - foot.y > 0.7 or point.z > CAMP_Z: # hay techo, es una pared o es el kiosko
+		return {}
+	else:
+		tall = BUILDABLES[kind].tall
+		room = 1.7
+	for thing in placed:
+		if Vector2(thing.pos.x - foot.x, thing.pos.z - foot.z).length() < room and absf(thing.pos.y - foot.y) < 1.0:
+			return {}
+	return {kind = kind, pos = foot, tall = tall, yaw = 0.0}
 
 
-func place_prop(point: Vector3, yaw: float) -> bool:
-	var prop := prop_at(point)
-	if prop_stock == 0 or not prop:
+func place(kind: String, point: Vector3, yaw: float) -> bool:
+	var thing := fit(kind, point)
+	if stock[kind] == 0 or not thing:
 		return false
-	prop.yaw = yaw
-	prop_stock -= 1
-	props.append(prop)
+	thing.yaw = yaw
+	stock[kind] -= 1
+	placed.append(thing)
 	_set_posts()
 	return true
 
 
-func take_prop(prop: Dictionary) -> void:
-	props.erase(prop)
-	prop_stock += 1
+func take(thing: Dictionary) -> void:
+	placed.erase(thing)
+	stock[thing.kind] += 1
 	_set_posts()
 
 
-## Un puntal con el suelo cavado debajo baja, y deja de llegar al techo.
-func _drop_props(delta: float) -> void:
-	for prop in props:
-		var ground := field.ground_at(prop.pos + Vector3(0, 0.3, 0))
-		if prop.pos.y > ground + 0.15:
-			prop.pos.y = move_toward(prop.pos.y, ground, delta * 4.0)
+## Si se cava debajo, lo colocado baja, y un puntal deja de llegar al techo.
+func _drop_placed(delta: float) -> void:
+	for thing in placed:
+		var ground := field.ground_at(thing.pos + Vector3(0, 0.3, 0))
+		if thing.pos.y > ground + 0.15:
+			thing.pos.y = move_toward(thing.pos.y, ground, delta * 4.0)
 			_set_posts()
 
 
 func _set_posts() -> void:
 	field.posts.clear()
-	for prop in props:
-		field.posts[field.column(prop.pos)] = roundi((prop.pos.y + prop.tall - SandField.ORIGIN.y) / SandField.CELL)
+	for thing in placed:
+		if thing.kind == "prop":
+			field.posts[field.column(thing.pos)] = roundi((thing.pos.y + thing.tall - SandField.ORIGIN.y) / SandField.CELL)
 
 
 # --- Mejoras ---

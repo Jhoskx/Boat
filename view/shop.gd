@@ -1,0 +1,192 @@
+extends CanvasLayer
+## Tienda del kiosko: categorías a la izquierda y lo que se puede comprar a la derecha. El juego espera mientras está abierta.
+
+const GameState = preload("res://model/game_state.gd")
+const Player = preload("res://view/player.gd")
+const Effects = preload("res://view/effects.gd")
+const Hud = preload("res://view/hud.gd")
+const Ui = preload("res://support/ui.gd")
+const NAVY := Color(0.1, 0.12, 0.18, 0.97)
+const ROW := Color(0.17, 0.2, 0.28)
+const ORANGE := Color(0.95, 0.62, 0.22)
+const DIM := Color(0.72, 0.75, 0.82)
+const OBJECTS := "Objetos"
+const CATEGORIES := {
+	"Cavar y llevar": ["shovel", "barrow", "wheel", "motor"],
+	"Energía": ["panel", "turbine"],
+	"Protección": ["prop", "tarp"],
+	OBJECTS: [],
+}
+const ABOUT := {
+	shovel = "Más arena en cada palada.",
+	barrow = "Menos viajes al kiosko.",
+	wheel = "Empujas la carretilla más rápido.",
+	motor = "Cavas más rápido mientras haya batería.",
+	tarp = "Protege una zona de las tormentas. Se pone con Q.",
+	prop = "Sostiene el techo de un túnel.",
+	panel = "60 W a pleno sol. De noche, nada.",
+	turbine = "90 W a todo viento, también de noche.",
+}
+
+var state: GameState
+var player: Player
+var effects: Effects
+var category: String = CATEGORIES.keys()[0]
+var purse: Label
+var tabs := {} # categoría -> Button
+var list := VBoxContainer.new()
+var buttons := {} # lo que se compra, "sell" o "dismantle" -> Button
+
+
+func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> void:
+	state = game_state
+	player = the_player
+	effects = the_effects
+	layer = 2 # por encima de la interfaz
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
+
+
+func _ready() -> void:
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.05, 0.1, 0.55)
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _box(NAVY, 14, 24))
+	center.add_child(panel)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 18)
+	panel.add_child(page)
+
+	var top := HBoxContainer.new()
+	page.add_child(top)
+	Ui.label(top, "KIOSKO", 30).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	purse = Ui.label(top, "", 24)
+	purse.modulate = ORANGE
+
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 20)
+	page.add_child(columns)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size.x = 210
+	side.add_theme_constant_override("separation", 8)
+	columns.add_child(side)
+	for name_: String in CATEGORIES:
+		var tab := Ui.button(side, name_, show_category.bind(name_))
+		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tabs[name_] = tab
+	list.custom_minimum_size = Vector2(620, 400)
+	list.add_theme_constant_override("separation", 10)
+	columns.add_child(list)
+	_paint(Ui.button(page, "Cerrar (E o Esc)", close), ROW)
+
+
+func _input(event: InputEvent) -> void:
+	if visible and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_E, KEY_ESCAPE]:
+		get_viewport().set_input_as_handled()
+		close()
+
+
+func open() -> void:
+	player.digging = false
+	visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	show_category(OBJECTS if state.held_item else category if category != OBJECTS else CATEGORIES.keys()[0])
+
+
+func close() -> void:
+	visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func show_category(name_: String) -> void:
+	category = name_
+	purse.text = "$ %s     Piezas: %d" % [Hud.money(state.money), state.parts]
+	for key: String in tabs:
+		_paint(tabs[key], ORANGE if key == category else ROW)
+	for old in list.get_children():
+		list.remove_child(old)
+		old.queue_free()
+	buttons.clear()
+	for id: String in CATEGORIES[category]:
+		if id in GameState.UPGRADES:
+			_upgrade_row(id)
+		else:
+			_buildable_row(id)
+	if category == OBJECTS:
+		_object_rows()
+
+
+func _upgrade_row(id: String) -> void:
+	var data: Dictionary = GameState.UPGRADES[id]
+	var level: int = state.levels[id]
+	var now := "%s %s" % [Hud.decimal(state.stat(id), 2), data.unit] if state.stat(id) > 0.0 else "nada"
+	if level >= data.max:
+		_row(id, "%s   nivel %d" % [data.name, level], "%s\nTienes %s." % [ABOUT[id], now], "Al máximo", false, Callable())
+		return
+	var price := "$ %s" % Hud.money(state.cost(id)) + (" + %d pieza" % data.parts if data.parts else "")
+	_row(id, "%s   nivel %d" % [data.name, level], "%s\n%s  →  %s %s" % [ABOUT[id], now, Hud.decimal(state.effect(id, level + 1), 2), data.unit],
+		price, state.can_buy(id), state.buy.bind(id))
+
+
+func _buildable_row(id: String) -> void:
+	var placed := state.owned(id) - int(state.stock[id])
+	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. F lo pone, E lo recoge." % [ABOUT[id], state.stock[id], placed],
+		"$ %s" % Hud.money(state.buildable_cost(id)), state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
+
+
+func _object_rows() -> void:
+	if not state.held_item:
+		Ui.label(list, "No llevas ningún objeto.\nLos hay en los contenedores enterrados.", 20).modulate = DIM
+		return
+	var item: Dictionary = GameState.ITEMS[state.held_item]
+	_row("sell", item.name, "Véndelo entero.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item)
+	_row("dismantle", "Desmontar", "Las piezas sirven para mejorar la rueda." if item.parts else "De esto no salen piezas.",
+		"+ %d piezas" % item.parts, item.parts > 0, state.dismantle)
+
+
+func _row(id: String, title: String, about: String, action: String, enabled: bool, run: Callable) -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _box(ROW, 8, 14))
+	list.add_child(panel)
+	var line := HBoxContainer.new()
+	panel.add_child(line)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(texts)
+	Ui.label(texts, title, 22)
+	Ui.label(texts, about, 16).modulate = DIM
+	var button := Ui.button(line, action, func() -> void:
+		run.call()
+		effects.play("clang" if id == "dismantle" else "coin")
+		show_category(category))
+	button.custom_minimum_size.x = 190
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.disabled = not enabled
+	_paint(button, ORANGE)
+	buttons[id] = button
+
+
+static func _paint(button: Button, color: Color) -> void:
+	var dark := color == ORANGE
+	button.add_theme_stylebox_override("normal", _box(color, 8, 10))
+	button.add_theme_stylebox_override("hover", _box(color.lightened(0.15), 8, 10))
+	button.add_theme_stylebox_override("pressed", _box(color.darkened(0.15), 8, 10))
+	button.add_theme_stylebox_override("disabled", _box(Color(0.24, 0.26, 0.32), 8, 10))
+	for kind in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(kind, Color(0.12, 0.09, 0.05) if dark else Color.WHITE)
+	button.add_theme_color_override("font_disabled_color", Color(0.6, 0.62, 0.68))
+
+
+static func _box(color: Color, radius: int, margin: int) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(radius)
+	box.set_content_margin_all(margin)
+	return box

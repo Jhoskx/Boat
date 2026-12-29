@@ -13,6 +13,7 @@ const WEATHER := {
 var state: GameState
 var player: Player
 var stats := Label.new()
+var power := Label.new()
 var goal := Label.new()
 var weather := Label.new()
 var prompt := Label.new()
@@ -30,7 +31,8 @@ func _ready() -> void:
 	var dot := Label.new()
 	dot.text = "·"
 	stats.position = Vector2(24, 18)
-	for l: Label in [stats, goal, weather, prompt, message, dot]:
+	power.position = Vector2(24, 140)
+	for l: Label in [stats, power, goal, weather, prompt, message, dot]:
 		l.add_theme_font_size_override("font_size", 22)
 		l.add_theme_constant_override("outline_size", 8)
 		l.add_theme_color_override("font_outline_color", Color(0.08, 0.07, 0.1))
@@ -64,8 +66,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	stats.text = "$ %s\nPiezas: %d%s\nCarretilla: %s de %s" % [money(state.money), state.parts, "    Puntales: %d" % state.prop_stock if state.prop_stock else "", weight(state.load_kg), weight(state.stat("barrow"))]
+	stats.text = "$ %s\nPiezas: %d%s\nCarretilla: %s de %s" % [money(state.money), state.parts, _stock_text(), weight(state.load_kg), weight(state.stat("barrow"))]
 	barrow_bar.value = state.load_kg / state.stat("barrow")
+	power.visible = state.battery_size() > 0.0
+	if power.visible:
+		power.text = "Batería: %d %%    Sol: %d %%    Viento: %d %%" % [100.0 * state.battery / state.battery_size(), 100.0 * state.sunlight(), 100.0 * state.wind()]
 	goal.text = "ETAPA 1: EL MÁSTIL\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
 		weight(state.removed), weight(GameState.GOAL_KG), weight(GameState.TOTAL_KG - state.removed)]
 	goal_bar.value = state.removed / GameState.GOAL_KG
@@ -81,10 +86,25 @@ func _prompt_text() -> String:
 	if state.covered(player.ray.get_collision_point()) and player.aims_at_dune():
 		return "Q: recoger la lona"
 	if target:
-		return target.prompt.call() + ("    F: poner un puntal" if player.can_prop() else "")
+		return "    ".join([target.prompt.call(), _place_text()]).strip_edges()
 	if state.held_item:
-		return "Llévalo a VENDER o a DESMONTAR"
-	return "Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else ""
+		return "Llévalo al kiosko"
+	return ("Q: poner aquí la lona    " if state.levels.tarp > 0 and player.aims_at_dune() else "") + _place_text()
+
+
+func _place_text() -> String:
+	var kind := player.choice()
+	if not kind:
+		return ""
+	return "F: poner %s" % GameState.BUILDABLES[kind].name.to_lower() + ("    R: cambiar" if player.options().size() > 1 else "")
+
+
+func _stock_text() -> String:
+	var text := ""
+	for kind: String in state.stock:
+		if state.stock[kind] > 0:
+			text += "    %s: %d" % [GameState.BUILDABLES[kind].many, state.stock[kind]]
+	return text
 
 
 func say(text: String, seconds: float) -> void:
@@ -99,8 +119,8 @@ func say(text: String, seconds: float) -> void:
 
 
 ## Un decimal solo si hace falta: 5, 6,8.
-static func decimal(n: float) -> String:
-	return String.num(n, 1).trim_suffix(".0").replace(".", ",")
+static func decimal(n: float, places := 1) -> String:
+	return String.num(n, places).trim_suffix(".0").replace(".", ",")
 
 
 static func money(n: float) -> String:
