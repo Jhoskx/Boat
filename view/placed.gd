@@ -1,14 +1,13 @@
 extends Node3D
-## Lo que el jugador coloca, menos la cinta (conveyor.gd) y la vía (railway.gd): puntales, paneles, molinos, lámparas, reflectores y vibradores. Lo muestra donde dicen las reglas y deja recogerlo.
+## Lo que el jugador coloca, menos la cinta (conveyor.gd): puntales, paneles, molinos, lámparas, reflectores, vibradores y bombas de arena. Lo muestra donde dicen las reglas y deja recogerlo.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
+const Hud = preload("res://view/hud.gd")
 const Conveyor = preload("res://view/conveyor.gd")
-const Railway = preload("res://view/railway.gd")
 const Player = preload("res://view/player.gd")
-const TURNS := ["panel", "turbine", "reflector"] # los que tienen un frente
 const WOOD := Color(0.6, 0.42, 0.24)
 const STEEL := Color(0.55, 0.58, 0.62)
 
@@ -61,6 +60,11 @@ func _process(delta: float) -> void:
 			var on := state.vibrating(things[i])
 			made.get_meta("shaker").position = Vector3(randf_range(-0.03, 0.03), 0, randf_range(-0.03, 0.03)) if on else Vector3.ZERO
 			shaking = shaking or on
+		elif made.has_meta("rotor"):
+			var on := state.pump_trouble(things[i]) == ""
+			body.works_pushing = things[i].broken # se desatasca también desde la excavadora
+			made.get_meta("rotor").rotation.y += delta * 12.0 if on else 0.0
+			made.get_meta("eye").mesh.material.albedo_color = Color(0.3, 1.0, 0.4) if on else Color(1.0, 0.25, 0.15)
 	shaker_sound.volume_linear = move_toward(shaker_sound.volume_linear, 0.7 if shaking else 0.0, delta * 4.0)
 	if player.is_inside_tree():
 		_show_ghost()
@@ -68,19 +72,22 @@ func _process(delta: float) -> void:
 
 func _build(thing: Dictionary) -> void:
 	var tall: float = thing.tall
-	var size: Vector3 = {prop = Vector3(0.3, tall, 0.3), panel = Vector3(1.6, tall, 1.0), turbine = Vector3(0.5, tall, 0.5), lamp = Vector3(0.35, tall, 0.35), reflector = Vector3(0.5, tall, 0.5), vibrator = Vector3(0.45, tall, 0.45)}[thing.kind]
+	var size: Vector3 = {prop = Vector3(0.3, tall, 0.3), panel = Vector3(1.6, tall, 1.0), turbine = Vector3(0.5, tall, 0.5), lamp = Vector3(0.35, tall, 0.35), reflector = Vector3(0.5, tall, 0.5), vibrator = Vector3(0.45, tall, 0.45), pump = Vector3(1.6, tall, 1.6), turbo_pump = Vector3(1.6, tall, 1.6)}[thing.kind]
 	var body := Interactable.new(self, size, thing.pos + Vector3(0, tall / 2, 0))
 	if thing.kind in ["prop", "lamp", "reflector"]:
 		body.collision_layer = 4 # se puede apuntar, pero no estorba al pasar por un túnel estrecho
 	body.rotation.y = thing.yaw
 	body.prompt = _prompt.bind(thing)
 	body.interact = func() -> void:
-		if not player.hands_busy():
+		if thing.get("broken", false):
+			state.unclog(thing)
+			effects.play("clang")
+		elif not player.hands_busy():
 			state.take(thing)
 	var made := model(thing.kind, tall)
 	body.add_child(made)
 	body.set_meta("model", made)
-	if thing.kind in TURNS:
+	if thing.kind in GameState.TURNS:
 		body.set_meta("thing", thing)
 
 
@@ -105,6 +112,8 @@ func _show_ghost() -> void:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if kind == "reflector":
 			_add_arrow(ghost, tall)
+		elif kind in GameState.PUMPS:
+			_add_ring(ghost, tall)
 		player.add_sibling(ghost)
 	ghost.visible = player.can_aim_placement()
 	ghost_material.albedo_color = Color(0.3, 1.0, 0.45, 0.45) if spot else Color(1.0, 0.3, 0.2, 0.4)
@@ -117,10 +126,7 @@ func _show_ghost() -> void:
 		var top := ghost.position + Vector3(0, tall / 2, 0)
 		if Vector2(top.x - end.x, top.z - end.z).length() > 0.1:
 			Conveyor.lay(ghost, top, end)
-			if kind == "belt":
-				Conveyor.stretch(ghost, top.distance_to(end) if spot else 1.0)
-			else:
-				ghost.scale.z = top.distance_to(end) / 4.0 if spot else 0.25 # el modelo mide 4 m
+			Conveyor.stretch(ghost, top.distance_to(end) if spot else 1.0)
 			if not spot:
 				ghost.position = top
 
@@ -141,13 +147,25 @@ func _add_arrow(to: Node3D, tall: float) -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## Círculo con lo que alcanzará la bomba.
+func _add_ring(to: Node3D, tall: float) -> void:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(1.0, 0.75, 0.15)
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.no_depth_test = true # se ve aunque el suelo suba
+	var circle := TorusMesh.new()
+	circle.inner_radius = GameState.PUMP_ZONE - 0.15
+	circle.outer_radius = GameState.PUMP_ZONE
+	var ring := Build.mesh(to, circle, Vector3(0, 0.15 - tall / 2, 0), Color.WHITE, false)
+	ring.material_override = paint
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 static func model(kind: String, tall: float) -> Node3D:
 	if kind == "belt":
 		var section := Conveyor.section()
 		Conveyor.stretch(section, 2.4)
 		return section
-	if kind == "rail":
-		return Railway.section(4.0)
 	var made := Node3D.new()
 	match kind:
 		"prop":
@@ -217,6 +235,33 @@ static func model(kind: String, tall: float) -> Node3D:
 			head.add_child(beam)
 			made.set_meta("light", beam)
 			made.set_meta("bulb", leds)
+		"pump", "turbo_pump":
+			var paint := Color(0.2, 0.5, 0.6) if kind == "pump" else Color(0.75, 0.2, 0.18)
+			Build.box(made, Vector3(1.6, 0.2, 1.6), Vector3(0, 0.1 - tall / 2, 0), STEEL.darkened(0.4))
+			_drum(made, 0.55, 0.8, Vector3(0, 0.6 - tall / 2, 0), paint)
+			if kind == "turbo_pump": # el caracol del turbo
+				_drum(made, 0.36, 0.3, Vector3(0.6, 0.95 - tall / 2, 0), STEEL).rotation.z = PI / 2
+			var rotor := Node3D.new()
+			rotor.position.y = tall / 2 - 0.45
+			made.add_child(rotor)
+			for turn in [0.0, PI / 2]:
+				Build.box(rotor, Vector3(1.0, 0.1, 0.14), Vector3.ZERO, Color(0.92, 0.7, 0.2)).rotation.y = turn
+			Build.box(made, Vector3(0.35, 0.35, 0.35), Vector3(0, tall / 2 - 0.2, 0), STEEL)
+			for side in [-0.65, 0.65]: # bocas
+				_drum(made, 0.16, 0.7, Vector3(side, 0.4 - tall / 2, 0.45), STEEL.darkened(0.2))
+			made.set_meta("eye", Build.box(made, Vector3(0.2, 0.12, 0.05), Vector3(0, 0.75 - tall / 2, -0.56), Color(0.3, 1.0, 0.4), false))
+			made.set_meta("rotor", rotor)
+		"ship_motor", "ship_turbo":
+			var turbo := kind == "ship_turbo"
+			var paint := Color(0.75, 0.2, 0.18) if turbo else Color(0.3, 0.5, 0.42)
+			Build.box(made, Vector3(0.9, 0.12, 0.7), Vector3(0, 0.06 - tall / 2, 0), STEEL.darkened(0.4))
+			Build.box(made, Vector3(0.7, 0.45, 0.5), Vector3(0, -0.1, 0), paint)
+			for x in [-0.2, 0.0, 0.2]:
+				Build.box(made, Vector3(0.06, 0.52, 0.56), Vector3(x, -0.1, 0), paint.darkened(0.3))
+			_drum(made, 0.12, 0.3, Vector3(-0.2, tall / 2 - 0.2, 0), STEEL)
+			if turbo: # el caracol del turbo
+				_drum(made, 0.27, 0.22, Vector3(0.48, 0.12, 0), STEEL).rotation.z = PI / 2
+				_drum(made, 0.1, 0.4, Vector3(0.48, 0.42, 0), STEEL.darkened(0.2))
 		"vibrator":
 			var shaker := Node3D.new()
 			made.add_child(shaker)
@@ -228,16 +273,29 @@ static func model(kind: String, tall: float) -> Node3D:
 	return made
 
 
+static func _drum(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color) -> MeshInstance3D:
+	var drum := CylinderMesh.new()
+	drum.top_radius = radius
+	drum.bottom_radius = radius
+	drum.height = height
+	return Build.mesh(parent, drum, pos, color)
+
+
 func _prompt(thing: Dictionary) -> String:
+	if thing.get("broken", false):
+		return "E: desatascar la bomba"
 	if player.hands_busy():
 		return "Tienes las manos ocupadas"
 	var text := "E: recoger"
+	if thing.kind in GameState.PUMPS:
+		var trouble := state.pump_trouble(thing)
+		return (trouble if trouble else "Bombeando %s por segundo" % Hud.weight(state.pump_rate(thing.kind))) + "    " + text
 	if thing.kind == "vibrator":
 		text = "Vibrando: aléjate" if state.vibrating(thing) else "E: recoger    Vuelve a clavarlo para sacudir otra vez"
 	elif thing.kind in GameState.LIGHTS:
 		text += "" if state.battery > 0.0 else "    Sin batería"
 	elif thing.kind != "prop":
 		text = "Tapado por la arena    " + text if state.buried(thing) else "%d W ahora    " % state.watts(thing) + text
-	if thing.kind in TURNS:
+	if thing.kind in GameState.TURNS:
 		text += "    R: girar"
 	return text

@@ -15,7 +15,7 @@ const Excavator = preload("res://view/excavator.gd")
 const Conveyor = preload("res://view/conveyor.gd")
 const Deck = preload("res://view/deck.gd")
 const Hull = preload("res://view/hull.gd")
-const Railway = preload("res://view/railway.gd")
+const Pumps = preload("res://view/pumps.gd")
 const Loot = preload("res://view/loot.gd")
 const Inventory = preload("res://view/inventory.gd")
 const Shop = preload("res://view/shop.gd")
@@ -34,7 +34,7 @@ const WARNINGS := {
 
 const WELCOME := {
 	2: "Etapa 2. El puente solo era la popa: la cubierta sigue hacia el mar, 5 metros más abajo.\nHay cosas enterradas en ella: busca la grúa que asoma.",
-	3: "Etapa 3. Las bodegas están abiertas y llenas de arena, y el casco baja 13 metros más.\nCompra el tren y la vía. A babor hay 4 compuertas, y a estribor, junto al puente, el motor del barco.",
+	3: "Etapa 3. Las bodegas están abiertas y llenas de arena, y el casco baja 13 metros más.\nFuera, perfora un pozo con la barrena y pon una bomba. Para vaciar las bodegas, compra un motor de bomba para cada una: la arena saldrá por la chimenea.",
 }
 
 ## Al empezar de nuevo se recarga la escena y se entra directamente al juego.
@@ -60,7 +60,7 @@ var placed := Placed.new(state, player, effects)
 var conveyor := Conveyor.new(state, player, effects, hud)
 var deck := Deck.new(state, player, effects, hud)
 var hull := Hull.new(state, player, effects, hud)
-var railway := Railway.new(state, player, effects, grains)
+var pumps := Pumps.new(state, player, effects)
 var weather := Weather.new(state, player, effects)
 var menu := PauseMenu.new(settings, player)
 var title := TitleScreen.new(settings)
@@ -74,7 +74,7 @@ func _ready() -> void:
 	next_game = {}
 	var loaded := SaveFile.Result.OK if advanced else SaveFile.load_into(state)
 	_build_world()
-	for part: Node in [effects, ship, grains, sand, tarp, placed, conveyor, deck, hull, railway, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
+	for part: Node in [effects, ship, grains, sand, tarp, placed, conveyor, deck, hull, pumps, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
 		add_child(part)
 	was_done = state.stage_done()
 	loot.restore()

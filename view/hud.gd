@@ -2,7 +2,6 @@ extends CanvasLayer
 ## Interfaz: datos de la partida, ayuda y mensajes.
 
 const GameState = preload("res://model/game_state.gd")
-const Placed = preload("res://view/placed.gd")
 const Player = preload("res://view/player.gd")
 const WEATHER := {
 	clear = "",
@@ -86,9 +85,10 @@ func _process(_delta: float) -> void:
 	if state.belt_kg > 0.0:
 		var trouble := state.belt_trouble()
 		power.text += "\nCinta: quedan %s%s" % [weight(state.belt_kg), "    ¡Parada! " + trouble if trouble else ""]
-	if state.has("train") and state.chain("rail"):
-		var stuck := state.train_trouble()
-		power.text += "\nTren: %s de %s%s" % [weight(state.train.kg), weight(state.stat("wagons")), "\n¡Parado! " + stuck if stuck else ""]
+	if state.placed.any(func(thing: Dictionary) -> bool: return thing.kind in GameState.PUMPS) or state.hold_motors.any(func(motor: String) -> bool: return motor != ""):
+		var clogged := state.placed.filter(func(thing: Dictionary) -> bool: return thing.kind in GameState.PUMPS and thing.broken).size()
+		var dry := state.placed.filter(func(thing: Dictionary) -> bool: return thing.kind in GameState.PUMPS and thing.dry and not thing.broken).size()
+		power.text += "\nBombeas %s por segundo%s%s" % [weight(state.pumping()), "    Atascadas: %d" % clogged if clogged else "", "    Sin arena: %d" % dry if dry else ""]
 	power.text = power.text.strip_edges()
 	goal.text = "ETAPA %d: %s\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
 		state.stage, GameState.STAGES[state.stage - 1].name.to_upper(),
@@ -120,11 +120,13 @@ func _place_text() -> String:
 	var thing: String = GameState.BUILDABLES[player.selected].name
 	thing = thing[0].to_lower() + thing.substr(1) # sin tocar las siglas
 	if player.placement():
-		return "Clic: poner %s%s    %d: volver a la pala" % [thing, "    R: girar" if player.selected in Placed.TURNS else "", player.carried().find(player.selected) + 1]
+		return "Clic: poner %s%s    %d: volver a la pala" % [thing, "    R: girar" if player.selected in GameState.TURNS else "", player.carried().find(player.selected) + 1]
 	if player.selected == "belt":
 		return "Apunta al suelo cerca de la punta de la cinta" if state.belt() else "La cinta sale de la izquierda del kiosko: apunta cerca de ahí"
-	if player.selected == "rail":
-		return "La arena corta el paso, o está lejos: apunta más cerca de la punta" if state.chain("rail") else "La vía sale de la derecha del kiosko, pasado el reciclaje: apunta cerca de ahí"
+	if player.selected in GameState.PUMPS:
+		return "La bomba va sobre un pozo: hazlo con la barrena" if state.has("auger") else "La bomba va sobre un pozo: compra la barrena para hacerlo"
+	if player.selected in GameState.SHIP_MOTORS:
+		return "Llévalo a la toma de una bodega, en la cubierta, y pulsa E"
 	return "Aquí no cabe: el puntal va dentro de un túnel" if player.selected == "prop" else "Aquí no cabe: %s" % thing
 
 

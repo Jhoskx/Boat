@@ -20,8 +20,8 @@ const PRINT := 0.075 # m que se hunde cada pisada
 const WIDE := 1.6 # ancho de la hoja de la pala ancha
 
 const RADIUS := 0.35
-const CAB_TALL := 2.75 # subido a la excavadora
-const CAB_RADIUS := 1.15
+const CAB_TALL := 2.1 # subido a la excavadora
+const CAB_RADIUS := 0.85
 const CAB_REACH := 8.5
 const TOOL_REACH := {vacuum = 9.0, cannon = 30.0, quaker = 9.0} # para sacar arena sin meterse debajo
 const TURN := PI / 4 # lo que gira cada pulsación de R
@@ -51,7 +51,7 @@ var detecting := false # detector encendido, con T
 var selected := "" # lo elegido en el inventario; vacío es la pala; también puede ser una de HAND_TOOLS
 var motor: MeshInstance3D
 var hand_tools := {} # herramienta del inventario -> su modelo en la mano
-var sucking := false # la aspiradora está sacando arena
+var sucking := false # la aspiradora o la barrena están trabajando
 var foot := 0.12 # pie que toca, a un lado u otro
 
 
@@ -107,6 +107,12 @@ static func build_tool(id: String) -> Node3D:
 			Build.box(made, Vector3(0.32, 0.34, 0.32), Vector3(-0.1, 0.2, -0.4), Color(0.9, 0.65, 0.15), false)
 			Build.box(made, Vector3(0.6, 0.07, 0.07), Vector3(-0.1, 0.42, -0.4), dark, false)
 			Build.box(made, Vector3(0.36, 0.06, 0.36), Vector3(-0.1, -0.45, -0.4), dark, false)
+		"auger":
+			var bit := Build.box(made, Vector3(0.05, 1.1, 0.05), Vector3(-0.1, -0.1, -0.5), Color(0.6, 0.63, 0.68), false)
+			for i in 24: # la espiral
+				Build.box(bit, Vector3(0.3, 0.02, 0.09), Vector3(0, -0.52 + i * 0.03, 0), Color(0.75, 0.77, 0.8), false).rotation = Vector3(0.25, i * 0.42, 0)
+			Build.box(made, Vector3(0.26, 0.24, 0.26), Vector3(-0.1, 0.42, -0.5), Color(0.9, 0.5, 0.15), false)
+			Build.box(made, Vector3(0.75, 0.06, 0.06), Vector3(-0.1, 0.46, -0.5), dark, false)
 	return made
 
 
@@ -130,8 +136,10 @@ func _process(delta: float) -> void:
 		var tool: Node3D = hand_tools[id]
 		tool.visible = not hands_busy() and selected == id
 		tool.position = tool.position.lerp(SHOVEL_REST, 1.0 - exp(-delta * 8.0)) # el retroceso del cañón
-	if sucking:
-		hand_tools.vacuum.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004
+	if sucking and hand_tools.has(selected):
+		if selected == "auger":
+			hand_tools.auger.get_child(0).rotation.y -= delta * 14.0
+		hand_tools[selected].position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004
 	motor.visible = state.levels.motor > 0
 	blade(shovel).scale.x = WIDE if state.tier("shovel") > 0 else 1.0
 
@@ -208,7 +216,7 @@ func _get_off() -> void:
 	var from := position
 	_leave_cab()
 	for side: Vector3 in [-basis.x, basis.x, basis.z, -basis.z]:
-		var at := from + side * 2.4
+		var at := from + side * 1.9
 		at.y = state.field.ground_at(at + Vector3(0, 1.0, 0)) + 0.1
 		if absf(at.y - from.y) < 1.5 and not state.field.inside(at + Vector3(0, 0.3, 0)) and not test_move(Transform3D(basis, at), Vector3.UP * 0.05):
 			position = at
@@ -222,7 +230,7 @@ func _tread(falling: float) -> void:
 		return
 	last_step = position
 	foot = -foot
-	state.field.press(position + basis.x * (foot * 8.0 if driving else foot), PRINT * (1.0 + minf(falling, 8.0) * 0.25))
+	state.field.press(position + basis.x * (foot * 5.0 if driving else foot), PRINT * (1.0 + minf(falling, 8.0) * 0.25))
 
 
 ## Ctrl o C. Para levantarse tiene que haber sitio encima.
@@ -367,7 +375,7 @@ func _use_tool() -> void:
 		if not blocked:
 			scooped.emit(cooldown)
 		return
-	if selected == "vacuum" and t.collision_layer == 2: # solo aspira arena
+	if selected in ["vacuum", "auger"] and t.collision_layer == 2: # solo en la arena
 		cooldown = SUCK_SECONDS
 		blocked = not t.use_tool.call(ray.get_collision_point())
 		sucking = not blocked

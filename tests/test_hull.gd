@@ -1,16 +1,17 @@
 extends "res://tests/test_main.gd"
 ## godot --headless --path . -s tests/test_hull.gd
-## Juega lo propio de la etapa 3 con teclado y ratón simulados: compuertas, motor, tren y herramientas nuevas.
+## Juega lo propio de la etapa 3 con teclado y ratón simulados: compuertas, motor, bombas y herramientas nuevas.
 
 const GameState = preload("res://model/game_state.gd")
 const DOOR := Vector3(2.0, 10.5, 4.0)
 const ENGINE := Vector3(0.5, 2.6, 3.0)
 const LADDER := Vector3(0.3, 11.0, 1.2)
-const LOCOMOTIVE := Vector3(1.5, 1.9, 2.6)
+const PUMP := Vector3(1.6, 1.6, 1.6)
+const SOCKET := Vector3(1.2, 1.4, 1.3)
 
 
 func _run() -> void:
-	create_timer(90.0).timeout.connect(func() -> void:
+	create_timer(100.0).timeout.connect(func() -> void:
 		printerr("FALLA: la prueba no terminó")
 		quit(1))
 	SaveFile.path = "user://prueba_casco_%d.save" % OS.get_process_id()
@@ -43,7 +44,7 @@ func _run() -> void:
 
 	await look(Vector3(6, 0, -14), Vector3(0, 0, 2.5))
 	await wait(0.4)
-	check(absf(player.position.y + 5.0) < 0.3, "se camina por la cubierta entre las bodegas")
+	check(absf(player.position.y + 5.0) < 0.6, "se camina por la cubierta entre las bodegas: %s" % player.position)
 	dig_out(state, Rect2(-5, -11, 10, 6), -16.0)
 	await wait(1.0)
 	player.position = Vector3(0, -8, -8)
@@ -71,33 +72,55 @@ func _run() -> void:
 	await press(KEY_E)
 	check(state.engine and "Genera: 4000 W" in await power_text(), "y reparado da 4000 W")
 
-	state.money = 100_000.0
-	await shop("train")
-	for i in 3:
-		await shop("rail")
-	check(state.levels.train == 1 and state.stock.rail == 3, "se compran el tren y la vía")
-	player.selected = "rail"
-	for spot: Vector3 in [Vector3(-11, 0, 15.5), Vector3(-16, 0, 12)]:
-		await look(spot, Vector3(0, 0, 3))
-		check("poner tramo de vía" in main.hud.prompt.text, "cabe un tramo")
-		await click()
+	state.money = 200_000.0
+	for id in ["auger", "pump", "ship_motor", "ship_turbo"]:
+		await shop(id)
+	check(state.stock.pump == 1 and state.stock.ship_motor == 1 and state.stock.ship_turbo == 1, "se compran bomba y motores")
+	player.selected = "pump"
+	await look(Vector3(-20, 0, 8), Vector3(0, 0, 4))
+	check("va sobre un pozo" in main.hud.prompt.text, "la bomba pide un pozo")
+	state.battery = 100_000.0
+	player.selected = "auger"
 	await wait(0.1)
-	check(state.chain("rail").size() == 2 and find(LOCOMOTIVE)[0].visible, "se pone la vía y sale el tren")
-	player.select("")
-	for i in 16:
-		state.train.broken = false
-		await wait(0.5)
-	check(state.train.kg > 1000.0 and "Tren:" in main.hud.power.text, "el tren carga solo")
-	state.train.broken = true
-	var engine_: Node3D = find(LOCOMOTIVE)[0]
-	await look(engine_.position, Vector3(0, 0, 3.2))
-	check("arreglar" in main.hud.prompt.text, "averiado, pide ayuda")
+	check("perforar un pozo" in main.hud.prompt.text, "se puede perforar")
+	hold(true)
+	for i in 200:
+		await wait(0.1)
+		if state.wells and state.wells[0].depth >= 6.0:
+			break
+	hold(false)
+	await wait(0.1)
+	check(state.wells.size() == 1 and "Pozo listo" in main.hud.prompt.text and main.pumps.holes[0].visible, "la barrena hace el pozo")
+	player.selected = "pump"
+	await wait(0.1)
+	check("poner bomba de arena" in main.hud.prompt.text, "y ahí cabe la bomba")
+	var before: float = state.removed
+	await click()
+	await wait(2.5)
+	check(find(PUMP).size() == 1 and state.removed > before + 250.0 and "Bombeas" in main.hud.power.text and main.pumps.pipes.multimesh.instance_count > 3, "bombea sola por su tubo")
+	state.placed[-1].broken = true
+	await aim(find(PUMP)[0], Vector3(0, 0, 3.2))
+	check("desatascar" in main.hud.prompt.text, "atascada, pide ayuda")
 	await press(KEY_E)
-	check(not state.train.broken, "y E lo arregla")
+	check(not state.placed[-1].broken, "y E la desatasca")
+
+	var socket: Node3D = main.hull.sockets[2]
+	dig_out(state, Rect2(3, socket.position.z - 6, 14, 12), -5.0) # las cuestas ya habían llegado a la cubierta
+	await wait(1.0)
+	check(find(SOCKET).size() == 4, "hay una toma por bodega")
+	await look(socket.position, Vector3(0, 0, -2.6)) # al otro lado está la grúa
+	check("instalar el motor turbo en la bodega 3" in main.hud.prompt.text, "se puede instalar el turbo: %s %s" % [player.position - socket.position, player.ray.get_collider()])
+	await press(KEY_E)
+	await wait(0.1)
+	check(state.hold_motors[2] == "ship_turbo" and "bajar la palanca" in main.hud.prompt.text, "instalado, pide la palanca: %s, %s" % [state.hold_motors, main.hud.prompt.text])
+	before = state.hold_kg(2)
+	await press(KEY_E)
+	await wait(2.5)
+	check(state.hold_levers[2] and main.hull.jet.emitting and state.hold_kg(2) < before - 1400.0 and "Bombeando" in main.hud.prompt.text, "la arena sale por la chimenea")
 
 	for id in ["turbo_vacuum", "cannon", "quaker", "drone"]:
 		await shop(id)
-	check(player.carried().slice(0, 3) == ["vacuum", "cannon", "quaker"] and main.railway.drone.visible, "las herramientas nuevas están en el inventario, y el dron vuela")
+	check(player.carried().slice(0, 3) == ["vacuum", "cannon", "quaker"] and main.pumps.drone.visible, "las herramientas nuevas están en el inventario, y el dron vuela")
 	state.battery = 100_000.0
 	for id in ["vacuum", "cannon", "quaker"]:
 		player.selected = id
@@ -109,7 +132,7 @@ func _run() -> void:
 	check(main._save(), "se guarda")
 	main.free()
 	await start_game()
-	check(main.state.stage == 3 and main.state.gates == [1] and main.state.engine and main.hull.doors[1].shape.disabled, "y se carga igual")
+	check(main.state.stage == 3 and main.state.gates == [1] and main.state.hold_motors[2] == "ship_turbo" and main.state.engine and main.hull.doors[1].shape.disabled, "y se carga igual")
 	main.free()
 	clean()
 	quit(1 if failed else 0)

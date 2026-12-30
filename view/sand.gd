@@ -105,6 +105,14 @@ func _tell_news() -> void:
 func _dig(point: Vector3) -> bool:
 	if player.selected == "vacuum" and not player.driving:
 		return _suck(point)
+	if not player.driving and player.selected == "auger":
+		if not state.drill(point, Player.SUCK_SECONDS):
+			return false
+		if randf() < 0.3:
+			effects.burst(point, COLOR)
+		if state.well_near(point).depth >= GameState.WELL_DEPTH:
+			effects.play("clang")
+		return true
 	if not player.driving and player.selected == "cannon":
 		if state.blast(point) == 0.0:
 			return false
@@ -160,6 +168,9 @@ func _prompt() -> String:
 		return "Mantén clic: cavar    E: bajar" + ("    Sin batería: va despacio" if state.battery < state.scoop_energy() else "") + _warning(point)
 	if player.hands_busy():
 		return "Tienes las manos ocupadas"
+	if player.selected == "auger":
+		var trouble := state.drill_trouble(point)
+		return trouble if trouble else "Mantén clic: perforar un pozo    %s de %s m" % [Hud.decimal(state.well_near(point).get("depth", 0.0)), Hud.decimal(GameState.WELL_DEPTH)] + _warning(point)
 	if player.selected in ["cannon", "quaker"]:
 		if state.battery < state.tool_energy(player.selected):
 			return "Sin batería suficiente: gasta %d julios por golpe" % roundi(state.tool_energy(player.selected))

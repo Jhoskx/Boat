@@ -55,11 +55,11 @@ Cada herramienta debe resolver un problema distinto: una que solo sea «la pala,
 
 - [x] El terreno crece a 128 × 112 m y 18 m de hondo, con el casco hueco
 - [x] 4 bodegas llenas de arena, con escalera, y una compuerta en cada una que las vacía sola
-- [x] Tren de vagonetas que carga, viaja y vende solo, con vía por tramos, vagonetas y cargador
+- [x] Bombas de arena normal y turbo, sobre pozos hechos con la barrena, y un motor de bomba por bodega que echa la arena por la chimenea
 - [x] Motor del barco: se repara con piezas y da energía siempre
-- [x] Dron reparador: arregla el tren y despeja la vía y la cinta
+- [x] Dron reparador: desatasca las bombas y despeja la cinta
 - [x] Aspiradora industrial, cañón de aire y martillo sísmico
-- [ ] Jugarla a mano: ¿dura demasiado?, ¿se atasca mucho el tren?
+- [ ] Jugarla a mano: ¿dura demasiado?, ¿se atascan mucho las bombas?
 - [ ] Más ideas, si hace falta: horno de vidrio, tornillo elevador, sala de control, separador de metales, globo de carga
 
 ## Etapa 4: el camino al mar (950.000 toneladas)

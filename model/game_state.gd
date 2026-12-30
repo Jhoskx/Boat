@@ -4,10 +4,10 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 21 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 22 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 ## stage y gates van primero: deciden el terreno y el casco en los que se carga la arena.
-const SAVED := ["stage", "gates", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales", "belt_kg", "belt_value", "hatches", "crane", "engine", "train"]
+const SAVED := ["stage", "gates", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales", "belt_kg", "belt_value", "hatches", "crane", "engine", "hold_motors", "hold_levers", "wells"]
 
 const TOTAL_KG := 1_000_000_000.0 # todo el juego
 ## goal: kg quitados en toda la partida con los que acaba cada etapa.
@@ -23,8 +23,9 @@ const RESCUE_SHARE := 0.2 # parte del dinero que cuesta reaparecer
 const DIG_SECONDS := 0.35 # entre paladas a mano
 const SCOOP_SECONDS := 1.2
 const SCOOP_SECONDS_FLAT := 4.0 # sin batería
-const BATTERY_SECONDS := 40.0 # segundos de potencia máxima que guarda la batería
+const BATTERY_SECONDS := 200.0 # segundos de potencia máxima que guarda la batería: lo del día tiene que alcanzar para trabajar de noche
 const DARK := 0.15 # con menos luz que esta se encienden las lámparas
+const TURNS := ["panel", "turbine", "reflector"] # los que tienen un frente y se giran
 const LIGHTS := ["lamp", "reflector"]
 const VIBRATOR_SECONDS := 5.0 # lo que sacude cada vez que se clava
 const CRATES_PER_DETECTOR := 4
@@ -54,20 +55,21 @@ const STORM_SHARE := Vector2(0.05, 0.12) # parte de lo quitado que devuelve una 
 const STORM_MAX := 300_000.0 # kg
 const STORM_CRATE_CHANCE := 0.5
 
+## Economía, en este orden (decisión del usuario): primero lo manual, después la maquinaria y al final las bombas.
 ## Las claves de UPGRADES e ITEMS identifican cada cosa en la partida: no las renombres.
 ## El efecto de cada nivel es base × factor^nivel.
 ## Cada herramienta admite 3 mejoras, y después hace falta otra; la excavadora es una sola, con 5. replaces: a cuál sustituye. energy: julios por palada, que suben con energy_growth.
 ## watts: lo que gasta si trabaja sin parar. parts: piezas que cuesta comprarla; mejorarla, no.
 ## upgrade: precio de la primera mejora, si no sigue al de compra.
-const FROM_NOTHING := ["vacuum", "wide_shovel", "motor", "tarp", "detector", "excavator", "turbo_vacuum", "cannon", "quaker", "train", "drone"] # en el nivel 0 no se tienen: comprarlas es el nivel 1
+const FROM_NOTHING := ["vacuum", "wide_shovel", "motor", "tarp", "detector", "excavator", "turbo_vacuum", "cannon", "quaker", "auger", "drone"] # en el nivel 0 no se tienen: comprarlas es el nivel 1
 const UPGRADES := {
 	shovel = {name = "Pala", unit = "kg", base = 4.0, factor = 1.18, cost = 2.5, growth = 1.35, parts = 0, max = 3},
 	wide_shovel = {name = "Pala ancha", unit = "kg", base = 7.5, factor = 1.14, cost = 12.0, upgrade = 7.0, growth = 1.3, parts = 0, max = 4, replaces = "shovel"},
 	motor = {name = "Pala a motor", unit = "×", base = 1.15, factor = 1.1, cost = 14.0, growth = 1.4, parts = 0, max = 4, energy = 150.0},
 	vacuum = {name = "Aspiradora", unit = "kg/s", base = 14.0, factor = 1.15, cost = 22.0, upgrade = 22.4, growth = 1.4, parts = 0, max = 4, watts = 300.0, bag = 40.0 * 1.15 * 1.15 * 1.15}, # la bolsa empieza como la carretilla con todas sus mejoras
-	turbo_vacuum = {name = "Aspiradora industrial", unit = "kg/s", base = 600.0, factor = 1.3, cost = 3000.0, growth = 3.0, parts = 0, max = 4, watts = 900.0, bag = 9000.0, replaces = "vacuum"},
-	cannon = {name = "Cañón de aire", unit = "kg", base = 3000.0, factor = 1.35, cost = 4000.0, growth = 3.0, parts = 0, max = 4, energy = 3000.0},
-	quaker = {name = "Martillo sísmico", unit = "m", base = 6.0, factor = 1.25, cost = 1500.0, growth = 3.0, parts = 0, max = 4, energy = 4000.0},
+	turbo_vacuum = {name = "Aspiradora industrial", unit = "kg/s", base = 600.0, factor = 1.3, cost = 3000.0, growth = 2.0, parts = 0, max = 4, watts = 900.0, bag = 9000.0, replaces = "vacuum"},
+	cannon = {name = "Cañón de aire", unit = "kg", base = 3000.0, factor = 1.35, cost = 4000.0, growth = 2.0, parts = 0, max = 4, energy = 3000.0},
+	quaker = {name = "Martillo sísmico", unit = "m", base = 6.0, factor = 1.25, cost = 1500.0, growth = 2.0, parts = 0, max = 4, energy = 4000.0},
 	barrow = {name = "Carretilla", unit = "kg", base = 40.0, factor = 1.15, cost = 4.0, growth = 1.35, parts = 0, max = 3},
 	tarp = {name = "Lona", unit = "m", base = 1.6, factor = 1.25, cost = 3.0, growth = 1.7, parts = 0, max = 4},
 	detector = {name = "Detector de metales", unit = "m", base = 5.0, factor = 1.3, cost = 12.0, growth = 1.8, parts = 0, max = 4},
@@ -75,31 +77,34 @@ const UPGRADES := {
 	hopper = {name = "Tolva", unit = "paladas", base = 8.0, factor = 1.12, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 	tracks = {name = "Orugas", unit = "m/s", base = 3.5, factor = 1.25, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 	belt_motor = {name = "Motor de la cinta", unit = "kg/s", base = 120.0, factor = 2.2, cost = 200.0, growth = 4.0, parts = 0, max = 3},
-	train = {name = "Tren de vagonetas", unit = "m/s", base = 8.0, factor = 1.0, cost = 6000.0, growth = 1.0, parts = 0, max = 1, watts = 3000.0},
-	wagons = {name = "Vagonetas", unit = "kg", base = 40_000.0, factor = 2.0, cost = 20_000.0, growth = 5.0, parts = 0, max = 3},
-	loader = {name = "Cargador del tren", unit = "kg/s", base = 3000.0, factor = 2.2, cost = 15_000.0, growth = 5.0, parts = 0, max = 3},
-	drone = {name = "Dron reparador", unit = "×", base = 1.0, factor = 1.4, cost = 8000.0, growth = 3.0, parts = 0, max = 4, watts = 200.0},
+	auger = {name = "Barrena", unit = "m/s", base = 0.5, factor = 1.35, cost = 12_000.0, growth = 1.6, parts = 0, max = 4, watts = 1500.0},
+	pump_power = {name = "Potencia de las bombas", unit = "kg/s", base = 500.0, factor = 1.5, cost = 50_000.0, growth = 3.0, parts = 0, max = 3},
+	drone = {name = "Dron reparador", unit = "×", base = 1.0, factor = 1.4, cost = 15_000.0, growth = 2.5, parts = 0, max = 4, watts = 200.0},
 }
 const CLOG_WET := 0.4 # humedad con la que la aspiradora se atasca
 const RESALE := 0.3 # parte de lo pagado que dan en el reciclaje, sin la placa; los objetos encontrados valen su precio entero
 const PUSH_SPEED := 3.0 # m/s con la carretilla
-## La cinta y la vía salen de al lado del kiosko y crecen por tramos de hasta length metros. En la tolva de la cinta cabe lo que lleva en FUNNEL_SECONDS.
+## La cinta sale de al lado del kiosko y crece por tramos de hasta length metros. En su tolva cabe lo que lleva en FUNNEL_SECONDS.
 const CHAINS := {
 	belt = {start = Vector3(2.7, 1.2, 19.0), length = 6.0},
-	rail = {start = Vector3(-7.0, 0.9, 19.0), length = 12.0},
 }
 const FUNNEL_SECONDS := 60.0
-const MACHINES := ["excavator", "hopper", "tracks", "belt", "belt_motor", "train", "rail", "wagons", "loader", "drone"]
-const FROM_STAGE := {excavator = 2, hopper = 2, tracks = 2, belt = 2, belt_motor = 2, train = 3, rail = 3, wagons = 3, loader = 3, drone = 3, turbo_vacuum = 3, cannon = 3, quaker = 3} # antes de esa etapa se ven, pero no se venden
-const HAND_TOOLS := ["vacuum", "cannon", "quaker"] # se eligen en el inventario; la pala, no
+const MACHINES := ["excavator", "hopper", "tracks", "belt", "belt_motor"]
+const PUMP_GOODS := ["auger", "pump", "turbo_pump", "pump_power", "ship_motor", "ship_turbo", "drone"]
+const FROM_STAGE := {auger = 3, turbo_pump = 3, excavator = 2, hopper = 2, tracks = 2, belt = 2, belt_motor = 2, pump = 3, pump_power = 3, ship_motor = 3, ship_turbo = 3, drone = 3, turbo_vacuum = 3, cannon = 3, quaker = 3} # antes de esa etapa se ven, pero no se venden
+const HAND_TOOLS := ["vacuum", "cannon", "quaker", "auger"] # se eligen en el inventario; la pala, no
 const CANNON_SECONDS := 2.5
 const QUAKE_SECONDS := 4.0
-## El tren va a la punta de la vía, y allí el cargador coge lo más alto a menos de LOADER_ZONE, hasta el fondo: la punta baja con la arena. En marcha se avería de media cada BREAK_SECONDS.
-const LOADER_ZONE := 14.0
-const LOAD_SECONDS := 0.5
-const BREAK_SECONDS := 200.0
+## Una bomba chupa lo más alto a menos de PUMP_ZONE, y baja con la arena hasta el fondo. Se atasca de media cada CLOG_SECONDS.
+const PUMPS := {pump = 1.0, turbo_pump = 3.0} # cuántas veces la fuerza de pump_power
+const PUMP_ZONE := 10.0
+const WELL_DEPTH := 6.0 # m que hay que perforar para poner una bomba
+const PUMP_SECONDS := 1.0 # entre tirones
+const CLOG_SECONDS := 400.0
+## Motores para las bombas de las bodegas, de menos a más: kg/s y vatios. Hace falta uno por bodega.
+const SHIP_MOTORS := {ship_motor = {rate = 500.0, uses = 800.0}, ship_turbo = {rate = 1500.0, uses = 2000.0}}
 const DRONE_FIX_SECONDS := 30.0
-const DRONE_CLEAR := 2000.0 # kg/s que aparta de la cinta y la vía
+const DRONE_CLEAR := 2000.0 # kg/s que aparta de la cinta
 const NOWHERE := Vector3.INF
 ## Lo que hay en el casco.
 const GATE_DEPTH := -8.0 # hasta dónde hay que cavar delante de una compuerta para que se mueva
@@ -113,10 +118,13 @@ const BUILDABLES := {
 	panel = {name = "Panel solar", many = "Paneles", cost = 6.0, growth = 1.5, watts = 60.0, tall = 0.9},
 	turbine = {name = "Molino de viento", many = "Molinos", cost = 18.0, growth = 1.5, watts = 90.0, tall = 3.0},
 	lamp = {name = "Lámpara", many = "Lámparas", cost = 2.0, growth = 1.0, watts = 0.0, tall = 0.8, uses = 5.0},
-	reflector = {name = "Reflector LED", many = "Reflectores LED", cost = 15.0, growth = 1.0, watts = 0.0, tall = 2.2, uses = 60.0},
+	reflector = {name = "Reflector LED", many = "Reflectores LED", cost = 15.0, growth = 1.0, watts = 0.0, tall = 2.2, uses = 15.0},
 	vibrator = {name = "Vibrador", many = "Vibradores", cost = 10.0, growth = 1.5, watts = 0.0, tall = 1.1, uses = 120.0},
 	belt = {name = "Tramo de cinta", many = "Tramos de cinta", cost = 25.0, growth = 1.12, watts = 0.0, tall = 0.9, uses = 25.0},
-	rail = {name = "Tramo de vía", many = "Tramos de vía", cost = 250.0, growth = 1.0, watts = 0.0, tall = 0.9},
+	pump = {name = "Bomba de arena", many = "Bombas de arena", cost = 20_000.0, growth = 1.6, watts = 0.0, tall = 1.6, uses = 400.0},
+	turbo_pump = {name = "Bomba de arena turbo", many = "Bombas turbo", cost = 90_000.0, growth = 1.6, watts = 0.0, tall = 1.6, uses = 1000.0},
+	ship_motor = {name = "Motor de bomba", many = "Motores de bomba", cost = 12_000.0, growth = 1.0, watts = 0.0, tall = 0.9, uses = 800.0},
+	ship_turbo = {name = "Motor de bomba turbo", many = "Motores de bomba turbo", cost = 45_000.0, growth = 1.0, watts = 0.0, tall = 0.9, uses = 2000.0},
 }
 ## parts = piezas que da si lo desmontas en vez de venderlo.
 const ITEMS := {
@@ -185,8 +193,8 @@ var barrow_yaw := 0.0
 var weather := {kind = "clear", left = 0.0, kg = 0.0, drifts = [], clouds = 0.1, goal = 0.1, shift = 40.0, wet = 0.0}
 var tarp_pos := Vector3.ZERO
 var tarp_on := false
-var placed: Array[Dictionary] = [] # {kind, pos, tall, yaw}, con pos en el suelo. Un vibrador lleva left: segundos que le quedan
-var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0, belt = 0, reflector = 0, rail = 0} # lo que lleva el jugador sin colocar
+var placed: Array[Dictionary] = [] # {kind, pos, tall, yaw}, con pos en el suelo. Un vibrador lleva left: segundos que le quedan. Una bomba, broken, wait, fix (lo que lleva el dron) y dry: si ya no le queda arena
+var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0, belt = 0, reflector = 0, pump = 0, turbo_pump = 0, ship_motor = 0, ship_turbo = 0} # lo que lleva el jugador sin colocar
 var excavator_pos := Vector3(7.0, 0.0, 16.5) # se entrega junto al kiosko
 var excavator_yaw := 0.0
 var hopper_kg := 0.0 # arena en la tolva
@@ -194,9 +202,10 @@ var pack_kg := 0.0 # arena en la bolsa de la aspiradora
 var hatches := {} # escotillas abiertas: número -> lo que dio
 var crane := false # reparada
 var engine := false # el motor del barco, reparado
-## at: m recorridos desde el kiosko. way: 1 va a cargar, 0 carga, -1 vuelve. wait: hasta la próxima cucharada. fix: lo que lleva el dron arreglándolo.
-var train := {at = 0.0, way = 1, kg = 0.0, broken = false, wait = 0.0, fix = 0.0}
-var load_at := NOWHERE # lo próximo que cogerá el cargador; buscarlo es caro
+var hold_motors := ["", "", "", ""] # motor puesto en cada bodega
+var hold_levers := [false, false, false, false] # palancas bajadas
+var hold_wait := 0.0
+var wells: Array[Dictionary] = [] # pozos sin bomba: pos y depth, los m perforados
 var quake := {pos = Vector3.ZERO, left = 0.0} # sacudida del martillo sísmico
 var belt_kg := 0.0 # arena que la cinta aún no ha llevado
 var belt_value := 0.0 # lo que pagarán por ella
@@ -266,8 +275,13 @@ func from_dict(data: Dictionary) -> bool:
 	for i: Variant in data.gates:
 		if not (i is int and i >= 0 and i < SandField.GATES.size() and data.stage >= 3):
 			return false
-	for key: String in train:
-		if typeof(data.train.get(key)) != typeof(train[key]):
+	if data.hold_motors.size() != 4 or data.hold_levers.size() != 4:
+		return false
+	for i in 4:
+		if not (data.hold_motors[i] is String and (data.hold_motors[i] == "" or data.hold_motors[i] in SHIP_MOTORS) and data.hold_levers[i] is bool):
+			return false
+	for well: Variant in data.wells:
+		if not (well is Dictionary and well.get("pos") is Vector3 and well.get("depth") is float):
 			return false
 	for kind: String in BUILDABLES:
 		if not data.stock.get(kind) is int:
@@ -275,8 +289,10 @@ func from_dict(data: Dictionary) -> bool:
 	for thing: Variant in data.placed:
 		if not (thing is Dictionary and BUILDABLES.has(thing.get("kind")) and thing.get("pos") is Vector3 and thing.get("tall") is float and thing.get("yaw") is float):
 			return false
+		if thing.kind in PUMPS and not (thing.get("broken") is bool and thing.get("dry") is bool and thing.get("wait") is float and thing.get("fix") is float):
+			return false
 	for key: String in SAVED:
-		if key in ["loose", "placed"]:
+		if key in ["loose", "placed", "wells"]:
 			get(key).assign(data[key])
 		else:
 			set(key, data[key])
@@ -375,7 +391,20 @@ func _upgraded(data: Dictionary) -> Dictionary:
 	if data.get("version") == 19 and data.get("stock") is Dictionary: # sin reflectores
 		data = data.merged({version = 20, stock = data.stock.merged({reflector = 0})}, true)
 	if data.get("version") == 20 and data.get("stock") is Dictionary and data.get("levels") is Dictionary: # sin casco
-		data = data.merged({version = 21, gates = [], engine = false, train = train, stock = data.stock.merged({rail = 0}), levels = _no_levels().merged(data.levels, true)}, true)
+		data = data.merged({version = 21, gates = [], engine = false, stock = data.stock.merged({rail = 0}), levels = data.levels.merged({turbo_vacuum = 0, cannon = 0, quaker = 0, train = 0, wagons = 0, loader = 0, drone = 0})}, true)
+	if data.get("version") == 21 and data.get("stock") is Dictionary and data.get("levels") is Dictionary and data.get("placed") is Array and data.get("money") is float: # había un tren: se devuelve lo pagado
+		var kept: Dictionary = data.levels.duplicate()
+		var bag: Dictionary = data.stock.duplicate()
+		var rails: Array = data.placed.filter(func(thing: Variant) -> bool: return thing is Dictionary and thing.get("kind") == "rail")
+		var back: float = 250.0 * (rails.size() + bag.get("rail", 0)) + 6000.0 * kept.get("train", 0)
+		for gone: Array in [["wagons", 20_000.0], ["loader", 15_000.0]]:
+			for level: int in kept.get(gone[0], 0):
+				back += gone[1] * pow(5.0, level)
+		for id in ["train", "wagons", "loader"]:
+			kept.erase(id)
+		bag.erase("rail")
+		data = data.merged({version = 22, money = data.money + back, levels = kept.merged({pump_power = 0, auger = 0}), stock = bag.merged({pump = 0, turbo_pump = 0, ship_motor = 0, ship_turbo = 0}),
+			placed = data.placed.filter(func(thing: Variant) -> bool: return not (thing in rails)), hold_motors = hold_motors, hold_levers = hold_levers, wells = []}, true)
 	return data
 
 
@@ -413,7 +442,7 @@ func tick(delta: float) -> String:
 		field.wetness = weather.wet
 	_run_vibrators(delta)
 	_run_belt(delta)
-	_run_train(delta)
+	_run_pumps(delta)
 	_run_drone(delta)
 	if quake.left > 0.0:
 		quake.left -= delta
@@ -674,8 +703,11 @@ func using() -> float:
 	for thing in placed:
 		if vibrating(thing):
 			total += BUILDABLES.vibrator.uses
-	total += tool_use("train") if train_running() else 0.0
-	total += tool_use("drone") if drone_job() else 0.0
+	for thing in placed:
+		total += BUILDABLES[thing.kind].uses * _saving() if thing.kind in PUMPS and pump_trouble(thing) == "" else 0.0
+	for i in 4:
+		total += SHIP_MOTORS[hold_motors[i]].uses * _saving() if hold_pumping(i) else 0.0
+	total += tool_use("drone") if drone_job() != NOWHERE else 0.0
 	return total + (belt_watts() if belt_running() else 0.0)
 
 
@@ -1033,7 +1065,7 @@ func drive_speed() -> float:
 
 # --- Cinta ---
 
-## Los tramos de una cinta o una vía, desde el kiosko hasta la punta.
+## Los tramos de la cinta, desde el kiosko hasta la punta.
 func chain(kind: String) -> Array[Dictionary]:
 	return placed.filter(func(thing: Dictionary) -> bool: return thing.kind == kind)
 
@@ -1105,7 +1137,7 @@ func carried_sand(driving: bool, pushing: bool) -> float:
 	return hopper_kg if driving else pack_kg + (load_kg if pushing else 0.0)
 
 
-## Descarga en la tolva de la cinta lo que quepa. Devuelve los kg.
+## Descarga en la cinta lo que quepa, en la tolva o en cualquier tramo. Devuelve los kg.
 func feed_belt(driving: bool, pushing: bool) -> float:
 	var kg := minf(carried_sand(driving, pushing), funnel_size() - belt_kg)
 	if kg <= 0.0:
@@ -1130,128 +1162,210 @@ func take_belt() -> void:
 		belt_kg = 0.0
 
 
-# --- Tren ---
+# --- Bombas ---
 
-func train_length() -> float:
-	var points := chain_points("rail")
-	var long := 0.0
-	for i in points.size() - 1:
-		long += points[i].distance_to(points[i + 1])
-	return long
-
-
-## Por qué está parado, o vacío.
-func train_trouble() -> String:
-	if train.broken:
-		return "El tren se averió: arréglalo con E en la locomotora"
+## Por qué está parada una bomba de fuera, o vacío.
+func pump_trouble(thing: Dictionary) -> String:
+	if thing.broken:
+		return "Bomba atascada"
 	if battery <= 0.0:
-		return "El tren no tiene batería"
-	var block := chain_block("rail")
-	if block != NOWHERE and not _loader_reaches(block):
-		return "La arena tapa la vía"
-	if train.way == 0 and train.kg < 1.0 and load_at == NOWHERE:
-		return "Aquí ya no queda arena: lleva la vía a otro sitio"
-	return ""
+		return "La bomba no tiene batería"
+	return "Aquí ya no queda arena: ponla en otro sitio" if thing.dry else ""
 
 
-func train_running() -> bool:
-	return has("train") and owned("rail") > stock.rail and train_trouble() == ""
+func pump_rate(kind: String) -> float:
+	return stat("pump_power") * PUMPS[kind]
 
 
-func _on_top(point: Vector3) -> Vector3:
-	return Vector3(point.x, field.surface(point) - 0.05, point.z) if point != NOWHERE else NOWHERE
+## Kg por segundo que sacan ahora mismo todas las bombas, las de fuera y las del barco.
+func pumping() -> float:
+	var total := 0.0
+	for thing in placed:
+		if thing.kind in PUMPS and pump_trouble(thing) == "":
+			total += pump_rate(thing.kind)
+	for i in 4:
+		if hold_pumping(i):
+			total += SHIP_MOTORS[hold_motors[i]].rate
+	return total
 
 
-func _loader_reaches(point: Vector3) -> bool:
-	var end: Vector3 = chain_points("rail")[-1]
-	return Vector2(point.x - end.x, point.z - end.z).length() < LOADER_ZONE
-
-
-## Lo más alto que alcanza el cargador y cuenta para la etapa. Lo de dentro del casco sale por las compuertas.
-func _find_load() -> Vector3:
-	var sections := chain("rail")
-	if not sections:
-		return NOWHERE
-	var foot: Vector3 = sections[-1].pos
-	var steps := int(LOADER_ZONE / field.cell)
+## Lo más alto que alcanza una bomba y cuenta para la etapa, o NOWHERE. Lo de dentro del casco es de las bombas del barco.
+func _pump_spot(from: Vector3) -> Vector3:
+	var steps := int(PUMP_ZONE / field.cell)
 	var high := field.origin.y + 1.0
 	var spot := NOWHERE
-	for dz in range(-steps, steps + 1):
-		for dx in range(-steps, steps + 1):
-			var c := field.column(foot + Vector3(dx, 0, dz) * field.cell)
-			if c < 0 or dx * dx + dz * dz > steps * steps:
+	var home := field.column(from)
+	if home < 0:
+		return spot
+	var cx := home % SandField.NX
+	var cz := home / SandField.NX
+	for z in range(maxi(0, cz - steps), mini(SandField.NZ, cz + steps + 1)):
+		for x in range(maxi(0, cx - steps), mini(SandField.NX, cx + steps + 1)):
+			var c := z * SandField.NX + x
+			var top := field.top(c)
+			if top <= high or (x - cx) * (x - cx) + (z - cz) * (z - cz) > steps * steps:
 				continue
 			var at := field.center_of(c)
-			var top := field.top(c)
-			if top > high and field.in_zone(at) and not SandField.DECK.has_point(at):
+			if field.in_zone(at) and not SandField.DECK.has_point(at):
 				high = top
-				spot = Vector3(at.x, top, at.y)
+				spot = Vector3(at.x, top - 0.05, at.y)
 	return spot
 
 
-## Va, carga, vuelve y vende. Sigue aunque el jugador esté quieto, mientras no le falte nada.
-func _run_train(delta: float) -> void:
-	train.wait -= delta
-	var scoop: bool = train.way == 0 and train.wait <= 0.0
-	if scoop:
-		train.wait = LOAD_SECONDS
-		load_at = _find_load()
-	if not train_running():
+## Lo más alto de una bodega, o NOWHERE si está vacía.
+func _hold_spot(i: int) -> Vector3:
+	var hold := SandField.HOLDS[i]
+	var high := SandField.HOLD_FLOOR + 0.2
+	var spot := NOWHERE
+	for z in int(hold.size.y):
+		for x in int(hold.size.x):
+			var at := Vector3(hold.position.x + x + 0.5, 0, hold.position.y + z + 0.5)
+			var top := field.surface(at)
+			if top > high:
+				high = top
+				spot = Vector3(at.x, top - 0.05, at.z)
+	return spot
+
+
+## Las bombas sacan arena y la venden. Siguen aunque el jugador esté quieto, mientras no les falte nada.
+func _run_pumps(delta: float) -> void:
+	for thing in placed:
+		if thing.kind not in PUMPS:
+			continue
+		thing.wait -= delta
+		if thing.wait > 0.0 or thing.broken or battery <= 0.0:
+			continue
+		thing.wait = PUMP_SECONDS
+		var spot := _pump_spot(thing.pos)
+		thing.dry = spot == NOWHERE
+		if thing.dry:
+			continue
+		_pump_out(spot, pump_rate(thing.kind), BUILDABLES[thing.kind].uses)
+		if randf() < PUMP_SECONDS / CLOG_SECONDS:
+			thing.broken = true
+	hold_wait -= delta
+	if hold_wait > 0.0:
 		return
-	battery = maxf(0.0, battery - tool_use("train") * delta)
-	var long := train_length()
-	if train.way == 0:
-		if not scoop:
-			return
-		var spot := _on_top(chain_block("rail")) # lo que le caiga en la vía, lo primero
-		if spot == NOWHERE:
-			spot = load_at
-		if spot != NOWHERE:
-			train.kg += _take_quietly(spot - Vector3(0, 0.05, 0), minf(stat("loader") * LOAD_SECONDS, maxf(100.0, stat("wagons") - train.kg)))
-		if train.kg >= stat("wagons") - 1.0 or spot == NOWHERE:
-			train.way = -1
-		return
-	train.at = clampf(train.at + train.way * stat("train") * delta, 0.0, long)
-	if train.way == 1 and train.at >= long:
-		train.way = 0
-	elif train.way == -1 and train.at <= 0.0:
-		money += train.kg * PRICE # no gasta las ventas al doble de la brújula
-		train.kg = 0.0
-		train.way = 1
-	if randf() < delta / BREAK_SECONDS:
-		train.broken = true
-		train.fix = 0.0
+	hold_wait = PUMP_SECONDS
+	for i in 4:
+		if hold_pumping(i):
+			var spot := _hold_spot(i)
+			if spot == NOWHERE:
+				hold_levers[i] = false # vacía: la palanca salta sola
+			else:
+				_pump_out(spot, SHIP_MOTORS[hold_motors[i]].rate, SHIP_MOTORS[hold_motors[i]].uses)
 
 
-func fix_train() -> void:
-	train.broken = false
-	train.fix = 0.0
+## El pozo que hay junto a ese punto, o vacío.
+func well_near(point: Vector3) -> Dictionary:
+	for well in wells:
+		if well.pos.distance_to(point) < 1.6:
+			return well
+	return {}
 
 
-## Qué está haciendo el dron: train, belt o rail (apartar arena), o vacío.
-func drone_job() -> String:
+## Si ahí se puede empezar un pozo: al aire libre, fuera del barco y con sitio para la bomba.
+func _well_spot(point: Vector3) -> Dictionary:
+	var top := field.surface(point)
+	return _fit_spot("pump", Vector3(point.x, top + 0.05, point.z)) if point.y > top - 1.0 and not SandField.DECK.has_point(Vector2(point.x, point.z)) else {}
+
+
+## Por qué no se puede perforar ahí, o vacío.
+func drill_trouble(point: Vector3) -> String:
+	if battery <= 0.0:
+		return "La barrena no tiene batería"
+	var well := well_near(point)
+	if well:
+		return "Pozo listo: elige una bomba y ponla aquí" if well.depth >= WELL_DEPTH else ""
+	return "" if _well_spot(point) else "Aquí no cabe un pozo"
+
+
+## Perfora un rato. Al acabar los WELL_DEPTH metros, el pozo admite una bomba.
+func drill(point: Vector3, seconds: float) -> bool:
+	if not has("auger") or drill_trouble(point):
+		return false
+	var well := well_near(point)
+	if not well:
+		wells = wells.filter(func(old: Dictionary) -> bool: return old.depth >= WELL_DEPTH) # los que dejó a medias se cierran
+		well = {pos = _well_spot(point).pos, depth = 0.0}
+		wells.append(well)
+	well.depth = minf(WELL_DEPTH, well.depth + stat("auger") * seconds)
+	tool_watts = tool_use("auger")
+	tool_left = seconds + 0.1
+	battery = maxf(0.0, battery - tool_watts * seconds)
+	return true
+
+
+func _pump_out(spot: Vector3, rate: float, watts_: float) -> void:
+	money += _take_quietly(spot, rate * PUMP_SECONDS) * PRICE # no gasta las ventas al doble de la brújula
+	battery = maxf(0.0, battery - watts_ * _saving() * PUMP_SECONDS)
+
+
+func unclog(thing: Dictionary) -> void:
+	thing.broken = false
+	thing.fix = 0.0
+
+
+func hold_pumping(i: int) -> bool:
+	return hold_levers[i] and hold_motors[i] != "" and battery > 0.0
+
+
+## Kg que le quedan a una bodega.
+func hold_kg(i: int) -> float:
+	var sum := 0.0
+	for c in SandField.NX * SandField.NZ:
+		if SandField.HOLDS[i].has_point(field.center_of(c)):
+			for y in SandField.NY:
+				sum += field.fill[c * SandField.NY + y]
+	return sum * field.kg_per_block
+
+
+## El mejor motor que lleva encima y mejora el de esa bodega, o vacío.
+func motor_for(i: int) -> String:
+	if stock.ship_turbo > 0 and hold_motors[i] != "ship_turbo":
+		return "ship_turbo"
+	return "ship_motor" if stock.ship_motor > 0 and hold_motors[i] == "" else ""
+
+
+## Pone el motor; el que hubiera vuelve al inventario.
+func install_motor(i: int) -> bool:
+	var motor := motor_for(i)
+	if not motor:
+		return false
+	stock[motor] -= 1
+	if hold_motors[i]:
+		stock[hold_motors[i]] += 1
+	hold_motors[i] = motor
+	return true
+
+
+func pull_lever(i: int) -> void:
+	if hold_motors[i]:
+		hold_levers[i] = not hold_levers[i]
+
+
+## Adónde tiene que ir el dron: una bomba atascada o la arena que tapa la cinta. NOWHERE si no hay nada.
+func drone_job() -> Vector3:
 	if not has("drone") or battery <= 0.0:
-		return ""
-	if train.broken:
-		return "train"
-	for kind: String in CHAINS:
-		var block := chain_block(kind)
-		if block != NOWHERE and not (kind == "rail" and _loader_reaches(block)):
-			return kind
-	return ""
+		return NOWHERE
+	for thing in placed:
+		if thing.kind in PUMPS and thing.broken:
+			return thing.pos
+	return chain_block("belt")
 
 
 func _run_drone(delta: float) -> void:
 	var job := drone_job()
-	if not job:
+	if job == NOWHERE:
 		return
 	battery = maxf(0.0, battery - tool_use("drone") * delta)
-	if job == "train":
-		train.fix += delta * stat("drone")
-		if train.fix >= DRONE_FIX_SECONDS:
-			fix_train()
-	else:
-		_take_quietly(_on_top(chain_block(job)), DRONE_CLEAR * stat("drone") * delta)
+	for thing in placed:
+		if thing.kind in PUMPS and thing.broken:
+			thing.fix += delta * stat("drone")
+			if thing.fix >= DRONE_FIX_SECONDS:
+				unclog(thing)
+			return
+	_take_quietly(Vector3(job.x, field.surface(job) - 0.05, job.z), DRONE_CLEAR * stat("drone") * delta)
 
 
 # --- Casco ---
@@ -1325,9 +1439,9 @@ func dismantle() -> bool:
 
 # --- Cosas que se colocan ---
 
-## Los que lleva y los que ha puesto.
+## Los que lleva, los que ha puesto y los instalados en el barco.
 func owned(kind: String) -> int:
-	return stock[kind] + placed.filter(func(thing: Dictionary) -> bool: return thing.kind == kind).size()
+	return stock[kind] + hold_motors.count(kind) + placed.filter(func(thing: Dictionary) -> bool: return thing.kind == kind).size()
 
 
 ## Cada panel o molino que ya se tiene encarece el siguiente.
@@ -1335,8 +1449,13 @@ func buildable_cost(kind: String) -> float:
 	return BUILDABLES[kind].cost * pow(BUILDABLES[kind].growth, owned(kind))
 
 
+## Solo hay 4 bodegas.
+func sold_out(kind: String) -> bool:
+	return kind in SHIP_MOTORS and owned(kind) >= SandField.HOLDS.size()
+
+
 func buy_buildable(kind: String) -> bool:
-	if locked(kind) or money < buildable_cost(kind):
+	if locked(kind) or sold_out(kind) or money < buildable_cost(kind):
 		return false
 	money -= buildable_cost(kind)
 	stock[kind] += 1
@@ -1347,6 +1466,15 @@ func buy_buildable(kind: String) -> bool:
 func fit(kind: String, point: Vector3) -> Dictionary:
 	if kind in CHAINS:
 		return _fit_chain(kind, point)
+	if kind in SHIP_MOTORS: # van en la toma de cada bodega
+		return {}
+	if kind in PUMPS: # solo sobre un pozo
+		var well := well_near(point)
+		return _fit_spot(kind, Vector3(well.pos.x, field.surface(well.pos) + 0.05, well.pos.z)) if well and well.depth >= WELL_DEPTH else {}
+	return _fit_spot(kind, point)
+
+
+func _fit_spot(kind: String, point: Vector3) -> Dictionary:
 	var foot := Vector3(point.x, field.ground_at(point), point.z)
 	if foot.y > point.y:
 		return {}
@@ -1394,6 +1522,9 @@ func place(kind: String, point: Vector3, yaw: float) -> bool:
 	thing.yaw = yaw
 	if kind == "vibrator":
 		thing.left = VIBRATOR_SECONDS
+	elif kind in PUMPS:
+		wells.erase(well_near(point))
+		thing.merge({broken = false, dry = false, wait = PUMP_SECONDS, fix = 0.0})
 	stock[kind] -= 1
 	placed.append(thing)
 	_set_posts()
@@ -1403,11 +1534,19 @@ func place(kind: String, point: Vector3, yaw: float) -> bool:
 func take(thing: Dictionary) -> void:
 	placed.erase(thing)
 	stock[thing.kind] += 1
+	if thing.kind in PUMPS and not thing.dry: # queda su pozo
+		wells.append({pos = thing.pos, depth = WELL_DEPTH})
 	_set_posts()
 
 
 ## Si se cava debajo, lo colocado baja, y un puntal deja de llegar al techo.
 func _drop_placed(delta: float) -> void:
+	for well: Dictionary in wells.duplicate():
+		var top := field.surface(well.pos)
+		if top > well.pos.y + 1.0: # la arena lo ha cegado
+			wells.erase(well)
+		elif well.pos.y > top + 0.15:
+			well.pos.y = move_toward(well.pos.y, top, delta * 4.0)
 	for thing in placed:
 		var ground := field.ground_at(thing.pos + Vector3(0, 0.3, 0))
 		if thing.pos.y > ground + 0.15:
@@ -1475,8 +1614,8 @@ func locked(id: String) -> bool:
 func missing(id: String) -> String:
 	if id in ["hopper", "tracks"] and not has("excavator"):
 		return "excavator"
-	if id in ["wagons", "loader"] and not has("train"):
-		return "train"
+	if id == "pump_power" and owned("pump") + owned("turbo_pump") == 0:
+		return "pump"
 	return "belt" if id == "belt_motor" and owned("belt") == 0 else ""
 
 

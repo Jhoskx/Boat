@@ -5,7 +5,7 @@ const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
 const Player = preload("res://view/player.gd")
 const Placed = preload("res://view/placed.gd")
-const Railway = preload("res://view/railway.gd")
+const Pumps = preload("res://view/pumps.gd")
 const Barrow = preload("res://view/barrow.gd")
 const Excavator = preload("res://view/excavator.gd")
 const Loot = preload("res://view/loot.gd")
@@ -55,7 +55,7 @@ static func model(id: String) -> Node3D:
 			motor.visible = id == "motor"
 			Player.blade(made).scale.x = 1.0 if id == "shovel" else Player.WIDE
 			made.rotation = Vector3(0.9, 0.9, 0)
-		"vacuum", "turbo_vacuum", "cannon", "quaker":
+		"vacuum", "turbo_vacuum", "cannon", "quaker", "auger":
 			made.add_child(Player.build_tool(id))
 			made.rotation = Vector3(0.7, 0.9, 0)
 		"barrow":
@@ -90,16 +90,10 @@ static func model(id: String) -> Node3D:
 			drum.bottom_radius = 0.3
 			drum.height = 0.5
 			Build.mesh(made, drum, Vector3(0.75, 0, 0), steel).rotation.z = PI / 2
-		"train":
-			Railway.build_locomotive(made)
-			made.rotation.y = 0.7
-		"wagons":
-			made.add_child(Railway.build_wagon())
-			made.rotation.y = 0.7
-		"loader":
-			Railway.build_loader(made)
+		"pump_power":
+			made.add_child(Placed.model("ship_turbo", 0.9))
 		"drone":
-			made.add_child(Railway.build_drone())
+			made.add_child(Pumps.build_drone())
 		"stage":
 			Build.box(made, Vector3(1.4, 0.7, 4.4), Vector3.ZERO, Color(0.62, 0.27, 0.2))
 			for z in [-1.5, -0.5, 0.5]:

@@ -23,12 +23,13 @@ const CATEGORIES := {
 	ENERGY: ["panel", "turbine", "lamp", "reflector"],
 	"Arena y túneles": ["prop", "vibrator", "quaker", "tarp"],
 	MACHINES: GameState.MACHINES,
+	"Bombas": GameState.PUMP_GOODS,
 	"Buscar": ["detector"],
 	NEXT: [],
 }
 const ABOUT_STAGE := {
 	2: "Bajo el puente hay 44 m de cubierta. El terreno crece\ny abajo la arena está más apretada: cada palada abulta menos.\nConservas el dinero, las mejoras y todo lo que has puesto.",
-	3: "Falta el casco: 13 m más de hondo, con 4 bodegas llenas de arena.\nAbajo la arena pesa como la de verdad: a mano es imposible.\nTendrás un tren, compuertas, un motor y herramientas nuevas.",
+	3: "Falta el casco: 13 m más de hondo, con 4 bodegas llenas de arena.\nAbajo la arena pesa como la de verdad: a mano es imposible.\nTendrás bombas, los conductos del barco y herramientas nuevas.",
 }
 const ABOUT := {
 	shovel = "Más arena en cada palada.",
@@ -45,17 +46,19 @@ const ABOUT := {
 	detector = "Pita cerca de lo enterrado. Cada nivel revela 4 contenedores.",
 	excavator = "Se conduce: E para subir, clic para cavar.\nEmpieza floja: con sus 5 mejoras cava casi 15 veces más.",
 	hopper = "Más arena en la excavadora antes de ir a vender.",
-	belt = "Lleva la arena al kiosko sin viajes. Cada tramo la alarga\nhasta 6 m, y la tolva para descargar va en la punta.",
+	belt = "Lleva la arena al kiosko sin viajes. Cada tramo la alarga\nhasta 6 m, y puedes descargar en cualquier punto.",
 	belt_motor = "La cinta lleva más arena por segundo y su tolva es más grande.",
 	tracks = "La excavadora va más rápido.",
 	turbo_vacuum = "Sustituye a la aspiradora: 40 veces más rápida.\nTrae una bolsa enorme. También se atasca con arena mojada.",
 	cannon = "Lanza la arena al desierto desde 30 m.\nRápido, pero esa arena no se vende.",
-	quaker = "Golpea el suelo y las cuestas de alrededor se vienen abajo,\nhacia el tren o la excavadora. Cuidado con los túneles.",
-	train = "Va a la punta de la vía, carga la arena de 14 m alrededor,\nvuelve y la vende solo. A veces se avería.",
-	rail = "Cada tramo alarga la vía hasta 12 m desde el kiosko.\nEl tren carga en la punta.",
-	wagons = "El tren lleva más arena en cada viaje.",
-	loader = "El tren se llena más rápido.",
-	drone = "Arregla el tren y aparta la arena de la vía y la cinta.\nCada mejora trabaja más rápido.",
+	quaker = "Golpea el suelo y las cuestas de alrededor se vienen abajo,\nhacia tus bombas o tu excavadora. Cuidado con los túneles.",
+	auger = "Taladro en espiral: perfora los pozos donde van las bombas.\nCada mejora perfora más rápido.",
+	pump = "Chupa sola la arena de 10 m alrededor y la vende por un tubo.\nVa sobre un pozo hecho con la barrena. A veces se atasca.",
+	turbo_pump = "Como la normal, pero saca el triple.",
+	pump_power = "Todas tus bombas de arena sacan más por segundo.",
+	ship_motor = "Hace falta uno por bodega: instálalo en su toma y baja\nla palanca. La arena sale por la chimenea. 500 kg/s.",
+	ship_turbo = "Como el normal, pero con el triple de presión: 1.500 kg/s.\nSi ya había uno normal, te lo devuelve.",
+	drone = "Desatasca las bombas y aparta la arena de la cinta.\nCada mejora trabaja más rápido.",
 	turbine = "A todo viento, también de noche.",
 }
 
@@ -203,7 +206,7 @@ func _upgrade_row(id: String) -> void:
 ## Por qué no se vende todavía.
 func _wait(id: String) -> String:
 	var needed: int = GameState.FROM_STAGE.get(id, 1)
-	return "En la etapa %d" % needed if state.stage < needed else {excavator = "Falta excavadora", belt = "Falta la cinta", train = "Falta el tren"}[state.missing(id)]
+	return "En la etapa %d" % needed if state.stage < needed else {excavator = "Falta excavadora", belt = "Falta la cinta", pump = "Falta una bomba"}[state.missing(id)]
 
 
 ## Vatios que gasta mientras se usa.
@@ -219,8 +222,9 @@ func _buildable_row(id: String) -> void:
 	var placed := state.owned(id) - int(state.stock[id])
 	var growth: float = GameState.BUILDABLES[id].growth
 	var note := "El precio sube con cada uno: después, $ %s." % Hud.money(state.buildable_cost(id) * growth) if growth > 1.0 else "Aparece en tu inventario."
-	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. %s" % [ABOUT[id], state.stock[id], placed, note],
-		_wait(id) if state.locked(id) else "$ %s" % Hud.money(state.buildable_cost(id)), not state.locked(id) and state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
+	var rate := "  Ahora, %s por segundo." % Hud.weight(state.pump_rate(id)) if id in GameState.PUMPS else ""
+	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. %s" % [ABOUT[id] + rate, state.stock[id], placed, note],
+		_wait(id) if state.locked(id) else "Ya tienes 4" if state.sold_out(id) else "$ %s" % Hud.money(state.buildable_cost(id)), not state.locked(id) and not state.sold_out(id) and state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
 
 
 ## Todo lo que se puede vender: el objeto de la mano, las herramientas compradas y lo que se lleva sin colocar.

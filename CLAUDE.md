@@ -51,11 +51,11 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `camp.gd`: el kiosko, donde se vende la arena y se abre la tienda, y el contenedor de reciclaje.
   - `shop.gd`: la tienda, con lo que se compra por categorías. El juego está en pausa mientras está abierta. Todo lo que se venda va aquí, en `CATEGORIES` y `ABOUT`: el usuario no quiere puestos físicos para comprar. Con `open(true)` es la ventana del contenedor de reciclaje, donde se vende.
   - `tarp.gd`: lona sobre la duna.
-  - `placed.gd`: lo que coloca el jugador: puntales, paneles, molinos, lámparas y vibradores, y la silueta de dónde quedarán.
+  - `placed.gd`: lo que coloca el jugador: puntales, paneles, molinos, lámparas, vibradores y bombas de arena, y la silueta de dónde quedarán.
   - `conveyor.gd`: la cinta y su tolva.
   - `deck.gd`: escotillas y grúa de la cubierta.
-  - `hull.gd`: compuertas, escaleras de las bodegas y motor del barco.
-  - `railway.gd`: la vía, el tren y el dron.
+  - `hull.gd`: compuertas, escaleras de las bodegas, motor del barco, tomas de las bombas y la chimenea por donde sale la arena.
+  - `pumps.gd`: los pozos, los tubos de las bombas de arena y el dron.
   - `inventory.gd`: la barra de inventario.
   - `pictures.gd`: imágenes de la tienda y del inventario: fotos de los propios modelos, encuadradas solas.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
@@ -132,7 +132,7 @@ El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con des
 
 ### Energía y cosas que se colocan
 
-`BUILDABLES` son las que se compran por unidades y se ponen donde se quiera (E las recoge): puntales bajo un techo de arena, paneles y molinos al aire libre, y lámparas y vibradores en los dos sitios. `stock` son las que lleva el jugador y `placed`, las puestas. `fit()` decide si caben. El jugador las elige en el inventario (`inventory.gd`, con números o la rueda) y las pone con clic; R gira 45° las que tienen un frente (`Placed.TURNS`), antes o después de ponerlas. La barra empieza vacía y solo muestra lo que lleva; sin nada elegido, usa la pala.
+`BUILDABLES` son las que se compran por unidades y se ponen donde se quiera (E las recoge): puntales bajo un techo de arena, paneles y molinos al aire libre, y lámparas y vibradores en los dos sitios. `stock` son las que lleva el jugador y `placed`, las puestas. `fit()` decide si caben. El jugador las elige en el inventario (`inventory.gd`, con números o la rueda) y las pone con clic; R gira 45° las que tienen un frente (`GameState.TURNS`), antes o después de ponerlas. La barra empieza vacía y solo muestra lo que lleva; sin nada elegido, usa la pala.
 
 Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su modelo en `placed.gd`, y `CATEGORIES` y `ABOUT` en `shop.gd`.
 
@@ -162,14 +162,18 @@ Todo lo que se venda necesita su modelo en `Pictures.model()`.
 
 ### Cinta
 
-La cinta y la vía son cadenas (`CHAINS`): cada tramo está en `placed`, y su orden en la lista es el de la cadena, desde el kiosko. Se ponen y se recogen por la punta (`_fit_chain()`, `take_belt()`), donde la cinta tiene la tolva. `chain_block()` dice dónde las tapa la arena. `feed_belt()` descarga y fija el precio (`belt_value`); `_run_belt()` paga según llega. Es la primera máquina automática: sigue con el jugador quieto y se para sin carga, sin batería o si la arena la tapa (`belt_trouble()`). `belt_motor` sube los kg/s y, con ellos, la tolva.
+La cinta es una cadena (`CHAINS`): cada tramo está en `placed`, y su orden en la lista es el de la cadena, desde el kiosko. Se pone y se recoge por la punta (`_fit_chain()`, `take_belt()`), donde tiene la tolva. La arena se echa en la tolva o en cualquier punto de la cinta (decisión del usuario); la capacidad es una sola, y con arena en marcha no se recogen tramos. `chain_block()` dice dónde la tapa la arena. `feed_belt()` descarga y fija el precio (`belt_value`); `_run_belt()` paga según llega. Es la primera máquina automática: sigue con el jugador quieto y se para sin carga, sin batería o si la arena la tapa (`belt_trouble()`). `belt_motor` sube los kg/s y, con ellos, la tolva.
 
-### Casco, tren y dron (etapa 3)
+### Casco, bombas y dron (etapa 3)
+
+El orden de la economía es del usuario: primero lo manual (pala, aspiradora), después la maquinaria (`MACHINES`) y al final las bombas (`PUMP_GOODS`), que cuestan más que toda la maquinaria. `_test_economy()` lo protege.
 
 - **Casco:** `SandField` lo cuenta con `HOLDS`, `GATES` y `HOLD_FLOOR`; `ship.gd` construye las paredes con esos mismos datos. Las bodegas son fosos abiertos por arriba, porque `solid` solo admite macizo desde el fondo. `open_gate()` baja el `solid` del costado y la arena sale por las avalanchas de siempre. `gates` se guarda y se carga antes que `sand`.
 - **Motor:** se repara con piezas de los contenedores de las bodegas. Es lo único que carga la batería con el jugador quieto.
-- **Tren (`_run_train()`):** va a la punta de la vía, carga lo más alto a `LOADER_ZONE` hasta llegar al fondo, vuelve y vende. No coge lo de dentro del casco: para eso están las compuertas. Se avería al azar y se para si le falta batería, vía libre o arena (`train_trouble()`).
-- **Dron (`_run_drone()`):** arregla el tren y despeja la cinta y la vía. No cava por su cuenta.
+- **Bombas de fuera (`PUMPS`: normal y turbo, el triple):** solo se ponen sobre un pozo (`wells`), que se perfora con la barrena (`drill()`, `WELL_DEPTH`). `_run_pumps()` chupa lo más alto a `PUMP_ZONE` y lo vende. Se atascan al azar y se paran sin batería o sin arena (`pump_trouble()`); entonces hay que perforar en otro sitio.
+- **Bombas del barco (`SHIP_MOTORS`: normal y turbo):** un motor por bodega, comprado e instalado en su toma (`install_motor()`), y una palanca (`pull_lever()`). La arena sale por la chimenea. Vacía la bodega, la palanca salta sola.
+- **Dron (`_run_drone()`):** desatasca las bombas y despeja la cinta. No cava por su cuenta.
+- Hubo un tren que cargaba solo y sacaba el 90 % de la arena: el usuario lo rechazó, como el robot excavador. No los propongas.
 
 `_simulate_hull()` exige que la etapa 3 dure entre 60 y 150 minutos.
 

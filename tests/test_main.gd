@@ -160,7 +160,7 @@ func _run() -> void:
 	await press(KEY_ESCAPE)
 	for id in ["prop", "panel", "turbine"]:
 		await shop(id)
-	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0, belt = 0, reflector = 0, rail = 0}, "se compran puntal, panel y molino")
+	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0, belt = 0, reflector = 0, pump = 0, turbo_pump = 0, ship_motor = 0, ship_turbo = 0}, "se compran puntal, panel y molino")
 	await look(Vector3(15, 0, 9), Vector3(0, 0, 3))
 	check(slots_shown() == ["prop", "panel", "turbine"], "el inventario muestra solo lo comprado")
 	await press(KEY_1)
@@ -289,6 +289,27 @@ func check_belt() -> void:
 	check(state.pack_kg == 0.0 and state.belt_kg > 0.0 and "Cinta: quedan" in main.hud.power.text, "E descarga la bolsa")
 	await wait(0.6)
 	check(state.belt_kg == 0.0 and absf(state.money - money - 48.0 * 0.0625 * (2.0 if state.money > money + 4.0 else 1.0)) < 0.01, "y la cinta la vende sola")
+	state.pack_kg = 5000.0 # tarda en llevarla: da tiempo a mirar
+	money = state.money
+	await aim(main.conveyor.sections[0], Vector3(0, 0, 2.5))
+	check("E: echar" in main.hud.prompt.text, "también se descarga en mitad de la cinta")
+	await press(KEY_E)
+	await press(KEY_E)
+	await wait(0.1)
+	check(state.pack_kg == 0.0 and state.belt_kg > 4000.0 and state.belt().size() == 2, "sin recoger el tramo, aunque se pulse dos veces")
+	check(main.conveyor.far < 6.0 and main.conveyor.heap.position.distance_to(main.conveyor.sections[0].position) < 3.1, "y la arena queda ahí")
+	check(state.money > money, "y desde ahí se vende")
+	player.pushing = true
+	state.load_kg = 20.0
+	await aim(main.conveyor.sections[0], Vector3(0, 0, 2.5))
+	await press(KEY_E)
+	check(state.load_kg == 0.0 and player.pushing, "con la carretilla también")
+	await wait(0.1)
+	await press(KEY_E)
+	check(not player.pushing, "y vacía, E la suelta")
+	state.belt_kg = 0.0
+	state.belt_value = 0.0
+	await wait(0.1)
 	await aim(main.conveyor.sections[1], Vector3(0, 0, 2.5))
 	await press(KEY_E)
 	await wait(0.1)
