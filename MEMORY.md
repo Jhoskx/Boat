@@ -18,7 +18,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 - Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 3 palas y una carretilla, paneles solares, molinos, pala a motor, lámpara, vibrador, detector, aspiradora, kiosko con tienda por categorías, inventario con silueta, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
 - Simulación: 300 a 345 paladas, 33 a 36 viajes, 12 o 13 minutos, y una compra cada 1 a 3 viajes; a mano es mucho más.
-- Etapa 2: se pasa desde el kiosko, el terreno crece y hay una excavadora y una cinta que vende sola. Simulación: 42 minutos con cinta, 53 sin ella; lo que siga no debe acortarla más. El usuario ya la está jugando.
+- Etapa 2: se pasa desde el kiosko, el terreno crece y hay una excavadora y una cinta que vende sola. Simulación: 41 minutos con la cinta y las ayudas de la cubierta (53 sin cinta); lo que siga no debe acortarla más. El usuario ya la está jugando.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
 
@@ -31,8 +31,9 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - La primera palada es de 4 kg y vale 25 centavos (decisiones del usuario): $ 0,0625 por kg.
 - Cada herramienta tiene 3 mejoras y luego hace falta otra (decisión del usuario): el avance se nota poco a poco. Sin bloqueos: se compra la que se quiera, y lo comprado se vende al 30 % en un contenedor de reciclaje junto al kiosko (los objetos encontrados, a su valor entero). La pala a motor ayuda poco a propósito: muy rápida acababa el juego.
 - Aspiradora en la etapa 1, con bolsa incluida que empieza como la carretilla al máximo y crece con cada mejora, y la cinta en la 2 (decisión del usuario): le cansaba arrastrar la carretilla y no quería comprar la bolsa aparte.
-- Una sola carretilla (decisión del usuario): se quitaron la doble y el carro. Las piezas solo servían para el carro: están guardadas pero sin uso ni botón de desmontar, hasta decidir.
+- Una sola carretilla (decisión del usuario): se quitaron la doble y el carro. Las piezas, que eran para el carro, ahora reparan la grúa de la cubierta.
 - Una sola excavadora, la grande, con 5 mejoras (decisión del usuario, tras jugarla): empieza floja como la antigua pequeña y acaba como la grande. Es la excepción a las 3 mejoras.
+- La luz de noche se compra (decisión del usuario): lámpara y reflector LED. Descartó la linterna, los faros y cualquier luz gratis.
 - Los hallazgos del barco dan ayudas, no dinero (decisión del usuario): reciclaje al 50 %, 10 ventas al doble o mitad de gasto de energía. El doble no es para siempre porque acortaría demasiado el juego.
 - Paneles y molinos se colocan donde se quiera, sin límite, y el molino es más caro porque también sirve de noche (decisión del usuario). Cada uno encarece el siguiente.
 - Herramientas de la fase 2 elegidas con el usuario (lista en `PENDIENTES.md`): cada una resuelve un problema distinto, no es otra pala más rápida. La cinta va en la fase 2 porque en la 1 quitaría los viajes, que son casi todo lo que dura.
@@ -49,7 +50,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Migración de datos
 
-- Formato 18 (cinta). Las del 2 al 17 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
+- Formato 20 (reflector). Las del 2 al 19 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 

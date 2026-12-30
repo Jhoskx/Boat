@@ -13,6 +13,7 @@ const Sand = preload("res://view/sand.gd")
 const Barrow = preload("res://view/barrow.gd")
 const Excavator = preload("res://view/excavator.gd")
 const Conveyor = preload("res://view/conveyor.gd")
+const Deck = preload("res://view/deck.gd")
 const Loot = preload("res://view/loot.gd")
 const Inventory = preload("res://view/inventory.gd")
 const Shop = preload("res://view/shop.gd")
@@ -50,6 +51,7 @@ var camp := Camp.new(state, player, effects, hud, shop)
 var tarp := Tarp.new(state)
 var placed := Placed.new(state, player, effects)
 var conveyor := Conveyor.new(state, player, effects, hud)
+var deck := Deck.new(state, player, effects, hud)
 var weather := Weather.new(state, player, effects)
 var menu := PauseMenu.new(settings, player)
 var title := TitleScreen.new(settings)
@@ -63,7 +65,7 @@ func _ready() -> void:
 	next_game = {}
 	var loaded := SaveFile.Result.OK if advanced else SaveFile.load_into(state)
 	_build_world()
-	for part: Node in [effects, ship, grains, sand, tarp, placed, conveyor, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
+	for part: Node in [effects, ship, grains, sand, tarp, placed, conveyor, deck, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
 		add_child(part)
 	was_done = state.stage_done()
 	loot.restore()
@@ -82,7 +84,7 @@ func _ready() -> void:
 	autosave.start(AUTOSAVE_SECONDS)
 	if advanced:
 		_play()
-		hud.say("Etapa 2. El puente solo era la popa: la cubierta sigue hacia el mar, 5 metros más abajo.", 12.0)
+		hud.say("Etapa 2. El puente solo era la popa: la cubierta sigue hacia el mar, 5 metros más abajo.\nHay cosas enterradas en ella: busca la grúa que asoma.", 12.0)
 		_save()
 	elif skip_title:
 		skip_title = false

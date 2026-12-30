@@ -1,5 +1,5 @@
 extends Node3D
-## Lo que el jugador coloca, menos la cinta (conveyor.gd): puntales, paneles, molinos, lámparas y vibradores. Lo muestra donde dicen las reglas y deja recogerlo.
+## Lo que el jugador coloca, menos la cinta (conveyor.gd): puntales, paneles, molinos, lámparas, reflectores y vibradores. Lo muestra donde dicen las reglas y deja recogerlo.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
@@ -65,9 +65,9 @@ func _process(delta: float) -> void:
 
 func _build(thing: Dictionary) -> void:
 	var tall: float = thing.tall
-	var size: Vector3 = {prop = Vector3(0.3, tall, 0.3), panel = Vector3(1.6, tall, 1.0), turbine = Vector3(0.5, tall, 0.5), lamp = Vector3(0.35, tall, 0.35), vibrator = Vector3(0.45, tall, 0.45)}[thing.kind]
+	var size: Vector3 = {prop = Vector3(0.3, tall, 0.3), panel = Vector3(1.6, tall, 1.0), turbine = Vector3(0.5, tall, 0.5), lamp = Vector3(0.35, tall, 0.35), reflector = Vector3(0.5, tall, 0.5), vibrator = Vector3(0.45, tall, 0.45)}[thing.kind]
 	var body := Interactable.new(self, size, thing.pos + Vector3(0, tall / 2, 0))
-	if thing.kind in ["prop", "lamp"]:
+	if thing.kind in ["prop", "lamp", "reflector"]:
 		body.collision_layer = 4 # se puede apuntar, pero no estorba al pasar por un túnel estrecho
 	body.rotation.y = thing.yaw
 	body.prompt = _prompt.bind(thing)
@@ -160,11 +160,33 @@ static func model(kind: String, tall: float) -> Node3D:
 			var light := OmniLight3D.new()
 			light.position.y = tall / 2 - 0.1
 			light.light_color = Color(1.0, 0.82, 0.55)
-			light.light_energy = 1.6
-			light.omni_range = 7.0
+			light.light_energy = 2.2
+			light.omni_range = 11.0
 			made.add_child(light)
 			made.set_meta("light", light)
 			made.set_meta("bulb", bulb)
+		"reflector": # alumbra hacia −Z, donde miraba el jugador al ponerlo
+			var white := Color(0.93, 0.97, 1.0)
+			Build.box(made, Vector3(0.7, 0.1, 0.7), Vector3(0, 0.05 - tall / 2, 0), STEEL.darkened(0.3))
+			Build.box(made, Vector3(0.12, tall, 0.12), Vector3.ZERO, STEEL.darkened(0.2))
+			var head := Node3D.new()
+			head.position.y = tall / 2
+			head.rotation.x = -0.5
+			made.add_child(head)
+			Build.box(head, Vector3(1.8, 0.8, 0.16), Vector3.ZERO, STEEL.darkened(0.5))
+			var leds := Build.box(head, Vector3(1.66, 0.66, 0.04), Vector3(0, 0, -0.09), white, false)
+			leds.mesh.material.emission = white
+			var beam := SpotLight3D.new()
+			beam.position.z = -0.3
+			beam.light_color = white
+			beam.light_energy = 9.0
+			beam.spot_range = 45.0
+			beam.spot_angle = 65.0
+			beam.spot_attenuation = 0.6
+			beam.spot_angle_attenuation = 0.5
+			head.add_child(beam)
+			made.set_meta("light", beam)
+			made.set_meta("bulb", leds)
 		"vibrator":
 			var shaker := Node3D.new()
 			made.add_child(shaker)
@@ -182,7 +204,7 @@ func _prompt(thing: Dictionary) -> String:
 	var text := "E: recoger"
 	if thing.kind == "vibrator":
 		text = "Vibrando: aléjate" if state.vibrating(thing) else "E: recoger    Vuelve a clavarlo para sacudir otra vez"
-	elif thing.kind == "lamp":
+	elif thing.kind in GameState.LIGHTS:
 		text += "" if state.battery > 0.0 else "    Sin batería"
 	elif thing.kind != "prop":
 		text = "Tapado por la arena    " + text if state.buried(thing) else "%d W ahora    " % state.watts(thing) + text

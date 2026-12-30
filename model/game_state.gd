@@ -4,10 +4,10 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 18 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 20 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 ## stage va primero: decide el tamaño del terreno en el que se carga la arena.
-const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales", "belt_kg", "belt_value"]
+const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales", "belt_kg", "belt_value", "hatches", "crane"]
 
 const TOTAL_KG := 1_000_000_000.0 # todo el juego
 ## goal: kg quitados en toda la partida con los que acaba cada etapa.
@@ -24,6 +24,7 @@ const SCOOP_SECONDS := 1.2
 const SCOOP_SECONDS_FLAT := 4.0 # sin batería
 const BATTERY_SECONDS := 40.0 # segundos de potencia máxima que guarda la batería
 const DARK := 0.15 # con menos luz que esta se encienden las lámparas
+const LIGHTS := ["lamp", "reflector"]
 const VIBRATOR_SECONDS := 5.0 # lo que sacude cada vez que se clava
 const CRATES_PER_DETECTOR := 4
 const CAMP_Z := 18.5 # desde aquí está el kiosko
@@ -84,6 +85,7 @@ const BUILDABLES := {
 	panel = {name = "Panel solar", many = "Paneles", cost = 6.0, growth = 1.5, watts = 60.0, tall = 0.9},
 	turbine = {name = "Molino de viento", many = "Molinos", cost = 18.0, growth = 1.5, watts = 90.0, tall = 3.0},
 	lamp = {name = "Lámpara", many = "Lámparas", cost = 2.0, growth = 1.0, watts = 0.0, tall = 0.8, uses = 5.0},
+	reflector = {name = "Reflector LED", many = "Reflectores LED", cost = 15.0, growth = 1.0, watts = 0.0, tall = 5.0, uses = 60.0},
 	vibrator = {name = "Vibrador", many = "Vibradores", cost = 10.0, growth = 1.5, watts = 0.0, tall = 1.1, uses = 120.0},
 	belt = {name = "Tramo de cinta", many = "Tramos de cinta", cost = 25.0, growth = 1.12, watts = 0.0, tall = 0.9, uses = 25.0},
 }
@@ -105,6 +107,21 @@ const RELICS := {
 const PLATE_RESALE := 0.5
 const COMPASS_SALES := 10 # en ventas y no en kg, para que valga la pena en cualquier etapa
 const DYNAMO_SAVING := 0.5
+## Lo que hay sobre la cubierta. Cada escotilla da uno de GIFTS, al azar y sin repetir.
+const HATCHES: Array[Vector3] = [Vector3(0, -4.9, -8), Vector3(0, -4.9, -16), Vector3(0, -4.9, -24), Vector3(0, -4.9, -32)]
+const GIFTS := {
+	batteries = {name = "Baterías de emergencia", gives = "Tu batería guarda el doble, para siempre."},
+	pump = {name = "Bomba de achique", gives = "La arena mojada ya no te frena ni atasca la aspiradora."},
+	oil = {name = "Aceite de la sala de máquinas", gives = "La excavadora va un 25 % más rápida, para siempre."},
+	spares = {name = "Caja de repuestos", gives = "Son 3 piezas: sirven para reparar la grúa de la cubierta."},
+}
+const OIL_SPEED := 1.25
+const SPARES := 3
+const CRANE := Vector3(5.8, -5.0, -20.0)
+const CRANE_TALL := 6.4 # asoma por encima de la arena
+const CRANE_PARTS := 5
+const CRANE_SHELTER := 0.5 # parte de la tormenta que deja pasar
+const DECK_CRATES := {engine = Vector3(-5.8, -4.55, -12), scrap = Vector3(5.8, -4.55, -9), shoe = Vector3(-5.8, -4.55, -27), ducks = Vector3(5.8, -4.55, -34)}
 ## Centro de cada contenedor enterrado. Hay uno por objeto.
 const CRATE_SPOTS := [Vector3(3.9, 0.45, 1.2), Vector3(-3.9, 0.45, -1.4), Vector3(0.8, 0.45, 3.6), Vector3(-1.2, 0.45, -3.7), Vector3(1.6, 1.45, 1.0)]
 
@@ -135,11 +152,13 @@ var weather := {kind = "clear", left = 0.0, kg = 0.0, drifts = [], clouds = 0.1,
 var tarp_pos := Vector3.ZERO
 var tarp_on := false
 var placed: Array[Dictionary] = [] # {kind, pos, tall, yaw}, con pos en el suelo. Un vibrador lleva left: segundos que le quedan
-var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0, belt = 0} # lo que lleva el jugador sin colocar
+var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0, belt = 0, reflector = 0} # lo que lleva el jugador sin colocar
 var excavator_pos := Vector3(7.0, 0.0, 16.5) # se entrega junto al kiosko
 var excavator_yaw := 0.0
 var hopper_kg := 0.0 # arena en la tolva
 var pack_kg := 0.0 # arena en la bolsa de la aspiradora
+var hatches := {} # escotillas abiertas: número -> lo que dio
+var crane := false # reparada
 var belt_kg := 0.0 # arena que la cinta aún no ha llevado
 var belt_value := 0.0 # lo que pagarán por ella
 var detector_seen := 0 # mayor nivel de detector que se ha tenido: venderlo y recomprarlo no entierra más contenedores
@@ -202,6 +221,8 @@ func from_dict(data: Dictionary) -> bool:
 		if not (drop is Dictionary and (ITEMS.has(drop.get("item")) or RELICS.has(drop.get("item"))) and drop.get("hits") is int and drop.get("pos") is Vector3):
 			return false
 	if not RELICS.has_all(data.perks):
+		return false
+	if not GIFTS.has_all(data.hatches.values()):
 		return false
 	for kind: String in BUILDABLES:
 		if not data.stock.get(kind) is int:
@@ -301,6 +322,10 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		data = data.merged({version = 17, levels = kept}, true)
 	if data.get("version") == 17 and data.get("levels") is Dictionary and data.get("stock") is Dictionary: # sin cinta
 		data = data.merged({version = 18, belt_kg = 0.0, belt_value = 0.0, levels = data.levels.merged({belt_motor = 0}), stock = data.stock.merged({belt = 0})}, true)
+	if data.get("version") == 18 and data.get("loose") is Array: # la cubierta estaba vacía
+		data = data.merged({version = 19, hatches = {}, crane = false, loose = data.loose + (_deck_crates() if data.get("stage") == 2 else [])}, true)
+	if data.get("version") == 19 and data.get("stock") is Dictionary: # sin reflectores
+		data = data.merged({version = 20, stock = data.stock.merged({reflector = 0})}, true)
 	return data
 
 
@@ -432,7 +457,7 @@ func _start_weather(kind: String) -> String:
 			weather.left = randf_range(WARNING_SECONDS.x, WARNING_SECONDS.y)
 		"storm":
 			weather.left = randf_range(STORM_SECONDS.x, STORM_SECONDS.y)
-			weather.kg = (removed - _stage_start()) * randf_range(STORM_SHARE.x, STORM_SHARE.y)
+			weather.kg = (removed - _stage_start()) * randf_range(STORM_SHARE.x, STORM_SHARE.y) * (CRANE_SHELTER if crane else 1.0)
 			weather.drifts = field.dug_spots(6)
 	return kind
 
@@ -550,7 +575,12 @@ func tier(id: String) -> int:
 
 ## Kg por palada ahora mismo: mojada, la arena pesa más.
 func shovel_kg() -> float:
-	return stat("shovel") * lerpf(1.0, RAIN_DIG, weather.wet)
+	return stat("shovel") * _wet_share()
+
+
+## Parte de la palada que se saca, según lo mojada que esté la arena.
+func _wet_share() -> float:
+	return 1.0 if has_gift("pump") else lerpf(1.0, RAIN_DIG, weather.wet)
 
 
 ## Vatios que darían todos los paneles y molinos a plena potencia.
@@ -562,7 +592,7 @@ func power_size() -> float:
 
 
 func battery_size() -> float:
-	return power_size() * BATTERY_SECONDS
+	return power_size() * BATTERY_SECONDS * (2.0 if has_gift("batteries") else 1.0)
 
 
 ## Vatios que da ahora mismo un panel o un molino.
@@ -610,20 +640,24 @@ func _spend(id: String, seconds: float) -> void:
 	tool_left = seconds + 0.1
 
 
-## Una lámpara se enciende sola de noche o bajo techo, si queda batería.
+## Una lámpara o un reflector se enciende solo de noche o bajo techo, si queda batería.
 func lit(thing: Dictionary) -> bool:
-	return thing.kind == "lamp" and battery > 0.0 and _in_the_dark(thing)
+	return thing.kind in LIGHTS and battery > 0.0 and _in_the_dark(thing)
+
+
+func dark() -> bool:
+	return sunlight() < DARK
 
 
 func _in_the_dark(thing: Dictionary) -> bool:
-	return sunlight() < DARK or field.ceiling_above(thing.pos + Vector3(0, thing.tall, 0)) > -INF
+	return dark() or field.ceiling_above(thing.pos + Vector3(0, thing.tall, 0)) > -INF
 
 
 func _lamps_use() -> float:
 	var total := 0.0
 	for thing in placed:
 		if lit(thing):
-			total += BUILDABLES.lamp.uses
+			total += BUILDABLES[thing.kind].uses
 	return total
 
 
@@ -695,7 +729,7 @@ func pour_pack() -> void:
 
 ## Por qué no se puede aspirar ahora, o vacío.
 func vacuum_trouble() -> String:
-	if weather.wet > CLOG_WET:
+	if weather.wet > CLOG_WET and not has_gift("pump"):
 		return "La arena mojada atasca la aspiradora"
 	return "La aspiradora no tiene batería" if battery <= 0.0 else ""
 
@@ -758,7 +792,7 @@ func scoop_energy() -> float:
 func scoop(point: Vector3) -> float:
 	if not has("excavator") or hopper_full() or covered(point):
 		return 0.0
-	var kg := _take_out(point, minf(stat("excavator") * lerpf(1.0, RAIN_DIG, weather.wet), hopper_size() - hopper_kg))
+	var kg := _take_out(point, minf(stat("excavator") * _wet_share(), hopper_size() - hopper_kg))
 	if kg > 0.0 and battery >= scoop_energy():
 		_spend("excavator", SCOOP_SECONDS)
 	hopper_kg += kg
@@ -851,6 +885,49 @@ func next_stage() -> void:
 	stage += 1
 	field.grow(old)
 	_set_posts()
+	if stage == 2:
+		loose.append_array(_deck_crates())
+
+
+# --- Cubierta ---
+
+static func _deck_crates() -> Array[Dictionary]:
+	var crates: Array[Dictionary] = []
+	for item: String in DECK_CRATES:
+		crates.append({item = item, hits = HITS_TO_OPEN, pos = DECK_CRATES[item]})
+	return crates
+
+
+func has_gift(id: String) -> bool:
+	return id in hatches.values()
+
+
+## Abre una escotilla y devuelve lo que da, o vacío si ya estaba abierta.
+func open_hatch(i: int) -> String:
+	if hatches.has(i):
+		return ""
+	var gift: String = GIFTS.keys().filter(func(id: String) -> bool: return not has_gift(id)).pick_random()
+	hatches[i] = gift
+	if gift == "spares":
+		parts += SPARES
+	return gift
+
+
+## Si se ha quitado la arena que tapa su base.
+func crane_free() -> bool:
+	return field.surface(CRANE - Vector3(1.2, 0, 0)) < CRANE.y + 2.0
+
+
+func repair_crane() -> bool:
+	if crane or not crane_free() or parts < CRANE_PARTS:
+		return false
+	parts -= CRANE_PARTS
+	crane = true
+	return true
+
+
+func drive_speed() -> float:
+	return stat("tracks") * (OIL_SPEED if has_gift("oil") else 1.0)
 
 
 # --- Cinta ---

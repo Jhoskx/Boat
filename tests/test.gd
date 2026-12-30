@@ -37,6 +37,7 @@ func _init() -> void:
 	_test_relics()
 	_test_one_excavator()
 	_test_belt()
+	_test_deck()
 	_test_excavator()
 	_simulate_deck()
 	for seed_ in 6:
@@ -182,7 +183,7 @@ func _test_save() -> void:
 	copy = GameState.new()
 	check(copy.from_dict(nine) and copy.stage == 1, "se convierte una partida de la versión 9")
 	copy = GameState.new()
-	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0, belt = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
+	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0, belt = 0, reflector = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
 	copy = GameState.new()
 	check(copy.from_dict(seven) and copy.stock.panel == 3 and copy.levels.motor == 2 and not copy.levels.has("panel") and copy.placed[0].kind == "prop", "se convierte una partida de la versión 7: el panel fijo pasa a paneles sueltos")
 	copy = GameState.new()
@@ -585,7 +586,7 @@ func _test_stages() -> void:
 	for i in spots.size():
 		check(absf(s.field.surface(spots[i]) - before[i]) < 0.35, "el terreno conserva su forma en %s: %.2f, antes %.2f" % [spots[i], s.field.surface(spots[i]), before[i]])
 	check(s.field.ceiling_above(Vector3(9.5, -2.2, 9)) > -INF and s.field.ground_at(Vector3(9.5, -2.2, 9)) < -2.4, "el túnel sigue ahí")
-	check(s.field.posts.size() == 1 and s.placed.size() == 2 and s.loose == crates, "y lo colocado y los contenedores")
+	check(s.field.posts.size() == 1 and s.placed.size() == 2 and s.loose.slice(0, crates.size()) == crates and s.loose.size() == crates.size() + 4, "y lo colocado y los contenedores, más los de la cubierta")
 	check(s.stage == 2 and s.money == 7.0 and s.levels.shovel == 3 and s.battery == 500.0 and s.removed == 2010.0, "y el dinero, las mejoras y la batería")
 	check(not s.stage_done() and not s.can_advance() and s.goal() == 500_000.0, "la meta es otra")
 	var copy := GameState.new()
@@ -711,6 +712,16 @@ func _test_lines() -> void:
 	s.time += GameState.DAY_SECONDS / 2
 	s.place("lamp", Vector3(9, 0.3, 11), 0.0)
 	check(s.using() == 5.0 and s.power() == 0.0, "de noche la lámpara gasta y el panel no genera")
+	s.stock.reflector = 1
+	check(s.place("reflector", Vector3(6, 0.3, 11), 1.0) and s.lit(s.placed[-1]) and s.using() == 65.0, "el reflector se enciende solo y gasta")
+	s.time += GameState.DAY_SECONDS / 2
+	check(not s.dark() and not s.lit(s.placed[-1]) and s.using() == 0.0, "y de día se apaga")
+	var old19 := s.to_dict().duplicate(true)
+	old19.version = 19
+	old19.placed = []
+	old19.stock.erase("reflector")
+	s = GameState.new()
+	check(s.from_dict(old19) and s.stock.reflector == 0, "se convierte una partida de la versión 19")
 
 
 func _test_pack() -> void:
@@ -843,6 +854,48 @@ func _test_belt() -> void:
 	check(s.from_dict(old) and s.stock.belt == 0, "se convierte una partida de la versión 17")
 
 
+func _test_deck() -> void:
+	var s := GameState.new()
+	s.removed = 2000.0
+	s.next_stage()
+	s.placed.append({kind = "panel", pos = Vector3(20, 0, 12), tall = 0.9, yaw = 0.0})
+	s.weather.wet = 1.0
+	s.battery = 1.0
+	var room := s.battery_size()
+	var speed := s.drive_speed()
+	check(s.shovel_kg() < 4.0 and s.vacuum_trouble() != "", "mojada, frena")
+	for crate in s.loose.slice(-4):
+		check(s.field.inside(crate.pos) and s.field.in_zone(Vector2(crate.pos.x, crate.pos.z)), "los contenedores de la cubierta empiezan enterrados")
+	for i in 4:
+		check(s.field.inside(GameState.HATCHES[i] + Vector3(0, 0.6, 0)), "las escotillas empiezan enterradas")
+		check(s.open_hatch(i) != "" and s.open_hatch(i) == "", "cada escotilla se abre una vez")
+	check(s.hatches.size() == 4 and GameState.GIFTS.keys().all(s.has_gift) and s.parts == 3 and s.money == 0.0, "las cuatro dan cosas distintas, y no dinero")
+	check(s.battery_size() == room * 2.0 and is_equal_approx(s.drive_speed(), speed * 1.25) and s.shovel_kg() == 4.0 and s.vacuum_trouble() == "", "y todas sirven")
+
+	s.parts = 5
+	check(not s.crane_free() and not s.repair_crane(), "con la base enterrada no se repara la grúa")
+	s.field.dig(GameState.CRANE + Vector3(-1.2, 2, 0), 60000.0)
+	check(s.crane_free(), "se desentierra cavando")
+	s.parts = 4
+	check(not s.repair_crane(), "faltan piezas")
+	s.parts = 6
+	check(s.repair_crane() and s.parts == 1 and not s.repair_crane(), "se repara una vez")
+	s.removed = 102_000.0
+	for i in 50:
+		s._start_weather("storm")
+		check(s.weather.kg <= 100_000.0 * GameState.STORM_SHARE.y * 0.5 + 0.1, "la grúa deja la tormenta en la mitad")
+	var copy := GameState.new()
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.crane and copy.hatches == s.hatches, "se guarda")
+	for stage in [1, 2]:
+		var old := (s if stage == 2 else GameState.new()).to_dict().duplicate(true)
+		old.version = 18
+		old.erase("hatches")
+		old.erase("crane")
+		old.loose = []
+		var back := GameState.new()
+		check(back.from_dict(old) and back.loose.size() == (4 if stage == 2 else 0) and back.hatches.is_empty(), "se convierte una partida de la versión 18, etapa %d" % stage)
+
+
 func _test_relics() -> void:
 	var s := GameState.new()
 	s.loose.clear()
@@ -936,6 +989,8 @@ func _simulate_deck() -> void:
 		if s.field.DECK.grow(1.0).has_point(p) and (absf(p.x) > 3.0 or p.y < -3.0):
 			spots.append(c)
 	while not s.stage_done() and seconds < 3.0 * 3600:
+		if s.removed > 100_000.0 * (s.hatches.size() + 0.5) and s.hatches.size() < 4: # las destapa según avanza
+			s.open_hatch(s.hatches.size())
 		if not s.has("excavator"): # con la carretilla
 			s.money += s.stat("barrow") * GameState.PRICE
 			seconds += s.stat("barrow") / s.shovel_kg() * 0.35 + 40.0 / GameState.PUSH_SPEED + 6.0
@@ -960,8 +1015,8 @@ func _simulate_deck() -> void:
 				digs += 1
 			for i in 10:
 				s.field.settle()
-			seconds += 2.0 * way / s.stat("tracks") + (3.0 if sections > 0 else 6.0)
-			s.battery = minf(s.battery_size(), s.battery + s.battery_size() / GameState.BATTERY_SECONDS * 0.45 * way / s.stat("tracks"))
+			seconds += 2.0 * way / s.drive_speed() + (3.0 if sections > 0 else 6.0)
+			s.battery = minf(s.battery_size(), s.battery + s.battery_size() / GameState.BATTERY_SECONDS * 0.45 * way / s.drive_speed())
 			if sections > 0:
 				s._run_belt(seconds - started)
 				var kg := s.hopper_kg

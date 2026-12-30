@@ -7,6 +7,7 @@ const Settings = preload("res://model/settings.gd")
 const COUNTER := Vector3(3.2, 2.8, 0.9)
 const BIN := Vector3(2.0, 1.4, 1.2)
 const FUNNEL := Vector3(2.0, 1.7, 2.0)
+const HATCH := Vector3(1.8, 0.6, 1.8)
 const CRATE := Vector3(1.4, 0.9, 0.9)
 const ITEM := Vector3(1.1, 1.1, 1.1)
 const BARROW := Vector3(1.0, 0.9, 1.4)
@@ -25,7 +26,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _run() -> void:
-	create_timer(95.0).timeout.connect(func() -> void:
+	create_timer(100.0).timeout.connect(func() -> void:
 		printerr("FALLA: la prueba no terminó")
 		quit(1))
 	# Archivos propios de cada ejecución: la partida y los ajustes del jugador no se tocan.
@@ -159,7 +160,7 @@ func _run() -> void:
 	await press(KEY_ESCAPE)
 	for id in ["prop", "panel", "turbine"]:
 		await shop(id)
-	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0, belt = 0}, "se compran puntal, panel y molino")
+	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0, belt = 0, reflector = 0}, "se compran puntal, panel y molino")
 	await look(Vector3(15, 0, 9), Vector3(0, 0, 3))
 	check(slots_shown() == ["prop", "panel", "turbine"], "el inventario muestra solo lo comprado")
 	await press(KEY_1)
@@ -254,6 +255,7 @@ func check_next_stage() -> void:
 	check(not main.shop.tabs[main.shop.NEXT].visible, "ya no ofrece pasar de etapa")
 	await press(KEY_ESCAPE)
 	await check_belt()
+	await check_deck()
 	await check_excavator()
 
 
@@ -291,6 +293,28 @@ func check_belt() -> void:
 	await wait(0.1)
 	check(state.belt().size() == 1 and state.stock.belt == 1, "E en un tramo recoge el último")
 	state.take_belt()
+
+
+func check_deck() -> void:
+	var state = main.state
+	check(find(HATCH).size() == 4 and main.deck.arm != null, "en la cubierta hay cuatro escotillas y una grúa")
+	state.field.dig(Vector3(0, -3, -24), 90000.0)
+	state.field.dig(Vector3(4.5, -3, -20), 90000.0)
+	await wait(0.6)
+	await aim(find(HATCH)[2], Vector3(0, 0, 2.2))
+	check("abrir" in main.hud.prompt.text, "al destaparla, se puede abrir")
+	await press(KEY_E)
+	check(state.hatches.size() == 1 and state.GIFTS[state.hatches[2]].gives in main.hud.message.text, "E la abre y explica lo que da")
+	main.player.position = Vector3(3.4, -4.9, -20)
+	main.player.rotation.y = -PI / 2
+	main.player.camera.rotation.x = 0.0
+	state.parts = 2
+	await wait(0.2)
+	check("necesita 5 piezas y tienes 2" in main.hud.prompt.text, "la grúa dice cuántas piezas faltan")
+	state.parts = 5
+	await press(KEY_E)
+	check(state.crane and state.parts == 0, "E la repara")
+	state.hatches = {}
 
 
 func check_excavator() -> void:
@@ -503,6 +527,7 @@ func check_relic() -> void:
 	await wait(0.1)
 	check(state.perks.size() == 1 and state.held_item == "" and find(ITEM).size() == count and state.RELICS[state.perks[0]].gives in main.hud.message.text, "se recoge con E y explica su ayuda")
 	state.perks = state.RELICS.keys() # que no salgan más en las pruebas siguientes
+	state.double_sales = 0 # si tocó la brújula
 	state.removed = kg
 
 

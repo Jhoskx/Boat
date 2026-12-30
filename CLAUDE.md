@@ -52,6 +52,7 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `tarp.gd`: lona sobre la duna.
   - `placed.gd`: lo que coloca el jugador: puntales, paneles, molinos, lámparas y vibradores, y la silueta de dónde quedarán.
   - `conveyor.gd`: la cinta y su tolva.
+  - `deck.gd`: escotillas y grúa de la cubierta.
   - `inventory.gd`: la barra de inventario.
   - `pictures.gd`: imágenes de la tienda y del inventario: fotos de los propios modelos, encuadradas solas.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
@@ -132,13 +133,17 @@ El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con des
 
 Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su modelo en `placed.gd`, y `CATEGORIES` y `ABOUT` en `shop.gd`.
 
-`tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena, y solo si el jugador ha hecho algo hace poco. Cada palada a motor gasta los julios de `energy` en `UPGRADES`; sin carga se cava a mano, nunca se bloquea. Las lámparas gastan solo donde está oscuro (`lit()`), y un vibrador trabaja `VIBRATOR_SECONDS` cada vez que se clava. Una herramienta nueva que use energía debe seguir ese modelo y sumar en `using()`: la pantalla muestra lo que se genera y se gasta, y la tienda, los vatios de cada cosa.
+`tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena, y solo si el jugador ha hecho algo hace poco. Cada palada a motor gasta los julios de `energy` en `UPGRADES`; sin carga se cava a mano, nunca se bloquea. Las lámparas y los reflectores LED (`LIGHTS`) gastan solo donde está oscuro (`lit()`), y un vibrador trabaja `VIBRATOR_SECONDS` cada vez que se clava. Una herramienta nueva que use energía debe seguir ese modelo y sumar en `using()`: la pantalla muestra lo que se genera y se gasta, y la tienda, los vatios de cada cosa.
 
 El detector (T) señala contenedores tapados con `metal_near()`; cada nivel entierra otros `CRATES_PER_DETECTOR`, porque los cinco de la duna se encuentran sin él.
 
 ### Hallazgos del barco
 
 Al llegar a cada cantidad de `RELIC_KG`, `_reveal_relic()` hace asomar uno de `RELICS` donde se cava, al azar y de uno en uno. No dan dinero sino ayudas (decisión del usuario), que se guardan en `perks`: usa `resale_share()`, `tool_energy()` y `sand_value()`, nunca `RESALE`, `energy` ni `PRICE` directamente. Van en `loose` como los objetos, con `hits` en 0, pero no están en `ITEMS`: no se venden ni salen en los contenedores.
+
+### Cubierta
+
+`view/deck.gd` muestra lo que se usa en ella: 4 escotillas (`HATCHES`) que dan ayudas de `GIFTS` al azar, como los hallazgos, y la grúa, que se repara con piezas al desenterrar su base (`crane_free()`) y deja las tormentas en la mitad. Las piezas salen de desmontar objetos en el reciclaje. Consulta las ayudas con `has_gift()` y la velocidad de la excavadora con `drive_speed()`. Los contenedores de `DECK_CRATES` son `loose` normales, que se añaden al pasar a la etapa 2.
 
 ### Aspiradora
 

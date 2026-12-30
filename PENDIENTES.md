@@ -24,7 +24,7 @@ Regla: **al principio nada avanza solo; la automatización se gana y gasta energ
 - [x] Herramientas con 3 mejoras cada una: 2 palas y una carretilla; en la etapa 2, una excavadora con 5
 - [x] Contenedor de reciclaje: vender lo comprado al 30 % y los objetos por su valor, y comprar cualquier herramienta sin tener las anteriores
 - [x] Aspiradora con bolsa incluida, para cavar y vender sin la carretilla: llega a 9 m y se atasca con la arena mojada
-- [ ] Decidir para qué sirven las piezas: compraban el carro, que ya no existe, y ahora no se puede desmontar nada
+- [x] Las piezas sirven para reparar la grúa de la cubierta
 - [x] Lo que se genera y se gasta de energía, en pantalla y en la tienda
 - [x] Avisar cuando se cava arena que no cuenta para la etapa
 - [x] Hallazgos del barco a los 500, 1.000 y 1.500 kg, que dan ayudas y no dinero
@@ -45,11 +45,12 @@ Cada herramienta debe resolver un problema distinto: una que solo sea «la pala,
 - [x] Lámpara, vibrador y detector de metales
 - [x] Inventario para elegir y colocar lo comprado
 - [x] Pasar de etapa sin perder nada: el terreno crece a 64 × 56 m, con la cubierta enterrada 5 m
+- [x] Reflector LED para trabajar de noche
 - [x] Imagen de cada cosa en la tienda
 - [x] Excavadora que se conduce en primera persona; se detiene al llenarse y puede quedar enterrada
 - [x] Cinta con tolva que lleva la arena al kiosko, por tramos
 - [ ] Primer robot: cava solo la zona que se le marca, mientras tenga energía
-- [ ] Lo que se encuentra en la cubierta: escotillas, grúas y contenedores
+- [x] Lo que se encuentra en la cubierta: 4 escotillas con ayudas, una grúa que se repara y 4 contenedores
 
 ## Etapa 3: el casco (49.500 toneladas)
 

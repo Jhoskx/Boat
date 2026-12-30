@@ -20,7 +20,7 @@ const NEXT := "Siguiente etapa" # solo se ve al acabar la etapa
 const CATEGORIES := {
 	"Cavar": ["shovel", "wide_shovel", "motor", "vacuum"],
 	"Llevar": ["barrow"],
-	ENERGY: ["panel", "turbine", "lamp"],
+	ENERGY: ["panel", "turbine", "lamp", "reflector"],
 	"Arena y túneles": ["prop", "vibrator", "tarp"],
 	MACHINES: GameState.MACHINES,
 	"Buscar": ["detector"],
@@ -39,6 +39,7 @@ const ABOUT := {
 	prop = "Sostiene el techo de un túnel.",
 	panel = "A pleno sol. De noche, nada.",
 	lamp = "Se enciende sola de noche y en los túneles.",
+	reflector = "Ilumina una zona grande, hacia donde mires al ponerlo.\nSe enciende solo de noche.",
 	vibrator = "Sacude 5 s: tira las cuestas, y también los túneles.",
 	detector = "Pita cerca de lo enterrado. Cada nivel revela 4 contenedores.",
 	excavator = "Se conduce: E para subir, clic para cavar.\nEmpieza floja: con sus 5 mejoras cava casi 15 veces más.",
@@ -212,6 +213,9 @@ func _sell_rows() -> void:
 	if state.held_item:
 		var item: Dictionary = GameState.ITEMS[state.held_item]
 		_row("sell", item.name, "Lo encontraste tú: te pagan su valor completo.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item, state.held_item)
+		if item.parts > 0 and not state.crane:
+			_row("dismantle", "Desmontar", "Las piezas sirven para reparar la grúa de la cubierta, en la etapa 2.\nTienes %d de %d." % [state.parts, GameState.CRANE_PARTS],
+				"+ %d pieza%s" % [item.parts, "s" if item.parts > 1 else ""], true, state.dismantle, "scrap")
 	for id: String in GameState.UPGRADES:
 		if state.levels[id] > 0:
 			var about := "Ya no la usas: tienes una mejor." if state.outdated(id) else "La estás usando."

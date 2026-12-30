@@ -15,3 +15,5 @@ window/stretch/mode="canvas_items"
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
+limits/opengl/max_lights_per_object=16
+limits/opengl/max_renderable_lights=64
