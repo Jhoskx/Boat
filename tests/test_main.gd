@@ -142,9 +142,9 @@ func _run() -> void:
 	state.money = 200.0
 	for id in ["shovel", "wide_shovel"]:
 		await shop(id)
-	for id in ["barrow", "tarp", "motor"]:
+	for id in ["barrow", "motor"]:
 		await shop(id)
-	check(state.levels.barrow == 1 and state.levels.tarp == 1 and state.levels.motor == 1, "se compran las mejoras")
+	check(state.levels.barrow == 1 and state.levels.motor == 1, "se compran las mejoras")
 	await aim(kiosk(), Vector3(0, 0, -2.5))
 	await press(KEY_E)
 	main.shop.tabs["Cavar"].pressed.emit()
@@ -393,7 +393,7 @@ func check_excavator() -> void:
 	var money: float = state.money
 	await press(KEY_E)
 	check(state.hopper_kg == 0.0 and absf(state.money - money - 9.375) < 0.01 and player.driving, "en el kiosko se vende sin bajarse")
-	state.field.pile(Vector3(0, 0, 8), 60000.0, Vector3.ZERO, 0.0)
+	state.field.pile(Vector3(0, 0, 8), 60000.0)
 	player.position = Vector3(0, 0.0, 8)
 	await wait(1.3)
 	check(not player.driving and player.position.distance_to(player.CAMP) < 0.3 and state.excavator_buried(), "sepultada, el jugador reaparece y ella se queda enterrada")
@@ -432,10 +432,6 @@ func check_weather() -> void:
 		state.dig(at(1, 4))
 		await wait(0.1)
 	await look(Vector3(1, 0, 4), Vector3(0, 0, 3.5))
-	await press(KEY_Q)
-	check(state.tarp_on and main.tarp.mesh.get_surface_count() == 1, "Q pone la lona donde se apunta")
-	await press(KEY_Q)
-	check(not state.tarp_on, "Q la recoge")
 
 	state._start_weather("rain")
 	await wait(0.4)
@@ -582,10 +578,10 @@ func check_burial() -> void:
 	player.position = Vector3(10, 0.05, 9)
 	await wait(0.4)
 	check(state.field.surface(Vector3(10, 0, 9)) < 0.0 or state.field.changed.has(state.field.column(Vector3(10.12, 0, 9))), "al pisar queda huella")
-	state.field.pile(Vector3(10, 0, 9), 12.0, Vector3.ZERO, 0.0)
+	state.field.pile(Vector3(10, 0, 9), 12.0)
 	await wait(0.8)
 	check(state.money == 10.0 and player.position.y > 0.15, "de un poco de arena encima se sale")
-	state.field.pile(Vector3(10, 0, 9), 400.0, Vector3.ZERO, 0.0)
+	state.field.pile(Vector3(10, 0, 9), 400.0)
 	await wait(1.2)
 	check(state.money == 8.0 and player.position.distance_to(player.CAMP) < 0.3, "sepultado, reaparece en el campamento y paga")
 	check("sepultó" in main.hud.message.text, "y se avisa")

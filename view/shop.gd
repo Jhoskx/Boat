@@ -20,8 +20,8 @@ const NEXT := "Siguiente etapa" # solo se ve al acabar la etapa
 const CATEGORIES := {
 	"Cavar": ["shovel", "wide_shovel", "motor", "vacuum", "turbo_vacuum", "cannon"],
 	"Llevar": ["barrow"],
-	ENERGY: ["panel", "turbine", "lamp", "reflector"],
-	"Arena y túneles": ["prop", "vibrator", "quaker", "tarp"],
+	ENERGY: ["panel", "turbine", "grid", "lamp", "reflector"],
+	"Arena y túneles": ["prop", "vibrator", "quaker"],
 	MACHINES: GameState.MACHINES,
 	"Bombas": GameState.PUMP_GOODS,
 	"Buscar": ["detector"],
@@ -37,7 +37,6 @@ const ABOUT := {
 	wide_shovel = "Hoja más grande: sustituye a la pala.",
 	barrow = "Menos viajes al kiosko.",
 	motor = "Cavas más rápido mientras haya batería.",
-	tarp = "Protege una zona de las tormentas. Se pone con Q.",
 	prop = "Sostiene el techo de un túnel.",
 	panel = "A pleno sol. De noche, nada.",
 	lamp = "Se enciende sola de noche y en los túneles.",
@@ -56,9 +55,10 @@ const ABOUT := {
 	pump = "Chupa sola la arena de 10 m alrededor y la vende por un tubo.\nVa sobre un pozo hecho con la barrena. A veces se atasca.",
 	turbo_pump = "Como la normal, pero saca el triple.",
 	pump_power = "Todas tus bombas de arena sacan más por segundo.",
-	ship_motor = "Hace falta uno por bodega: instálalo en su toma y baja\nla palanca. La arena sale por la chimenea. 500 kg/s.",
-	ship_turbo = "Como el normal, pero con el triple de presión: 1.500 kg/s.\nSi ya había uno normal, te lo devuelve.",
+	ship_motor = "Hace falta uno por bodega: instálalo en su toma y baja\nla palanca. La arena sale por la chimenea. 1.000 kg/s.",
+	ship_turbo = "Como el normal, pero con el triple de presión: 3.000 kg/s.\nSi ya había uno normal, te lo devuelve.",
 	drone = "Desatasca las bombas y aparta la arena de la cinta.\nCada mejora trabaja más rápido.",
+	grid = "Pone la energía que te falte, de día y de noche. Primero se usa\nla tuya: con más paneles y molinos pagas menos.\nCada amanecer cobran $ 1.000 fijos más lo gastado; si no pagas, te cortan la luz.",
 	turbine = "A todo viento, también de noche.",
 }
 
@@ -188,7 +188,10 @@ func _upgrade_row(id: String) -> void:
 	var data: Dictionary = GameState.UPGRADES[id]
 	var level: int = state.levels[id]
 	var first := 1 if id in GameState.FROM_NOTHING else 0 # nivel sin ninguna mejora
-	var title: String = data.name + ("   mejora %d de %d" % [level - first, data.max - first] if level >= first else "")
+	var title: String = data.name + ("   mejora %d de %d" % [level - first, data.max - first] if level >= first and data.max > first else "")
+	if level >= data.max and data.max == first: # se compra una vez
+		_row(id, title, "%s\nPagas %s." % [ABOUT[id], _amount(state.stat(id), data.unit)], "Ya la tienes", false, Callable())
+		return
 	if level >= data.max:
 		_row(id, title, "%s\nTienes %s%s." % [ABOUT[id], _amount(state.stat(id), data.unit), " y una bolsa de " + Hud.weight(state.pack_size()) if data.has("bag") else ""], "Al máximo", false, Callable())
 		return

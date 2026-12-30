@@ -60,10 +60,6 @@ static func model(id: String) -> Node3D:
 			made.rotation = Vector3(0.7, 0.9, 0)
 		"barrow":
 			return Barrow.build()
-		"tarp":
-			for i in 5: # tela doblada
-				Build.box(made, Vector3(1.2 - i * 0.03, 0.09, 0.9), Vector3(0, i * 0.1, 0), Color(0.2, 0.45, 0.75).darkened(0.12 * (i % 2)))
-			Build.box(made, Vector3(0.1, 0.54, 0.95), Vector3(0, 0.2, 0), Color(0.9, 0.85, 0.7))
 		"detector":
 			var stick := Build.box(made, Vector3(0.06, 1.3, 0.06), Vector3(0, 0.65, 0.35), steel)
 			stick.rotation.x = 0.55
@@ -90,6 +86,14 @@ static func model(id: String) -> Node3D:
 			drum.bottom_radius = 0.3
 			drum.height = 0.5
 			Build.mesh(made, drum, Vector3(0.75, 0, 0), steel).rotation.z = PI / 2
+		"grid": # una torreta: el poste entero no se distinguiría
+			var wood := Color(0.45, 0.32, 0.2)
+			Build.box(made, Vector3(0.16, 1.5, 0.16), Vector3.ZERO, wood)
+			for y in [0.35, 0.65]:
+				Build.box(made, Vector3(1.2, 0.12, 0.12), Vector3(0, y, 0), wood)
+				for x in [-0.5, 0.5]:
+					Build.box(made, Vector3(0.1, 0.16, 0.1), Vector3(x, y + 0.13, 0), Color(0.85, 0.9, 0.92))
+			Build.box(made, Vector3(0.36, 0.42, 0.18), Vector3(0, -0.2, 0.16), Color(0.95, 0.75, 0.15))
 		"pump_power":
 			made.add_child(Placed.model("ship_turbo", 0.9))
 		"drone":

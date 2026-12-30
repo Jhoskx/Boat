@@ -106,7 +106,10 @@ func _run() -> void:
 
 	var socket: Node3D = main.hull.sockets[2]
 	dig_out(state, Rect2(3, socket.position.z - 6, 14, 12), -5.0) # las cuestas ya habían llegado a la cubierta
-	await wait(1.0)
+	for i in 100: # hasta que se redibuje: la superficie vieja empujaría al jugador
+		await wait(0.1)
+		if not main.sand.jobs and not state.field.dirty.keys().any(func(chunk: Vector3i) -> bool: return main.sand.chunks.has(chunk) and main.sand.chunks[chunk].get_child(1).get_aabb().has_point(socket.position)):
+			break
 	check(find(SOCKET).size() == 4, "hay una toma por bodega")
 	await look(socket.position, Vector3(0, 0, -2.6)) # al otro lado está la grúa
 	check("instalar el motor turbo en la bodega 3" in main.hud.prompt.text, "se puede instalar el turbo: %s %s" % [player.position - socket.position, player.ray.get_collider()])
@@ -118,6 +121,12 @@ func _run() -> void:
 	await wait(2.5)
 	check(state.hold_levers[2] and main.hull.jet.emitting and state.hold_kg(2) < before - 1400.0 and "Bombeando" in main.hud.prompt.text, "la arena sale por la chimenea")
 
+	await shop("grid")
+	await wait(0.1)
+	check(main.camp.pole.visible and "Red eléctrica: hoy llevas" in main.hud.power.text and state.battery >= GameState.GRID_RESERVE, "se contrata la red eléctrica")
+	state.time += GameState.DAY_SECONDS * fposmod(GameState.GRID_BILL_HOUR - state.day_time(), 1.0) - 0.05
+	await wait(0.2)
+	check("Factura de la luz" in main.hud.message.text, "y al amanecer llega la factura: %s, %.3f, %.0f" % [main.hud.message.text, state.day_time(), state.last_bill])
 	for id in ["turbo_vacuum", "cannon", "quaker", "drone"]:
 		await shop(id)
 	check(player.carried().slice(0, 3) == ["vacuum", "cannon", "quaker"] and main.pumps.drone.visible, "las herramientas nuevas están en el inventario, y el dron vuela")

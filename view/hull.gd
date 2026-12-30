@@ -80,8 +80,8 @@ func _process(delta: float) -> void:
 		for i in 4:
 			left[i] = state.hold_kg(i)
 	jet.emitting = flow > 0.0
-	jet.initial_velocity_max = 15.0 + minf(flow, 6000.0) / 6000.0 * 6.0 # con más presión, más alto
-	roar.volume_linear = move_toward(roar.volume_linear, clampf(flow / 6000.0 + 0.15, 0.0, 0.5) * clampf(1.2 - player.position.distance_to(FUNNEL) * 0.02, 0.1, 1.0) if flow > 0.0 else 0.0, delta)
+	jet.initial_velocity_max = 15.0 + minf(flow, 12000.0) / 12000.0 * 6.0 # con más presión, más alto
+	roar.volume_linear = move_toward(roar.volume_linear, clampf(flow / 12000.0 + 0.15, 0.0, 0.5) * clampf(1.2 - player.position.distance_to(FUNNEL) * 0.02, 0.1, 1.0) if flow > 0.0 else 0.0, delta)
 	for i in pistons.size():
 		pistons[i].position.y = 0.5 + (sin(state.time * 12.0 + i * 1.6) * 0.15 if state.engine else 0.0)
 

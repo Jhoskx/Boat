@@ -182,7 +182,7 @@ func _prompt() -> String:
 	if player.selected == "vacuum":
 		var trouble := state.vacuum_trouble()
 		return trouble + "    1: volver a la pala" if trouble else "Mantén clic: aspirar    1: volver a la pala" + _warning(point)
-	return "Mantén clic: cavar" + ("    Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else "") + _warning(point)
+	return "Mantén clic: cavar" + _warning(point)
 
 
 # --- Malla ---

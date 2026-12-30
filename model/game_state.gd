@@ -4,10 +4,10 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 22 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 23 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 ## stage y gates van primero: deciden el terreno y el casco en los que se carga la arena.
-const SAVED := ["stage", "gates", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales", "belt_kg", "belt_value", "hatches", "crane", "engine", "hold_motors", "hold_levers", "wells"]
+const SAVED := ["stage", "gates", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales", "belt_kg", "belt_value", "hatches", "crane", "engine", "hold_motors", "hold_levers", "wells", "grid_joules", "grid_debt"]
 
 const TOTAL_KG := 1_000_000_000.0 # todo el juego
 ## goal: kg quitados en toda la partida con los que acaba cada etapa.
@@ -24,6 +24,9 @@ const DIG_SECONDS := 0.35 # entre paladas a mano
 const SCOOP_SECONDS := 1.2
 const SCOOP_SECONDS_FLAT := 4.0 # sin batería
 const BATTERY_SECONDS := 200.0 # segundos de potencia máxima que guarda la batería: lo del día tiene que alcanzar para trabajar de noche
+const GRID_RESERVE := 20_000.0 # julios que la red mantiene siempre en la batería: más de lo que gasta de golpe cualquier cosa
+const GRID_FEE := 1000.0 # cargo fijo al día por estar conectado: la factura nunca sale en cero (decisión del usuario)
+const GRID_BILL_HOUR := 0.25 # la factura llega al amanecer
 const DARK := 0.15 # con menos luz que esta se encienden las lámparas
 const TURNS := ["panel", "turbine", "reflector"] # los que tienen un frente y se giran
 const LIGHTS := ["lamp", "reflector"]
@@ -61,7 +64,7 @@ const STORM_CRATE_CHANCE := 0.5
 ## Cada herramienta admite 3 mejoras, y después hace falta otra; la excavadora es una sola, con 5. replaces: a cuál sustituye. energy: julios por palada, que suben con energy_growth.
 ## watts: lo que gasta si trabaja sin parar. parts: piezas que cuesta comprarla; mejorarla, no.
 ## upgrade: precio de la primera mejora, si no sigue al de compra.
-const FROM_NOTHING := ["vacuum", "wide_shovel", "motor", "tarp", "detector", "excavator", "turbo_vacuum", "cannon", "quaker", "auger", "drone"] # en el nivel 0 no se tienen: comprarlas es el nivel 1
+const FROM_NOTHING := ["vacuum", "wide_shovel", "motor", "detector", "excavator", "turbo_vacuum", "cannon", "quaker", "auger", "drone", "grid"] # en el nivel 0 no se tienen: comprarlas es el nivel 1
 const UPGRADES := {
 	shovel = {name = "Pala", unit = "kg", base = 4.0, factor = 1.18, cost = 2.5, growth = 1.35, parts = 0, max = 3},
 	wide_shovel = {name = "Pala ancha", unit = "kg", base = 7.5, factor = 1.14, cost = 12.0, upgrade = 7.0, growth = 1.3, parts = 0, max = 4, replaces = "shovel"},
@@ -71,14 +74,14 @@ const UPGRADES := {
 	cannon = {name = "Cañón de aire", unit = "kg", base = 3000.0, factor = 1.35, cost = 4000.0, growth = 2.0, parts = 0, max = 4, energy = 3000.0},
 	quaker = {name = "Martillo sísmico", unit = "m", base = 6.0, factor = 1.25, cost = 1500.0, growth = 2.0, parts = 0, max = 4, energy = 4000.0},
 	barrow = {name = "Carretilla", unit = "kg", base = 40.0, factor = 1.15, cost = 4.0, growth = 1.35, parts = 0, max = 3},
-	tarp = {name = "Lona", unit = "m", base = 1.6, factor = 1.25, cost = 3.0, growth = 1.7, parts = 0, max = 4},
 	detector = {name = "Detector de metales", unit = "m", base = 5.0, factor = 1.3, cost = 12.0, growth = 1.8, parts = 0, max = 4},
 	excavator = {name = "Excavadora", unit = "kg", base = 150.0, factor = 1.71, cost = 40.0, upgrade = 150.0, growth = 2.8, parts = 0, max = 6, energy = 400.0, energy_growth = 1.22},
 	hopper = {name = "Tolva", unit = "paladas", base = 8.0, factor = 1.12, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 	tracks = {name = "Orugas", unit = "m/s", base = 3.5, factor = 1.25, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 	belt_motor = {name = "Motor de la cinta", unit = "kg/s", base = 120.0, factor = 2.2, cost = 200.0, growth = 4.0, parts = 0, max = 3},
 	auger = {name = "Barrena", unit = "m/s", base = 0.5, factor = 1.35, cost = 12_000.0, growth = 1.6, parts = 0, max = 4, watts = 1500.0},
-	pump_power = {name = "Potencia de las bombas", unit = "kg/s", base = 500.0, factor = 1.5, cost = 50_000.0, growth = 3.0, parts = 0, max = 3},
+	pump_power = {name = "Potencia de las bombas", unit = "kg/s", base = 1000.0, factor = 1.5, cost = 50_000.0, growth = 3.0, parts = 0, max = 3},
+	grid = {name = "Conexión a la red eléctrica", unit = "$/s por cada 1.000 W", base = 10.0, factor = 1.0, cost = 1500.0, growth = 1.0, parts = 0, max = 1},
 	drone = {name = "Dron reparador", unit = "×", base = 1.0, factor = 1.4, cost = 15_000.0, growth = 2.5, parts = 0, max = 4, watts = 200.0},
 }
 const CLOG_WET := 0.4 # humedad con la que la aspiradora se atasca
@@ -91,7 +94,7 @@ const CHAINS := {
 const FUNNEL_SECONDS := 60.0
 const MACHINES := ["excavator", "hopper", "tracks", "belt", "belt_motor"]
 const PUMP_GOODS := ["auger", "pump", "turbo_pump", "pump_power", "ship_motor", "ship_turbo", "drone"]
-const FROM_STAGE := {auger = 3, turbo_pump = 3, excavator = 2, hopper = 2, tracks = 2, belt = 2, belt_motor = 2, pump = 3, pump_power = 3, ship_motor = 3, ship_turbo = 3, drone = 3, turbo_vacuum = 3, cannon = 3, quaker = 3} # antes de esa etapa se ven, pero no se venden
+const FROM_STAGE := {grid = 3, auger = 3, turbo_pump = 3, excavator = 2, hopper = 2, tracks = 2, belt = 2, belt_motor = 2, pump = 3, pump_power = 3, ship_motor = 3, ship_turbo = 3, drone = 3, turbo_vacuum = 3, cannon = 3, quaker = 3} # antes de esa etapa se ven, pero no se venden
 const HAND_TOOLS := ["vacuum", "cannon", "quaker", "auger"] # se eligen en el inventario; la pala, no
 const CANNON_SECONDS := 2.5
 const QUAKE_SECONDS := 4.0
@@ -102,7 +105,7 @@ const WELL_DEPTH := 6.0 # m que hay que perforar para poner una bomba
 const PUMP_SECONDS := 1.0 # entre tirones
 const CLOG_SECONDS := 400.0
 ## Motores para las bombas de las bodegas, de menos a más: kg/s y vatios. Hace falta uno por bodega.
-const SHIP_MOTORS := {ship_motor = {rate = 500.0, uses = 800.0}, ship_turbo = {rate = 1500.0, uses = 2000.0}}
+const SHIP_MOTORS := {ship_motor = {rate = 1000.0, uses = 800.0}, ship_turbo = {rate = 3000.0, uses = 2000.0}}
 const DRONE_FIX_SECONDS := 30.0
 const DRONE_CLEAR := 2000.0 # kg/s que aparta de la cinta
 const NOWHERE := Vector3.INF
@@ -191,8 +194,6 @@ var barrow_yaw := 0.0
 ## kg y drifts: arena que le falta por devolver a la tormenta y dónde la amontona.
 ## clouds va hacia goal, que cambia cuando shift llega a 0. wet: humedad de la arena. Todo de 0 a 1.
 var weather := {kind = "clear", left = 0.0, kg = 0.0, drifts = [], clouds = 0.1, goal = 0.1, shift = 40.0, wet = 0.0}
-var tarp_pos := Vector3.ZERO
-var tarp_on := false
 var placed: Array[Dictionary] = [] # {kind, pos, tall, yaw}, con pos en el suelo. Un vibrador lleva left: segundos que le quedan. Una bomba, broken, wait, fix (lo que lleva el dron) y dry: si ya no le queda arena
 var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0, belt = 0, reflector = 0, pump = 0, turbo_pump = 0, ship_motor = 0, ship_turbo = 0} # lo que lleva el jugador sin colocar
 var excavator_pos := Vector3(7.0, 0.0, 16.5) # se entrega junto al kiosko
@@ -212,6 +213,9 @@ var belt_value := 0.0 # lo que pagarán por ella
 var detector_seen := 0 # mayor nivel de detector que se ha tenido: venderlo y recomprarlo no entierra más contenedores
 var breeze := FastNoiseLite.new()
 var battery := 0.0 # julios
+var grid_joules := 0.0 # lo que ha puesto la red desde la última factura
+var grid_debt := 0.0 # facturas sin pagar
+var last_bill := 0.0 # para anunciarla
 var tool_watts := 0.0 # lo que gasta la última palada a motor, durante tool_left segundos
 var tool_left := 0.0
 var active := 0.0 # segundos hasta considerar quieto al jugador
@@ -305,9 +309,8 @@ func from_dict(data: Dictionary) -> bool:
 
 ## Convierte las partidas de versiones anteriores que se pueden aprovechar.
 func _upgraded(data: Dictionary) -> Dictionary:
-	if data.get("version") == 2 and data.get("levels") is Dictionary: # sin clima ni lona
-		data = data.merged({version = 3, weather = weather, tarp_pos = tarp_pos, tarp_on = tarp_on,
-			levels = data.levels.merged({tarp = 0})}, true)
+	if data.get("version") == 2 and data.get("levels") is Dictionary: # sin clima
+		data = data.merged({version = 3, weather = weather}, true)
 	if data.get("version") == 3 and data.get("weather") is Dictionary: # sin nubes
 		data = data.merged({version = 4, weather = weather.merged(data.weather, true)}, true)
 	if data.get("version") == 4: # la arena era una rejilla de alturas, de 35 o 69 puntos de lado
@@ -405,6 +408,12 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		bag.erase("rail")
 		data = data.merged({version = 22, money = data.money + back, levels = kept.merged({pump_power = 0, auger = 0}), stock = bag.merged({pump = 0, turbo_pump = 0, ship_motor = 0, ship_turbo = 0}),
 			placed = data.placed.filter(func(thing: Variant) -> bool: return not (thing in rails)), hold_motors = hold_motors, hold_levers = hold_levers, wells = []}, true)
+	if data.get("version") == 22 and data.get("levels") is Dictionary and data.get("money") is float: # sin red eléctrica
+		var kept: Dictionary = data.levels.merged({grid = 0})
+		for level: int in kept.get("tarp", 0): # había una lona: se devuelve lo pagado
+			data.money += 3.0 * pow(1.7, level)
+		kept.erase("tarp")
+		data = data.merged({version = 23, levels = kept, grid_joules = 0.0, grid_debt = 0.0}, true)
 	return data
 
 
@@ -433,11 +442,11 @@ func tick(delta: float) -> String:
 	active -= delta
 	tool_left -= delta
 	_tick_sky(delta)
-	if active > 0.0: # con el jugador quieto no se carga: nada avanza solo
+	if active > 0.0 or stage > 1: # en la etapa 1, con el jugador quieto nada avanza; después hay máquinas que gastan sin él
 		battery = clampf(battery + (power() - _lamps_use()) * delta, 0.0, battery_size())
-	elif engine: # el motor del barco no para
-		battery = minf(battery + ENGINE_WATTS * delta, battery_size())
 	var event := _tick_weather(delta)
+	if _run_grid(delta) and not event:
+		event = "bill"
 	if absf(field.wetness - weather.wet) > 0.03 or weather.wet in [0.0, 1.0] and field.wetness != weather.wet:
 		field.wetness = weather.wet
 	_run_vibrators(delta)
@@ -550,14 +559,14 @@ func _start_weather(kind: String) -> String:
 	return kind
 
 
-## La tormenta devuelve arena a lo cavado, menos donde esté la lona.
+## La tormenta devuelve arena a lo cavado.
 func _blow(seconds: float) -> void:
 	if weather.left <= 0.0:
 		return
 	var kg: float = weather.kg * seconds / weather.left
 	weather.kg -= kg
 	for spot: Vector3 in weather.drifts:
-		removed = maxf(_stage_start(), removed - field.pile(spot, kg / weather.drifts.size(), tarp_pos, stat("tarp") if tarp_on else 0.0))
+		removed = maxf(_stage_start(), removed - field.pile(spot, kg / weather.drifts.size()))
 
 
 ## El viento deja a la vista un contenedor en el suelo, alrededor de la duna.
@@ -597,20 +606,6 @@ func metal_near(point: Vector3) -> float:
 		if drop.hits > 0 and field.surface(drop.pos) > drop.pos.y + CRATE_HALF and stat("detector") > 0.0:
 			best = maxf(best, 1.0 - Vector2(drop.pos.x - point.x, drop.pos.z - point.z).length() / stat("detector"))
 	return best
-
-
-func covered(point: Vector3) -> bool:
-	return tarp_on and absf(point.y - field.surface(point)) < 0.6 and Vector2(point.x - tarp_pos.x, point.z - tarp_pos.z).length() <= stat("tarp")
-
-
-## Pone la lona, la mueve o, si se señala la lona misma, la recoge.
-func toggle_tarp(point: Vector3) -> bool:
-	if levels.tarp == 0:
-		return false
-	tarp_on = not covered(point)
-	if tarp_on:
-		tarp_pos = point
-	return true
 
 
 # --- Cavar y llevar arena ---
@@ -680,7 +675,7 @@ func power_size() -> float:
 
 
 func battery_size() -> float:
-	return power_size() * BATTERY_SECONDS * (2.0 if has_gift("batteries") else 1.0)
+	return power_size() * BATTERY_SECONDS * (2.0 if has_gift("batteries") else 1.0) + (GRID_RESERVE if has("grid") else 0.0)
 
 
 ## Vatios que da ahora mismo un panel o un molino.
@@ -709,6 +704,38 @@ func using() -> float:
 		total += SHIP_MOTORS[hold_motors[i]].uses * _saving() if hold_pumping(i) else 0.0
 	total += tool_use("drone") if drone_job() != NOWHERE else 0.0
 	return total + (belt_watts() if belt_running() else 0.0)
+
+
+# --- Red eléctrica ---
+
+func grid_on() -> bool:
+	return has("grid") and grid_debt <= 0.0
+
+
+## La próxima factura: el cargo fijo y lo gastado desde la última.
+func grid_bill() -> float:
+	return (GRID_FEE if grid_on() else 0.0) + grid_joules * UPGRADES.grid.base / 1000.0
+
+
+## La red pone solo lo que falta: antes se gasta lo de los paneles y los molinos. Cobra una vez al día; si no alcanza
+## el dinero, se corta hasta saldar la deuda. Devuelve true si ha llegado la factura.
+func _run_grid(delta: float) -> bool:
+	if grid_debt > 0.0:
+		var paid := minf(money, grid_debt)
+		money -= paid
+		grid_debt -= paid
+	if grid_on() and battery < GRID_RESERVE:
+		grid_joules += GRID_RESERVE - battery
+		battery = GRID_RESERVE
+	var day := START_HOUR - GRID_BILL_HOUR + time / DAY_SECONDS
+	if floori(day) == floori(day - delta / DAY_SECONDS) or grid_bill() <= 0.0:
+		return false
+	last_bill = grid_bill()
+	grid_joules = 0.0
+	var paid := minf(money, last_bill)
+	money -= paid
+	grid_debt += last_bill - paid
+	return true
 
 
 ## Vatios que gasta una herramienta mientras cava, o 0.
@@ -807,7 +834,7 @@ func store_for(point: Vector3) -> String:
 ## Saca hasta kg de arena y la guarda donde toque. Devuelve los kg.
 func _dig_into_store(point: Vector3, kg: float) -> float:
 	var store := store_for(point)
-	if not store or covered(point):
+	if not store:
 		return 0.0
 	if store == "barrow":
 		kg = _take_out(point, minf(kg, stat("barrow") - load_kg))
@@ -856,7 +883,7 @@ func dig(point: Vector3) -> float:
 
 ## Un cañonazo lanza la arena al desierto: cuenta para la etapa, pero no se vende. Devuelve los kg.
 func blast(point: Vector3) -> float:
-	if not has("cannon") or battery < tool_energy("cannon") or covered(point):
+	if not has("cannon") or battery < tool_energy("cannon"):
 		return 0.0
 	var kg := _take_quietly(point, stat("cannon"))
 	if kg > 0.0:
@@ -915,7 +942,7 @@ func scoop_energy() -> float:
 
 ## Una palada de la excavadora a su tolva. Devuelve los kg.
 func scoop(point: Vector3) -> float:
-	if not has("excavator") or hopper_full() or covered(point):
+	if not has("excavator") or hopper_full():
 		return 0.0
 	var kg := _take_out(point, minf(stat("excavator") * _wet_share(), hopper_size() - hopper_kg))
 	if kg > 0.0 and battery >= scoop_energy():

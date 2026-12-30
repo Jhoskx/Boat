@@ -12,7 +12,7 @@ Regla: **al principio nada avanza solo; la automatización se gana y gasta energ
 - [x] Arena que se hunde al cavar y se desmorona
 - [x] Pala, carretilla y venta de arena
 - [x] Cinco contenedores enterrados
-- [x] Cuatro mejoras: pala, carretilla, rueda y lona
+- [x] Cuatro mejoras: pala, carretilla, rueda y lona (la lona se quitó después)
 - [x] Clima al azar: lluvia y tormentas de arena, con descanso entre eventos
 - [x] Día y noche, y nubes que van por su cuenta
 - [x] Avalanchas con los ángulos de la arena real, humedad y granos que caen por su peso

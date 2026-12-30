@@ -280,8 +280,8 @@ func dig(point: Vector3, kg: float) -> Vector2:
 	return taken * kg_per_block
 
 
-## Amontona arena en la superficie, salvo lo que caiga dentro de la lona. Devuelve los kg que quedan.
-func pile(point: Vector3, kg: float, cover: Vector3, cover_radius: float) -> float:
+## Amontona arena en la superficie. Devuelve los kg que quedan.
+func pile(point: Vector3, kg: float) -> float:
 	var weights := {}
 	var sum := 0.0
 	var center := Vector2(point.x, point.z)
@@ -295,12 +295,11 @@ func pile(point: Vector3, kg: float, cover: Vector3, cover_radius: float) -> flo
 					sum += near
 	var piled := 0.0
 	for c: int in weights:
-		if center_of(c).distance_to(Vector2(cover.x, cover.z)) > cover_radius:
-			top(c) # deja top_row al día
-			var v := c * NY + maxi(top_row[c], solid[c])
-			var amount: float = weights[c] / sum * kg / kg_per_block
-			piled += _drop_on(v, amount)
-			awake[v] = true
+		top(c) # deja top_row al día
+		var v := c * NY + maxi(top_row[c], solid[c])
+		var amount: float = weights[c] / sum * kg / kg_per_block
+		piled += _drop_on(v, amount)
+		awake[v] = true
 	return piled * kg_per_block
 
 

@@ -76,7 +76,11 @@ func _process(_delta: float) -> void:
 	if state.battery_size() > 0.0:
 		power.text = "Batería: %d %%    Sol: %d %%    Viento: %d %%\nGenera: %d W    Gasta: %d W%s" % [
 			100.0 * state.battery / state.battery_size(), 100.0 * state.sunlight(), 100.0 * state.wind(),
-			roundi(state.power()), roundi(state.using()), "    (en pausa: estás quieto)" if state.active <= 0.0 and not state.engine else ""]
+			roundi(state.power()), roundi(state.using()), "    (en pausa: estás quieto)" if state.active <= 0.0 and state.stage == 1 else ""]
+	if state.grid_debt > 0.0:
+		power.text += "\n¡Te cortaron la luz! Debes $ %s" % money(state.grid_debt)
+	elif state.has("grid"):
+		power.text += "\nRed eléctrica: hoy llevas $ %s" % money(state.grid_bill())
 	if state.levels.detector > 0:
 		var bars := ceili(state.metal_near(player.position) * 8.0)
 		power.text += "\nT: detector  " + ("■".repeat(bars) + "□".repeat(8 - bars) if player.detecting else "apagado")
@@ -107,13 +111,11 @@ func _prompt_text() -> String:
 		return "E: bajar de la excavadora"
 	if player.can_aim_placement():
 		return _place_text()
-	if state.covered(player.ray.get_collision_point()) and player.aims_at_dune():
-		return "Q: recoger la lona"
 	if target:
 		return target.prompt.call()
 	if state.held_item:
 		return "Llévalo al reciclaje, junto al kiosko"
-	return "Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else ""
+	return ""
 
 
 func _place_text() -> String:

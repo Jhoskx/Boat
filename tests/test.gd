@@ -63,6 +63,7 @@ func _test_stage_3() -> void:
 	_test_hull()
 	_test_pumps()
 	_test_economy()
+	_test_grid()
 	_test_big_tools()
 
 
@@ -71,6 +72,7 @@ func _test_idle() -> void:
 	var s := GameState.new()
 	for id: String in GameState.UPGRADES:
 		s.levels[id] = GameState.UPGRADES[id].max
+	s.levels.grid = 0 # la red no existe hasta la etapa 3
 	for kind in ["panel", "turbine"]:
 		s.stock[kind] = 1
 		check(s.place(kind, Vector3(12 if kind == "panel" else 9, 0.3, 11), 0.0), "se coloca: " + kind)
@@ -160,9 +162,7 @@ func _test_save() -> void:
 			var in_house := absf(p.x) < 2.75 and absf(p.z) < 2.25
 			old.sand.append(maxf(0.0, s.field.surface(p) - (1.0 if in_house else 0.0)))
 		if version == 2:
-			old.levels.erase("tarp")
-			for key in ["weather", "tarp_pos", "tarp_on"]:
-				old.erase(key)
+			old.erase("weather")
 		copy = GameState.new()
 		var all := copy.field.total_kg()
 		check(copy.from_dict(old) and copy.removed == s.removed and copy.levels.barrow == 3, "se convierte una partida de la versión %d" % version)
@@ -306,9 +306,9 @@ func _test_weather() -> void:
 		s.tick(0.1)
 	check(s.weather.wet == 0.0 and _steepest(s) < s.field.DRY_HOLD + 0.03, "al secarse, se desmorona")
 
-	# Tormenta, sin lona y con ella
+	# Tormenta
 	var lost := []
-	for with_tarp in [false, true]:
+	for i_ in 2:
 		s = GameState.new()
 		var all := s.field.total_kg()
 		s.levels.shovel = 7
@@ -316,11 +316,6 @@ func _test_weather() -> void:
 			s.load_kg = 0.0
 			s.dig(_at(s, 1 + i % 3 * 0.5, 4))
 			s.tick(0.02)
-		if with_tarp:
-			check(not s.toggle_tarp(_at(s, 1.5, 4)), "sin comprarla no hay lona")
-			s.levels.tarp = 4
-			s.toggle_tarp(_at(s, 1.5, 4))
-			check(s.tarp_on and s.dig(_at(s, 1.5, 4)) == 0.0, "la lona tapa y no deja cavar")
 		var removed := s.removed
 		s.money = 7.0
 		s._start_weather("storm")
@@ -339,8 +334,7 @@ func _test_weather() -> void:
 		check(s.weather.left >= 30.0 and s.weather.left <= 70.0, "la tormenta dura entre 30 y 70 segundos")
 	print("Con 1.900 kg quitados, una tormenta trae entre %.0f y %.0f kg" % [sizes.min(), sizes.max()])
 	check(sizes.max() > 200.0, "una tormenta puede traer más de 60 kg")
-	print("Una tormenta devuelve %.1f kg sin lona y %.1f con ella" % lost)
-	check(lost[0] > 5.0 and lost[1] < lost[0] * 0.5, "la lona protege")
+	check(lost.min() > 5.0, "la tormenta devuelve arena a lo cavado: %s kg" % [lost])
 
 
 ## Jugador simulado: cava lo más alto cerca de la carretilla, vende al llenarla y compra lo más barato.
@@ -503,7 +497,7 @@ func _test_energy() -> void:
 		s.touch()
 		s.tick(1.0)
 	check(is_equal_approx(s.battery, s.battery_size()), "la batería tiene un tope")
-	s.field.pile(Vector3(9, 0, 11), 60.0, Vector3.ZERO, 0.0)
+	s.field.pile(Vector3(9, 0, 11), 60.0)
 	check(s.watts(s.placed[0]) == 0.0 and s.power() > 0.0, "un panel tapado por la arena no da energía")
 
 	# De noche solo sirve el molino, y el viento va y viene.
@@ -635,7 +629,6 @@ func _test_stages() -> void:
 		s.tick(1.0 / 60)
 	check(pit.x > 59999.0 and absf(s.field.total_kg() - all) < 2.0, "un hoyo grande se desmorona sin perder arena")
 	s.removed = 2000.0 + 1000.0
-	s.tarp_on = false
 	s._start_weather("storm")
 	check(s.weather.kg <= 1000.0 * GameState.STORM_SHARE.y, "la tormenta solo devuelve arena de esta etapa")
 	s.money = 12.0
@@ -649,7 +642,7 @@ func _test_stages() -> void:
 ## Cada herramienta tiene 3 mejoras, y después hace falta otra mejor.
 func _test_lines() -> void:
 	for id: String in GameState.UPGRADES:
-		check(GameState.UPGRADES[id].max == (6 if id == "excavator" else 4 if id in GameState.FROM_NOTHING else 3), "3 mejoras, y 5 la excavadora: " + id)
+		check(GameState.UPGRADES[id].max == (6 if id == "excavator" else 1 if id == "grid" else 4 if id in GameState.FROM_NOTHING else 3), "3 mejoras, y 5 la excavadora: " + id)
 	var s := GameState.new()
 	s.stage = 2
 	s.money = 1.0e6
@@ -847,10 +840,10 @@ func _test_belt() -> void:
 	s.battery = 9000.0
 	s.active = -1.0
 	s.tick(1.0)
-	check(absf(s.money - money - 7.5) < 0.01 and absf(s.belt_kg - 7080.0) < 0.1 and absf(s.battery - 8950.0) < 0.1 and s.using() >= 50.0, "lleva 120 kg por segundo, también con el jugador quieto, y gasta energía")
+	check(absf(s.money - money - 7.5) < 0.01 and absf(s.belt_kg - 7080.0) < 0.1 and absf(s.battery - 8950.0 - s.power()) < 1.0 and s.using() >= 50.0, "lleva 120 kg por segundo, también con el jugador quieto, y gasta energía")
 	var copy := GameState.new()
 	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.belt_kg == s.belt_kg and copy.chain_points("belt") == s.chain_points("belt"), "se guarda")
-	s.field.pile(points[2] - Vector3(1, 0, -1), 9000.0, Vector3.ZERO, 0.0)
+	s.field.pile(points[2] - Vector3(1, 0, -1), 9000.0)
 	money = s.money
 	s._run_belt(1.0)
 	check(s.money == money and "arena" in s.belt_trouble(), "si la arena la tapa, se para")
@@ -1022,12 +1015,12 @@ func _test_pumps() -> void:
 	check(s.removed == removed and s.pumping() == 0.0 and "batería" in s.pump_trouble(pump), "sin batería no bombean")
 	s.battery = 5000.0
 	s.tool_left = 0.0 # la barrena ya paró
-	check(s.pumping() == 2000.0 and s.using() == 1400.0, "500 y 1.500 kg por segundo, y gastan")
+	check(s.pumping() == 4000.0 and s.using() == 1400.0, "1.000 y 3.000 kg por segundo, y gastan")
 	s._run_pumps(1.0)
-	check(absf(s.removed - removed - 2000.0) < 1.0 and absf(s.money - money - 125.0) < 0.1 and s.battery == 3600.0 and s.digs == digs, "la arena se vende sola")
+	check(absf(s.removed - removed - 4000.0) < 1.0 and absf(s.money - money - 250.0) < 0.1 and s.battery == 3600.0 and s.digs == digs, "la arena se vende sola")
 	pump.broken = true
 	s.placed[1].broken = false
-	check(s.pumping() == 1500.0, "atascada no saca")
+	check(s.pumping() == 3000.0, "atascada no saca")
 	s.levels.drone = 1
 	check(s.drone_job() == pump.pos, "el dron va a la atascada")
 	for i in 31:
@@ -1051,14 +1044,14 @@ func _test_pumps() -> void:
 	s.battery = 5000.0
 	check(s.pumping() == 0.0, "instalado, espera a la palanca")
 	s.pull_lever(0)
-	check(s.pumping() == 500.0, "que la enciende")
+	check(s.pumping() == 1000.0, "que la enciende")
 	var hold := s.hold_kg(0)
 	removed = s.removed
 	money = s.money
 	s.hold_wait = 0.0
 	s._run_pumps(0.1)
-	check(absf(hold - s.hold_kg(0) - 500.0) < 1.0 and absf(s.removed - removed - 500.0) < 1.0 and absf(s.money - money - 31.25) < 0.1, "vacía su bodega y se vende")
-	check(s.buy_buildable("ship_turbo") and s.install_motor(0) and s.stock.ship_motor == 4 and s.pumping() == 1500.0, "el turbo saca el triple y devuelve el normal")
+	check(absf(hold - s.hold_kg(0) - 1000.0) < 1.0 and absf(s.removed - removed - 1000.0) < 1.0 and absf(s.money - money - 62.5) < 0.1, "vacía su bodega y se vende")
+	check(s.buy_buildable("ship_turbo") and s.install_motor(0) and s.stock.ship_motor == 4 and s.pumping() == 3000.0, "el turbo saca el triple y devuelve el normal")
 	var copy := GameState.new()
 	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.hold_motors == s.hold_motors and copy.hold_levers == s.hold_levers, "se guarda")
 	_clear(s, s.field.HOLDS[0], -16.0)
@@ -1079,6 +1072,55 @@ func _test_pumps() -> void:
 	old.placed = [{kind = "rail", pos = Vector3.ZERO, tall = 0.9, yaw = 0.0}, {kind = "lamp", pos = Vector3.ZERO, tall = 0.8, yaw = 0.0}]
 	s = GameState.new()
 	check(s.from_dict(old) and s.placed.size() == 1 and s.money == 100.0 + 500.0 + 6000.0 + 120_000.0 + 15_000.0, "del tren se devuelve lo pagado")
+
+
+func _test_grid() -> void:
+	var s := GameState.new()
+	s.money = 5000.0
+	check(not s.buy("grid"), "la red espera a la etapa 3")
+	s = _at_hull()
+	s.money = 5000.0
+	check(s.battery_size() == 0.0 and s.buy("grid") and s.money == 3500.0, "y ahí se contrata")
+	s._run_grid(0.1)
+	check(s.battery == 20_000.0 and is_equal_approx(s.grid_bill(), 1200.0), "hay un cargo fijo, llena una reserva, y la apunta")
+	s.battery -= 1000.0
+	s._run_grid(0.1)
+	check(s.battery == 20_000.0 and is_equal_approx(s.grid_bill(), 1210.0), "1.000 W cuestan $ 10 por segundo")
+	s.placed.append({kind = "turbine", pos = Vector3(-30, 0.0, 12), tall = 3.0, yaw = 0.0})
+	s.placed[0].pos.y = s.field.surface(s.placed[0].pos)
+	s.weather.kind = "storm"
+	s.weather.left = 1000.0
+	s.active = 0.0
+	s.tick(1.0)
+	check(is_equal_approx(s.grid_bill(), 1210.0) and absf(s.battery - 20_090.0) < 0.1, "lo de los molinos no se paga, y carga con el jugador quieto")
+	s.time = GameState.DAY_SECONDS * (1.0 + GameState.GRID_BILL_HOUR - GameState.START_HOUR) - 0.5
+	check(not s._run_grid(0.1) and s.money == 3500.0, "antes del amanecer no cobran")
+	s.time += 1.0
+	check(s._run_grid(1.0) and is_equal_approx(s.money, 2290.0) and s.grid_joules == 0.0 and not s._run_grid(0.1), "al amanecer, una vez")
+	s.grid_joules = 400_000.0
+	check(s._run_grid(1.0) and s.money == 0.0 and is_equal_approx(s.grid_debt, 2710.0) and not s.grid_on(), "sin dinero, cortan la luz")
+	s.battery = 0.0
+	s.money = 3000.0
+	s.time += 10.0
+	var copy := GameState.new()
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.grid_debt == s.grid_debt, "la deuda se guarda")
+	s._run_grid(0.1)
+	check(is_equal_approx(s.money, 290.0) and s.grid_on() and s.battery == 20_000.0, "al pagarla, vuelve")
+	var old := s.to_dict().duplicate(true)
+	old.version = 22
+	for key in ["grid_joules", "grid_debt"]:
+		old.erase(key)
+	old.levels.erase("grid")
+	old.levels.tarp = 2
+	old.money = 10.0
+	copy = GameState.new()
+	check(copy.from_dict(old) and not copy.levels.has("tarp") and absf(copy.money - 18.1) < 0.01, "se convierte una partida de la versión 22, y se devuelve lo pagado por la lona")
+	s.grid_joules = 0.0
+	s.money = 5000.0
+	s.time += GameState.DAY_SECONDS
+	s.time -= s.time - floorf(s.time / GameState.DAY_SECONDS) * GameState.DAY_SECONDS
+	s.time += GameState.DAY_SECONDS * (1.0 + GameState.GRID_BILL_HOUR - GameState.START_HOUR)
+	check(s._run_grid(1.0) and s.money == 4000.0, "sin gastar nada, se paga el cargo fijo")
 
 
 func _test_economy() -> void:
@@ -1180,7 +1222,7 @@ func _test_excavator() -> void:
 	var money := s.money
 	check(absf(s.sell_hopper() - 75.0) < 0.01 and s.hopper_kg == 0.0 and absf(s.money - money - 75.0) < 0.01, "1.200 kg se venden por $ 75")
 	s.excavator_pos = _at(s, 3, -30)
-	s.field.pile(s.excavator_pos, 9000.0, Vector3.ZERO, 0.0)
+	s.field.pile(s.excavator_pos, 9000.0)
 	check(s.excavator_buried(), "la arena puede enterrarla")
 	s.field.dig(s.excavator_pos + Vector3(0, 1, 0), 20000.0)
 	for i in 120:
@@ -1355,7 +1397,9 @@ func _simulate_hull() -> void:
 	seed(11)
 	var s := _at_hull()
 	s.money = 9000.0
-	s.engine = true
+	s.buy("grid") # sin paneles ni molinos: toda la energía se paga
+	var paid := 0.0
+	var cut := 0.0
 	s.levels.merge({excavator = 6, hopper = 3, tracks = 3, belt_motor = 3}, true)
 	var seconds := 0.0
 	var moves := 0
@@ -1369,7 +1413,11 @@ func _simulate_hull() -> void:
 			sites.append(Vector2(x, z))
 	sites.append(Vector2(0, -50))
 	while not s.stage_done() and seconds < 5.0 * 3600:
-		s.battery = 100_000.0
+		s.time += 1.0
+		s.battery = maxf(0.0, s.battery - 550.0) # la excavadora y las luces
+		if s._run_grid(1.0):
+			paid += s.last_bill
+		cut += 0.0 if s.grid_on() else 1.0
 		s._run_pumps(1.0)
 		s._run_drone(1.0)
 		for thing in s.placed:
@@ -1419,5 +1467,5 @@ func _simulate_hull() -> void:
 				var site: Vector2 = sites[s.placed.size() % sites.size()]
 				s.stock[next] = 0
 				s.placed.append({kind = next, pos = Vector3(site.x, 0, site.y), tall = 1.6, yaw = 0.0, broken = false, dry = false, wait = 1.0, fix = 0.0})
-	print("Etapa 3: %.0f t en %.0f min, la excavadora quitó el %.0f %%, hasta %.0f kg/s, %d cambios de sitio, %.0f min de atascos, $%.0f, compras %s" % [s.removed / 1000, seconds / 60, 100.0 * mine / (s.removed - 500_000.0), peak, moves, stopped / 60, s.money, bought])
+	print("Etapa 3: %.0f t en %.0f min, la excavadora quitó el %.0f %%, hasta %.0f kg/s, %d cambios de sitio, %.0f min de atascos, $%.0f, luz $%.0f y %.0f min cortada, compras %s" % [s.removed / 1000, seconds / 60, 100.0 * mine / (s.removed - 500_000.0), peak, moves, stopped / 60, s.money, paid, cut / 60, bought])
 	check(s.stage_done() and seconds > 60 * 60 and seconds < 150 * 60, "la etapa 3 debe durar entre 60 y 150 minutos")

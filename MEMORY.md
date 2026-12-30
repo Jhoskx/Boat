@@ -19,7 +19,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 3 palas y una carretilla, paneles solares, molinos, pala a motor, lámpara, vibrador, detector, aspiradora, kiosko con tienda por categorías, inventario con silueta, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
 - Simulación: 300 a 345 paladas, 33 a 36 viajes, 12 o 13 minutos, y una compra cada 1 a 3 viajes; a mano es mucho más.
 - Etapa 2: se pasa desde el kiosko, el terreno crece y hay una excavadora y una cinta que vende sola. Simulación: 41 minutos con la cinta y las ayudas de la cubierta (53 sin cinta); lo que siga no debe acortarla más. El usuario ya la está jugando.
-- Etapa 3 (sin probar por el usuario): casco hueco con bodegas, compuertas, motor, bombas de arena sobre pozos hechos con la barrena, un motor de bomba por bodega (la arena sale por la chimenea), dron y 3 herramientas de mano. Simulación: unos 108 minutos.
+- Etapa 3 (sin probar por el usuario): casco hueco con bodegas, compuertas, motor, bombas de arena sobre pozos hechos con la barrena, un motor de bomba por bodega (la arena sale por la chimenea), dron y 3 herramientas de mano. Simulación: unos 75 minutos pagando toda la energía a la red, tras doblar la fuerza de las bombas (pedido del usuario, 30-12-2026); no subirlas más sin alargar la etapa.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
 
@@ -37,6 +37,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - Sin robot excavador (decisión del usuario, 29-12-2026): repite lo que hace la excavadora. No volver a proponerlo. Lo automático va en la etapa 3 y hace cosas distintas: las bombas chupan, las compuertas vacían, el dron repara.
 - Excavadora compacta (1,65 × 2,4 m) y detallada, y la arena se echa en cualquier punto de la cinta (pedidos del usuario, 29-12-2026).
 - La batería guarda 200 s de la potencia máxima y el reflector gasta 15 W: con 40 s y 60 W, las luces la vaciaban y de noche se apagaba todo (queja del usuario, 29-12-2026). Las simulaciones no cuentan las luces.
+- Red eléctrica en la etapa 3, con factura diaria (idea del usuario): quería energía constante antes del motor del barco. Descartó un generador fijo porque dejaba inservibles los paneles y molinos.
 - Fuera el tren (decisión del usuario, 29-12-2026): cargaba solo el 90 % de la arena. Lo sustituyen las bombas, normal y turbo, y la meta de 50.000 t no se baja. Orden de la economía: manual, maquinaria, bombas.
 - La luz de noche se compra (decisión del usuario): lámpara y reflector LED. Descartó la linterna, los faros y cualquier luz gratis.
 - Los hallazgos del barco dan ayudas, no dinero (decisión del usuario): reciclaje al 50 %, 10 ventas al doble o mitad de gasto de energía. El doble no es para siempre porque acortaría demasiado el juego.
@@ -56,7 +57,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Migración de datos
 
-- Formato 22 (bombas y pozos; devuelve lo pagado por el tren). Las del 2 al 21 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
+- Formato 23 (red eléctrica, sin lona; el 22 trajo bombas y pozos y devuelve lo pagado por el tren). Las del 2 al 22 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 

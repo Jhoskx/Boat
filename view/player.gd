@@ -265,8 +265,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.physical_keycode == KEY_E:
 			state.touch()
 			_interact()
-		elif event.physical_keycode == KEY_Q and aims_at_dune():
-			state.toggle_tarp(ray.get_collision_point())
 		elif event.physical_keycode >= KEY_1 and event.physical_keycode < KEY_1 + carried().size():
 			select(carried()[event.physical_keycode - KEY_1])
 		elif event.physical_keycode == KEY_R:
@@ -348,12 +346,6 @@ func _place() -> void:
 ## Un poco separado de la pared, el suelo o el techo que señala.
 func _place_point() -> Vector3:
 	return ray.get_collision_point() + ray.get_collision_normal() * 0.3
-
-
-## Si apunta a la zona de la duna, donde se puede poner la lona.
-func aims_at_dune() -> bool:
-	var point := ray.get_collision_point()
-	return ray.is_colliding() and state.field.in_zone(Vector2(point.x, point.z))
 
 
 func target() -> Interactable:

@@ -21,7 +21,6 @@ const Inventory = preload("res://view/inventory.gd")
 const Shop = preload("res://view/shop.gd")
 const Camp = preload("res://view/camp.gd")
 const Grains = preload("res://view/grains.gd")
-const Tarp = preload("res://view/tarp.gd")
 const Placed = preload("res://view/placed.gd")
 const Weather = preload("res://view/weather.gd")
 const PauseMenu = preload("res://view/pause_menu.gd")
@@ -55,7 +54,6 @@ var loot := Loot.new(state, player, effects, hud)
 var inventory := Inventory.new(state, player)
 var shop := Shop.new(state, player, effects)
 var camp := Camp.new(state, player, effects, hud, shop)
-var tarp := Tarp.new(state)
 var placed := Placed.new(state, player, effects)
 var conveyor := Conveyor.new(state, player, effects, hud)
 var deck := Deck.new(state, player, effects, hud)
@@ -74,7 +72,7 @@ func _ready() -> void:
 	next_game = {}
 	var loaded := SaveFile.Result.OK if advanced else SaveFile.load_into(state)
 	_build_world()
-	for part: Node in [effects, ship, grains, sand, tarp, placed, conveyor, deck, hull, pumps, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
+	for part: Node in [effects, ship, grains, sand, placed, conveyor, deck, hull, pumps, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
 		add_child(part)
 	was_done = state.stage_done()
 	loot.restore()
@@ -109,7 +107,10 @@ func _physics_process(delta: float) -> void:
 		"rain_over":
 			hud.say("Dejó de llover: la arena se seca y vuelve a desmoronarse.", 4.0)
 		"warning":
-			hud.say("¡Viene una tormenta! " + ("Pon la lona con Q sobre lo que quieras salvar." if state.levels.tarp > 0 else "Con una lona podrías cubrir tu hoyo: se vende en el kiosko."), 8.0)
+			hud.say("¡Viene una tormenta! Traerá arena a lo que has cavado.", 8.0)
+		"bill":
+			effects.play("coin")
+			hud.say("Factura de la luz: $ %s.%s" % [Hud.money(state.last_bill), " No te alcanza: te cortan la luz hasta que la pagues." if state.grid_debt > 0.0 else ""], 8.0)
 		"storm_over":
 			var found := state.loose.size() > crates
 			if found:

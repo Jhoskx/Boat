@@ -50,7 +50,6 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `excavator.gd`: la excavadora: su modelo, el brazo y el motor.
   - `camp.gd`: el kiosko, donde se vende la arena y se abre la tienda, y el contenedor de reciclaje.
   - `shop.gd`: la tienda, con lo que se compra por categorías. El juego está en pausa mientras está abierta. Todo lo que se venda va aquí, en `CATEGORIES` y `ABOUT`: el usuario no quiere puestos físicos para comprar. Con `open(true)` es la ventana del contenedor de reciclaje, donde se vende.
-  - `tarp.gd`: lona sobre la duna.
   - `placed.gd`: lo que coloca el jugador: puntales, paneles, molinos, lámparas, vibradores y bombas de arena, y la silueta de dónde quedarán.
   - `conveyor.gd`: la cinta y su tolva.
   - `deck.gd`: escotillas y grúa de la cubierta.
@@ -126,7 +125,7 @@ El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con des
 
 - **Cielo:** la hora sale de `time` (`day_time()`); las nubes (`weather.clouds`) van y vienen por su cuenta. `sunlight()` da la luz real, de 0 a 1: carga la batería.
 - **Eventos:** `weather.kind` pasa de `clear` a `rain`, o a `warning` y luego `storm`. Tras cada uno hay un descanso al azar (`COOLDOWN`); después, la misma probabilidad en cada instante. La lluvia exige cielo cubierto. Solo empiezan si el jugador ha hecho algo hace poco (`touch()`), tras las primeras `CALM_DIGS` paladas y antes de acabar la etapa.
-- **Efectos:** la lluvia empapa la arena (`weather.wet`): la palada saca menos y las paredes aguantan; al secarse, se derrumban. La tormenta devuelve arena a lo cavado (baja `removed`, nunca el dinero), salvo bajo la lona (tecla Q).
+- **Efectos:** la lluvia empapa la arena (`weather.wet`): la palada saca menos y las paredes aguantan; al secarse, se derrumban. La tormenta devuelve arena a lo cavado (baja `removed`, nunca el dinero). Hubo una lona para protegerse: el usuario la quitó.
 
 `GameState.tick()` devuelve cada cambio de clima y `main.gd` lo anuncia.
 
@@ -136,7 +135,11 @@ El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con des
 
 Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su modelo en `placed.gd`, y `CATEGORIES` y `ABOUT` en `shop.gd`.
 
-`tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena, y solo si el jugador ha hecho algo hace poco. Cada palada a motor gasta los julios de `energy` en `UPGRADES`; sin carga se cava a mano, nunca se bloquea. Las lámparas y los reflectores LED (`LIGHTS`) gastan solo donde está oscuro (`lit()`), y un vibrador trabaja `VIBRATOR_SECONDS` cada vez que se clava. Una herramienta nueva que use energía debe seguir ese modelo y sumar en `using()`: la pantalla muestra lo que se genera y se gasta, y la tienda, los vatios de cada cosa.
+`tick()` carga `battery` (en julios) con `power()`: paneles según `sunlight()` y molinos según `wind()`, menos los tapados por la arena. En la etapa 1, solo si el jugador ha hecho algo hace poco; después carga siempre, porque hay máquinas que gastan sin él.
+
+**Red eléctrica** (idea del usuario): se contrata en la etapa 3 (`grid`). `_run_grid()` mantiene la batería en `GRID_RESERVE` y apunta lo que pone; al amanecer cobra un cargo fijo (`GRID_FEE`: la factura nunca sale en cero) y lo gastado, y si falta dinero corta hasta saldar la deuda. Primero se gasta lo propio, así que paneles y molinos abaratan la factura. No añadas otra fuente constante que los deje inservibles.
+
+ Cada palada a motor gasta los julios de `energy` en `UPGRADES`; sin carga se cava a mano, nunca se bloquea. Las lámparas y los reflectores LED (`LIGHTS`) gastan solo donde está oscuro (`lit()`), y un vibrador trabaja `VIBRATOR_SECONDS` cada vez que se clava. Una herramienta nueva que use energía debe seguir ese modelo y sumar en `using()`: la pantalla muestra lo que se genera y se gasta, y la tienda, los vatios de cada cosa.
 
 El detector (T) señala contenedores tapados con `metal_near()`; cada nivel entierra otros `CRATES_PER_DETECTOR`, porque los cinco de la duna se encuentran sin él.
 
@@ -169,7 +172,7 @@ La cinta es una cadena (`CHAINS`): cada tramo está en `placed`, y su orden en l
 El orden de la economía es del usuario: primero lo manual (pala, aspiradora), después la maquinaria (`MACHINES`) y al final las bombas (`PUMP_GOODS`), que cuestan más que toda la maquinaria. `_test_economy()` lo protege.
 
 - **Casco:** `SandField` lo cuenta con `HOLDS`, `GATES` y `HOLD_FLOOR`; `ship.gd` construye las paredes con esos mismos datos. Las bodegas son fosos abiertos por arriba, porque `solid` solo admite macizo desde el fondo. `open_gate()` baja el `solid` del costado y la arena sale por las avalanchas de siempre. `gates` se guarda y se carga antes que `sand`.
-- **Motor:** se repara con piezas de los contenedores de las bodegas. Es lo único que carga la batería con el jugador quieto.
+- **Motor:** se repara con piezas de los contenedores de las bodegas. Da `ENGINE_WATTS` fijos.
 - **Bombas de fuera (`PUMPS`: normal y turbo, el triple):** solo se ponen sobre un pozo (`wells`), que se perfora con la barrena (`drill()`, `WELL_DEPTH`). `_run_pumps()` chupa lo más alto a `PUMP_ZONE` y lo vende. Se atascan al azar y se paran sin batería o sin arena (`pump_trouble()`); entonces hay que perforar en otro sitio.
 - **Bombas del barco (`SHIP_MOTORS`: normal y turbo):** un motor por bodega, comprado e instalado en su toma (`install_motor()`), y una palanca (`pull_lever()`). La arena sale por la chimenea. Vacía la bodega, la palanca salta sola.
 - **Dron (`_run_drone()`):** desatasca las bombas y despeja la cinta. No cava por su cuenta.

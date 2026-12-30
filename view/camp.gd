@@ -17,6 +17,7 @@ var player: Player
 var effects: Effects
 var hud: Hud
 var shop: Shop
+var pole: Node3D # de la red eléctrica
 
 
 func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_hud: Hud, the_shop: Shop) -> void:
@@ -36,6 +37,33 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 	bin.prompt = _bin_prompt
 	bin.interact = func() -> void: shop.open(true)
 	_build_bin(bin)
+	pole = build_pole()
+	pole.position = Vector3(-6.2, 0, 21.5)
+	add_child(pole)
+
+
+func _process(_delta: float) -> void:
+	pole.visible = state.has("grid")
+
+
+func _ready() -> void:
+	_process(0.0) # la pantalla principal está en pausa
+
+
+## Poste de la luz, con su contador, y otro a lo lejos del que viene el cable.
+static func build_pole() -> Node3D:
+	var made := Node3D.new()
+	var wood := Color(0.45, 0.32, 0.2)
+	for z in [0.0, 14.0]:
+		Build.box(made, Vector3(0.2, 5.6, 0.2), Vector3(0, 2.8, z), wood)
+		Build.box(made, Vector3(1.6, 0.14, 0.14), Vector3(0, 5.2, z), wood)
+		for x in [-0.65, 0.65]:
+			Build.box(made, Vector3(0.1, 0.2, 0.1), Vector3(x, 5.36, z), Color(0.85, 0.9, 0.92), false)
+	for x in [-0.65, 0.65]:
+		Build.box(made, Vector3(0.03, 0.03, 14.0), Vector3(x, 5.46, 7.0), Color(0.1, 0.1, 0.12), false)
+	Build.box(made, Vector3(0.45, 0.6, 0.22), Vector3(0, 1.5, -0.2), Color(0.7, 0.73, 0.76))
+	Build.box(made, Vector3(0.26, 0.2, 0.03), Vector3(0, 1.62, -0.32), Color(0.2, 0.5, 0.35), false)
+	return made
 
 
 func _bin_prompt() -> String:
