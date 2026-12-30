@@ -14,6 +14,8 @@ const Barrow = preload("res://view/barrow.gd")
 const Excavator = preload("res://view/excavator.gd")
 const Conveyor = preload("res://view/conveyor.gd")
 const Deck = preload("res://view/deck.gd")
+const Hull = preload("res://view/hull.gd")
+const Railway = preload("res://view/railway.gd")
 const Loot = preload("res://view/loot.gd")
 const Inventory = preload("res://view/inventory.gd")
 const Shop = preload("res://view/shop.gd")
@@ -28,6 +30,11 @@ const AUTOSAVE_SECONDS := 10.0
 const WARNINGS := {
 	SaveFile.Result.DAMAGED: "No se pudo leer la partida guardada.\nLa aparté y puedes empezar otra.",
 	SaveFile.Result.OUTDATED: "Tu partida era de la versión anterior del juego.\nLa aparté y puedes empezar otra.",
+}
+
+const WELCOME := {
+	2: "Etapa 2. El puente solo era la popa: la cubierta sigue hacia el mar, 5 metros más abajo.\nHay cosas enterradas en ella: busca la grúa que asoma.",
+	3: "Etapa 3. Las bodegas están abiertas y llenas de arena, y el casco baja 13 metros más.\nCompra el tren y la vía. A babor hay 4 compuertas, y a estribor, junto al puente, el motor del barco.",
 }
 
 ## Al empezar de nuevo se recarga la escena y se entra directamente al juego.
@@ -52,6 +59,8 @@ var tarp := Tarp.new(state)
 var placed := Placed.new(state, player, effects)
 var conveyor := Conveyor.new(state, player, effects, hud)
 var deck := Deck.new(state, player, effects, hud)
+var hull := Hull.new(state, player, effects, hud)
+var railway := Railway.new(state, player, effects, grains)
 var weather := Weather.new(state, player, effects)
 var menu := PauseMenu.new(settings, player)
 var title := TitleScreen.new(settings)
@@ -65,7 +74,7 @@ func _ready() -> void:
 	next_game = {}
 	var loaded := SaveFile.Result.OK if advanced else SaveFile.load_into(state)
 	_build_world()
-	for part: Node in [effects, ship, grains, sand, tarp, placed, conveyor, deck, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
+	for part: Node in [effects, ship, grains, sand, tarp, placed, conveyor, deck, hull, railway, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
 		add_child(part)
 	was_done = state.stage_done()
 	loot.restore()
@@ -84,7 +93,7 @@ func _ready() -> void:
 	autosave.start(AUTOSAVE_SECONDS)
 	if advanced:
 		_play()
-		hud.say("Etapa 2. El puente solo era la popa: la cubierta sigue hacia el mar, 5 metros más abajo.\nHay cosas enterradas en ella: busca la grúa que asoma.", 12.0)
+		hud.say(WELCOME[state.stage], 14.0)
 		_save()
 	elif skip_title:
 		skip_title = false
@@ -111,7 +120,7 @@ func _physics_process(delta: float) -> void:
 		effects.play("groan")
 		player.shake = 0.12
 		hud.say("%s Fin de la etapa %d.\n%d paladas y %d viajes. Solo faltan %s.%s" % [
-			["¡Apareció el puente del barco!", "¡La cubierta está a la vista!"][state.stage - 1], state.stage,
+			["¡Apareció el puente del barco!", "¡La cubierta está a la vista!", "¡El casco entero al aire!"][state.stage - 1], state.stage,
 			state.digs, state.trips, Hud.weight(GameState.TOTAL_KG - state.removed),
 			"\nCuando quieras seguir, abre el kiosko." if state.can_advance() else ""], 60.0)
 
@@ -218,8 +227,9 @@ func _build_world() -> void:
 	Build.box(self, Vector3(1200, 1, 300), Vector3(0, -0.3, -480), Color(0.15, 0.5, 0.62), false) # el mar, al fondo
 	var side := -state.field.origin.x + 4.0
 	var sea := state.field.origin.z
-	for wall: Array in [[Vector3(90, 8, 1), Vector3(0, 4, sea)], [Vector3(90, 8, 1), Vector3(0, 4, 24)],
-			[Vector3(1, 8, 90), Vector3(-side, 4, 0)], [Vector3(1, 8, 90), Vector3(side, 4, 0)]]:
+	var long := 24.0 - sea
+	for wall: Array in [[Vector3(side * 2, 8, 1), Vector3(0, 4, sea)], [Vector3(side * 2, 8, 1), Vector3(0, 4, 24)],
+			[Vector3(1, 8, long), Vector3(-side, 4, 24.0 - long / 2)], [Vector3(1, 8, long), Vector3(side, 4, 24.0 - long / 2)]]:
 		Build.collider(self, wall[0], wall[1])
 	for i in 9: # dunas de fondo
 		Build.ball(self, 16.0, Vector3(-80 + i * 20, -10, 62 + (i % 3) * 6), color.darkened(0.06 * (i % 2)), false)

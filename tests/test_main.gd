@@ -160,7 +160,7 @@ func _run() -> void:
 	await press(KEY_ESCAPE)
 	for id in ["prop", "panel", "turbine"]:
 		await shop(id)
-	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0, belt = 0, reflector = 0}, "se compran puntal, panel y molino")
+	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0, belt = 0, reflector = 0, rail = 0}, "se compran puntal, panel y molino")
 	await look(Vector3(15, 0, 9), Vector3(0, 0, 3))
 	check(slots_shown() == ["prop", "panel", "turbine"], "el inventario muestra solo lo comprado")
 	await press(KEY_1)
@@ -514,7 +514,7 @@ func check_pack() -> void:
 	await click()
 	check(state.pack_kg > 3.0 and state.load_kg == 0.0 and "Bolsa:" in main.hud.stats.text, "la palada va a la bolsa")
 	await press(KEY_1)
-	check(player.selected == "vacuum" and player.vacuum.visible and not player.shovel.visible and "aspirar" in main.hud.prompt.text, "la aspiradora se elige en el inventario")
+	check(player.selected == "vacuum" and player.hand_tools.vacuum.visible and not player.shovel.visible and "aspirar" in main.hud.prompt.text, "la aspiradora se elige en el inventario")
 	state.battery = state.battery_size()
 	var kg: float = state.pack_kg
 	hold(true)

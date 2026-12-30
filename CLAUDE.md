@@ -2,7 +2,7 @@
 
 Este archivo orienta a Claude Code (claude.ai/code) cuando trabaja con el código de este repositorio.
 
-"El barco atascado": juego incremental en primera persona (Godot 4.8, GDScript, renderizador GL Compatibility). El jugador desentierra un carguero cubierto por mil millones de kilos de arena y le abre camino hasta el mar. Es un prototipo: la etapa 1 de 4 (los primeros 2.000 kg) se juega entera y la 2 tiene el terreno y la excavadora; la idea completa está en `MEMORY.md`. Los textos del juego y los comentarios van en español; los identificadores, en inglés.
+"El barco atascado": juego incremental en primera persona (Godot 4.8, GDScript, renderizador GL Compatibility). El jugador desentierra un carguero cubierto por mil millones de kilos de arena y le abre camino hasta el mar. Es un prototipo: las etapas 1 a 3 de 4 se juegan enteras; la idea completa está en `MEMORY.md`. Los textos del juego y los comentarios van en español; los identificadores, en inglés.
 
 ## Memoria
 - Al empezar, lee `MEMORY.md` para conocer el estado del proyecto y las decisiones
@@ -20,12 +20,13 @@ dejarlo en la memoria./
 godot --path .                                # jugar
 godot --headless --path . -s tests/test.gd      # pruebas de las reglas (sale con 1 si algo falla)
 godot --headless --path . -s tests/test.gd -- 3 # solo la simulación número 3
-godot --headless --path . -s tests/test.gd -- etapa2 # solo la simulación de la etapa 2
+godot --headless --path . -s tests/test.gd -- reglas # solo una parte: reglas, casco (reglas de la etapa 3), etapa2 o etapa3 (simulaciones)
+godot --headless --path . -s tests/test_hull.gd # juega lo propio de la etapa 3 (unos 30 s)
 godot --headless --path . -s tests/test_main.gd # juega la etapa 1 y pasa a la 2 con entradas simuladas (unos 65 s)
 godot --path . -s /ruta/a/script.gd           # ejecutar un script SceneTree contra el proyecto
 ```
 
-Las pruebas son scripts sin framework: no se puede lanzar una suelta. Pasa las dos después de cualquier cambio. `test_main.gd` encuentra los objetos por el tamaño de su colisión, así que si cambias un tamaño, actualiza sus constantes. Para revisar el aspecto, usa un script `extends SceneTree` temporal, fuera del repositorio, que cambie las rutas de guardado, instancie `main.tscn` y guarde capturas (necesita pantalla, sin `--headless`).
+Las pruebas son scripts sin framework: no se puede lanzar una suelta. Pasa las tres después de cualquier cambio; sus partes y las simulaciones 0 a 5 se pueden lanzar a la vez. `test_main.gd` encuentra los objetos por el tamaño de su colisión, así que si cambias un tamaño, actualiza sus constantes. Para revisar el aspecto, usa un script `extends SceneTree` temporal, fuera del repositorio, que cambie las rutas de guardado, instancie `main.tscn` y guarde capturas (necesita pantalla, sin `--headless`).
 
 ## Regla de diseño: la automatización se gana
 
@@ -53,6 +54,8 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `placed.gd`: lo que coloca el jugador: puntales, paneles, molinos, lámparas y vibradores, y la silueta de dónde quedarán.
   - `conveyor.gd`: la cinta y su tolva.
   - `deck.gd`: escotillas y grúa de la cubierta.
+  - `hull.gd`: compuertas, escaleras de las bodegas y motor del barco.
+  - `railway.gd`: la vía, el tren y el dron.
   - `inventory.gd`: la barra de inventario.
   - `pictures.gd`: imágenes de la tienda y del inventario: fotos de los propios modelos, encuadradas solas.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
@@ -89,7 +92,7 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 ### Arena y ciclo de juego
 
-`SandField` es una rejilla 3D de 128 × 112 × 32 bloques (`fill`, de 0 a 1). `GRIDS` da su tamaño en cada etapa: en la 1, bloques de 0,25 m sobre 32 × 28 m y hasta 4,5 m bajo el suelo; en la 2, de 0,5 m sobre 64 × 56 m y hasta 9 m. Usa `field.cell` y `field.origin`, nunca medidas fijas. `solid` marca el barco. Se puede cavar en cualquier sitio y hacer túneles. Cavar es lo único que quita arena: todo lo demás la cambia de sitio sin perder kilos, y las pruebas lo comprueban.
+`SandField` es una rejilla 3D de 128 × 112 × 32 bloques (`fill`, de 0 a 1). `GRIDS` da su tamaño en cada etapa: en la 1, bloques de 0,25 m sobre 32 × 28 m y hasta 4,5 m bajo el suelo; en la 2, de 0,5 m sobre 64 × 56 m y hasta 9 m; en la 3, de 1 m sobre 128 × 112 m y hasta 18 m. Usa `field.cell` y `field.origin`, nunca medidas fijas. `solid` marca el barco. Se puede cavar en cualquier sitio y hacer túneles. Cavar es lo único que quita arena: todo lo demás la cambia de sitio sin perder kilos, y las pruebas lo comprueban.
 
 - **Avalanchas (`_settle_tops`)**: una cuesta aguanta hasta `DRY_HOLD` (38°) y, si empieza a caer, no para hasta `DRY_REST` (34°); mojada aguanta mucho más. Solo recorre los bloques de `awake`.
 - **Derrumbes (`_settle_roofs`)**: `roofs` guarda los bloques con hueco debajo. Un techo necesita apoyo en dos lados opuestos, como un arco, a una distancia que crece con su grosor y con la humedad (`_roof_reach`). Si no lo tiene, cruje unos segundos y cae.
@@ -101,11 +104,11 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 `view/sand.gd` dibuja por trozos de 16 bloques, en hilos aparte: `_mesh()` trabaja con una copia y no puede tocar el modelo. Solo rehace los trozos de `dirty`, así que un cambio en la arena debe pasar por `_touch()` o `replace()`.
 
-Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1 y la cubierta con sus cuestas en la 2; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
+Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1, la cubierta con sus cuestas en la 2 y el casco con las suyas en la 3; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
 
 Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y le cabe, y si no, a la bolsa de la aspiradora (`store_for()`); se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel`.
 
-**Cada herramienta tiene 3 mejoras y después hace falta otra mejor** (decisión del usuario). La nueva dice a cuál sustituye con `replaces`; `stat("shovel")` da siempre la mejor de esa línea, así que añadir una no obliga a tocar lo demás. Se compra cualquiera sin tener las anteriores (decisión del usuario), salvo las máquinas, que esperan a la etapa 2 (`locked()`): para saber si hay una de una línea usa `has()`, no `levels`. Comprar una herramienta es su nivel 1 (`FROM_NOTHING`), por eso su `max` es 4 (6 en la excavadora). Lo comprado se vende al 30 % de lo pagado (`resale()`) en el contenedor de reciclaje junto al kiosko, y los objetos encontrados, por su valor entero. Solo hay una carretilla (decisión del usuario): lo siguiente para cargar más es la aspiradora, y después la excavadora.
+**Cada herramienta tiene 3 mejoras y después hace falta otra mejor** (decisión del usuario). La nueva dice a cuál sustituye con `replaces`; `stat("shovel")` da siempre la mejor de esa línea, así que añadir una no obliga a tocar lo demás. Se compra cualquiera sin tener las anteriores (decisión del usuario), salvo las de `FROM_STAGE`, que se ven siempre pero esperan a su etapa (`locked()`): para saber si hay una de una línea usa `has()`, no `levels`. Comprar una herramienta es su nivel 1 (`FROM_NOTHING`), por eso su `max` es 4 (6 en la excavadora). Lo comprado se vende al 30 % de lo pagado (`resale()`) en el contenedor de reciclaje junto al kiosko, y los objetos encontrados, por su valor entero. Solo hay una carretilla (decisión del usuario): lo siguiente para cargar más es la aspiradora, y después la excavadora.
 
  Los contenedores no tienen lógica para estar enterrados: el rayo de la cámara choca antes con la arena.
 
@@ -145,9 +148,9 @@ Al llegar a cada cantidad de `RELIC_KG`, `_reveal_relic()` hace asomar uno de `R
 
 `view/deck.gd` muestra lo que se usa en ella: 4 escotillas (`HATCHES`) que dan ayudas de `GIFTS` al azar, como los hallazgos, y la grúa, que se repara con piezas al desenterrar su base (`crane_free()`) y deja las tormentas en la mitad. Las piezas salen de desmontar objetos en el reciclaje. Consulta las ayudas con `has_gift()` y la velocidad de la excavadora con `drive_speed()`. Los contenedores de `DECK_CRATES` son `loose` normales, que se añaden al pasar a la etapa 2.
 
-### Aspiradora
+### Aspiradora y herramientas de mano
 
-Se elige en el inventario, como lo que se coloca (`Player.placing()` distingue lo uno de lo otro). `suck()` se llama cada `SUCK_SECONDS` mientras se mantiene el clic: usa la carretilla o su bolsa (`pack_kg`), que viene incluida y empieza cargando lo mismo que la carretilla con sus 3 mejoras y crece con cada mejora de la aspiradora (`pack_size()`), y que también sirve para la pala. Gasta `watts` y no cuenta como palada. Llega más lejos que la pala y se atasca con la arena mojada (`CLOG_WET`).
+Las de `HAND_TOOLS` se eligen en el inventario, como lo que se coloca (`Player.placing()` distingue lo uno de lo otro). `suck()` se llama cada `SUCK_SECONDS` mientras se mantiene el clic: usa la carretilla o su bolsa (`pack_kg`), que viene incluida y empieza cargando lo mismo que la carretilla con sus 3 mejoras y crece con cada mejora de la aspiradora (`pack_size()`), y que también sirve para la pala. Gasta `watts` y no cuenta como palada. Llega más lejos que la pala y se atasca con la arena mojada (`CLOG_WET`). La industrial la sustituye en la etapa 3: usa `has("vacuum")` y `best("vacuum")`, nunca `levels.vacuum`. El cañón (`blast()`) quita arena que cuenta pero no se vende, y el martillo sísmico (`hammer()`) desmorona las cuestas; los dos necesitan batería.
 
 ### Excavadora
 
@@ -159,7 +162,16 @@ Todo lo que se venda necesita su modelo en `Pictures.model()`.
 
 ### Cinta
 
-Cada tramo es un `belt` de `placed`, y su orden en la lista es el de la cinta: sale de `BELT_START` y la tolva va en la punta, así que se pone y se recoge desde ahí (`_fit_belt()`, `take_belt()`). `feed_belt()` descarga y fija el precio (`belt_value`); `_run_belt()` paga según llega. Es la primera máquina automática: sigue con el jugador quieto y se para sin carga, sin batería o si la arena la tapa (`belt_trouble()`). `belt_motor` sube los kg/s y, con ellos, la tolva.
+La cinta y la vía son cadenas (`CHAINS`): cada tramo está en `placed`, y su orden en la lista es el de la cadena, desde el kiosko. Se ponen y se recogen por la punta (`_fit_chain()`, `take_belt()`), donde la cinta tiene la tolva. `chain_block()` dice dónde las tapa la arena. `feed_belt()` descarga y fija el precio (`belt_value`); `_run_belt()` paga según llega. Es la primera máquina automática: sigue con el jugador quieto y se para sin carga, sin batería o si la arena la tapa (`belt_trouble()`). `belt_motor` sube los kg/s y, con ellos, la tolva.
+
+### Casco, tren y dron (etapa 3)
+
+- **Casco:** `SandField` lo cuenta con `HOLDS`, `GATES` y `HOLD_FLOOR`; `ship.gd` construye las paredes con esos mismos datos. Las bodegas son fosos abiertos por arriba, porque `solid` solo admite macizo desde el fondo. `open_gate()` baja el `solid` del costado y la arena sale por las avalanchas de siempre. `gates` se guarda y se carga antes que `sand`.
+- **Motor:** se repara con piezas de los contenedores de las bodegas. Es lo único que carga la batería con el jugador quieto.
+- **Tren (`_run_train()`):** va a la punta de la vía, carga lo más alto a `LOADER_ZONE` hasta llegar al fondo, vuelve y vende. No coge lo de dentro del casco: para eso están las compuertas. Se avería al azar y se para si le falta batería, vía libre o arena (`train_trouble()`).
+- **Dron (`_run_drone()`):** arregla el tren y despeja la cinta y la vía. No cava por su cuenta.
+
+`_simulate_hull()` exige que la etapa 3 dure entre 60 y 150 minutos.
 
 ### Guardado
 
@@ -175,4 +187,4 @@ Las claves de `ITEMS` y `UPGRADES` (`"sofa"`, `"shovel"`) son identificadores qu
 
 ### Coordenadas
 
-1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar está al fondo, en −Z, y el kiosko detrás, en `z = 20`. La arena que se puede cavar ocupa x de −16 a 16 y z de −14 a 14 (en la etapa 2, x de −32 a 32 y z de −42 a 14); fuera, el suelo es fijo. Está en la capa de colisión 2, para que la carretilla no la tome por una pared. Los puntales están en la 3: se pueden apuntar, pero no cierran el paso.
+1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar está al fondo, en −Z, y el kiosko detrás, en `z = 20`. La arena que se puede cavar ocupa x de −16 a 16 y z de −14 a 14 (en la etapa 2, x de −32 a 32 y z de −42 a 14; en la 3, x de −64 a 64 y z de −98 a 14); fuera, el suelo es fijo. Está en la capa de colisión 2, para que la carretilla no la tome por una pared. Los puntales están en la 3: se pueden apuntar, pero no cierran el paso.

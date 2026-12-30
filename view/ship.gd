@@ -1,5 +1,5 @@
 extends Node3D
-## Lo que se desentierra del carguero: el mástil, el puente y, en la etapa 2, la cubierta.
+## Lo que se desentierra del carguero: el mástil, el puente y, desde la etapa 2, la cubierta; en la 3, el casco con las bodegas huecas.
 
 const GameState = preload("res://model/game_state.gd")
 const SandField = preload("res://model/sand_field.gd")
@@ -13,6 +13,9 @@ var radar := Node3D.new()
 func _ready() -> void:
 	if state.stage < 2:
 		return
+	if state.stage >= 3:
+		_build_hull()
+		return
 	var deck := SandField.DECK
 	var bottom := state.field.origin.y
 	var size := Vector3(deck.size.x, SandField.DECK_Y - bottom, deck.size.y)
@@ -21,6 +24,31 @@ func _ready() -> void:
 	Build.collider(self, size, center)
 	for i in 4: # tapas de las bodegas
 		Build.box(self, Vector3(9.0, 0.12, 6.5), Vector3(0, SandField.DECK_Y, -8.0 - i * 8.0), Color(0.4, 0.45, 0.5))
+
+
+## El casco como lo cuenta SandField: suelo, costados con el hueco de cada compuerta y mamparos entre bodegas.
+func _build_hull() -> void:
+	var deck := SandField.DECK
+	var floor_ := SandField.HOLD_FLOOR
+	_wall(deck, state.field.origin.y, floor_)
+	_wall(Rect2(5, deck.position.y, 2, deck.size.y), floor_, SandField.DECK_Y)
+	var z := deck.end.y
+	for i in SandField.HOLDS.size():
+		var hold := SandField.HOLDS[i]
+		var gate := SandField.GATES[i]
+		_wall(Rect2(-5, hold.end.y, 10, z - hold.end.y), floor_, SandField.DECK_Y)
+		_wall(Rect2(-7, gate.end.y, 2, (z if i == 0 else SandField.GATES[i - 1].position.y) - gate.end.y), floor_, SandField.DECK_Y)
+		_wall(gate, SandField.DECK_Y - 0.5, SandField.DECK_Y) # el paso por encima de la compuerta
+		z = hold.position.y
+	_wall(Rect2(-5, deck.position.y, 10, z - deck.position.y), floor_, SandField.DECK_Y)
+	_wall(Rect2(-7, deck.position.y, 2, SandField.GATES[-1].position.y - deck.position.y), floor_, SandField.DECK_Y)
+
+
+func _wall(area: Rect2, bottom: float, top: float) -> void:
+	var size := Vector3(area.size.x, top - bottom, area.size.y)
+	var center := Vector3(area.get_center().x, (top + bottom) / 2, area.get_center().y)
+	Build.box(self, size, center, Color(0.62, 0.27, 0.2), false)
+	Build.collider(self, size, center)
 
 
 func _init(game_state: GameState) -> void:

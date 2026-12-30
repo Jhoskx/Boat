@@ -1,11 +1,12 @@
 extends Node3D
-## Lo que el jugador coloca, menos la cinta (conveyor.gd): puntales, paneles, molinos, lámparas, reflectores y vibradores. Lo muestra donde dicen las reglas y deja recogerlo.
+## Lo que el jugador coloca, menos la cinta (conveyor.gd) y la vía (railway.gd): puntales, paneles, molinos, lámparas, reflectores y vibradores. Lo muestra donde dicen las reglas y deja recogerlo.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
 const Conveyor = preload("res://view/conveyor.gd")
+const Railway = preload("res://view/railway.gd")
 const Player = preload("res://view/player.gd")
 const TURNS := ["panel", "turbine", "reflector"] # los que tienen un frente
 const WOOD := Color(0.6, 0.42, 0.24)
@@ -35,7 +36,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var things := state.placed.filter(func(thing: Dictionary) -> bool: return thing.kind != "belt")
+	var things := state.placed.filter(func(thing: Dictionary) -> bool: return thing.kind not in GameState.CHAINS)
 	if get_child_count() != things.size():
 		if player.is_inside_tree(): # al cargar la partida no suena
 			effects.play("knock")
@@ -111,12 +112,15 @@ func _show_ghost() -> void:
 	ghost.rotation = Vector3(0, player.rotation.y + player.turn, 0)
 	if kind == "reflector": # de noche, la propia silueta enseña lo que alumbraría
 		ghost.get_meta("light").visible = state.dark() and not spot.is_empty()
-	if kind == "belt":
-		var end: Vector3 = state.belt_points()[-1]
+	if kind in GameState.CHAINS:
+		var end: Vector3 = state.chain_points(kind)[-1]
 		var top := ghost.position + Vector3(0, tall / 2, 0)
 		if Vector2(top.x - end.x, top.z - end.z).length() > 0.1:
 			Conveyor.lay(ghost, top, end)
-			Conveyor.stretch(ghost, top.distance_to(end) if spot else 1.0)
+			if kind == "belt":
+				Conveyor.stretch(ghost, top.distance_to(end) if spot else 1.0)
+			else:
+				ghost.scale.z = top.distance_to(end) / 4.0 if spot else 0.25 # el modelo mide 4 m
 			if not spot:
 				ghost.position = top
 
@@ -142,6 +146,8 @@ static func model(kind: String, tall: float) -> Node3D:
 		var section := Conveyor.section()
 		Conveyor.stretch(section, 2.4)
 		return section
+	if kind == "rail":
+		return Railway.section(4.0)
 	var made := Node3D.new()
 	match kind:
 		"prop":

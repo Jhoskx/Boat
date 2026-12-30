@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Inventario: la aspiradora y lo comprado para colocar. Empieza vacío. Se elige con los números o la rueda del ratón.
+## Inventario: las herramientas de mano y lo comprado para colocar. Empieza vacío. Se elige con los números o la rueda del ratón.
 
 const GameState = preload("res://model/game_state.gd")
 const Player = preload("res://view/player.gd")
@@ -29,7 +29,7 @@ func _ready() -> void:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.offset_top = -ICON - 34
 	bar.offset_bottom = -14
-	for kind: String in ["vacuum"] + state.stock.keys():
+	for kind: String in GameState.HAND_TOOLS + state.stock.keys():
 		_build_slot(kind)
 	_process(0.0)
 

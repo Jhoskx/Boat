@@ -11,7 +11,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 |---|---|---|---|
 | 1. El mástil | 2 t | 10 kg | Pala y carretilla |
 | 2. La cubierta | 498 t | 2.500 kg | Excavadora pequeña |
-| 3. El casco | 49.500 t | 250.000 kg | Excavadora gigante y explosivos |
+| 3. El casco | 49.500 t | 320.000 kg | Tren, compuertas, motor del barco y dron |
 | 4. El camino al mar | 950.000 t | 5.000.000 kg | Máquinas absurdas |
 
 ## Estado actual
@@ -19,6 +19,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - Etapa 1 jugable: cavar en cualquier sitio, túneles que se derrumban y puntales que los sostienen, huellas, llenar la carretilla, vender, 5 contenedores enterrados, 3 palas y una carretilla, paneles solares, molinos, pala a motor, lámpara, vibrador, detector, aspiradora, kiosko con tienda por categorías, inventario con silueta, saltar y agacharse, día y noche, nubes, lluvia y tormentas de arena.
 - Simulación: 300 a 345 paladas, 33 a 36 viajes, 12 o 13 minutos, y una compra cada 1 a 3 viajes; a mano es mucho más.
 - Etapa 2: se pasa desde el kiosko, el terreno crece y hay una excavadora y una cinta que vende sola. Simulación: 41 minutos con la cinta y las ayudas de la cubierta (53 sin cinta); lo que siga no debe acortarla más. El usuario ya la está jugando.
+- Etapa 3 (sin probar por el usuario): casco hueco con bodegas, compuertas, tren, motor, dron y 3 herramientas de mano. Simulación: 105 minutos, con el tren quitando el 90 % y 5 cambios de vía.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
 
@@ -33,8 +34,11 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - Aspiradora en la etapa 1, con bolsa incluida que empieza como la carretilla al máximo y crece con cada mejora, y la cinta en la 2 (decisión del usuario): le cansaba arrastrar la carretilla y no quería comprar la bolsa aparte.
 - Una sola carretilla (decisión del usuario): se quitaron la doble y el carro. Las piezas, que eran para el carro, ahora reparan la grúa de la cubierta.
 - Una sola excavadora, la grande, con 5 mejoras (decisión del usuario, tras jugarla): empieza floja como la antigua pequeña y acaba como la grande. Es la excepción a las 3 mejoras.
+- Sin robot excavador (decisión del usuario, 29-12-2026): repite lo que hace la excavadora. No volver a proponerlo. Lo automático va en la etapa 3 y hace cosas distintas: el tren lleva, las compuertas vacían, el dron repara.
 - La luz de noche se compra (decisión del usuario): lámpara y reflector LED. Descartó la linterna, los faros y cualquier luz gratis.
 - Los hallazgos del barco dan ayudas, no dinero (decisión del usuario): reciclaje al 50 %, 10 ventas al doble o mitad de gasto de energía. El doble no es para siempre porque acortaría demasiado el juego.
+- Las herramientas de la etapa 3 esperan a su etapa, aunque se ven antes: en la 2 la acabarían en minutos.
+- El cargador del tren baja con la arena hasta el fondo: si solo cogía lo que tenía por encima, había que cavarle un pozo en cada sitio.
 - Paneles y molinos se colocan donde se quiera, sin límite, y el molino es más caro porque también sirve de noche (decisión del usuario). Cada uno encarece el siguiente.
 - Herramientas de la fase 2 elegidas con el usuario (lista en `PENDIENTES.md`): cada una resuelve un problema distinto, no es otra pala más rápida. La cinta va en la fase 2 porque en la 1 quitaría los viajes, que son casi todo lo que dura.
 - La etapa 2 amplía el mismo sitio en vez de llevar a otro: se conserva el hoyo y se entiende que el barco es enorme. Abajo la arena pesa más por m³ (116 kg, frente a unos 10), para que 498 t sean la cubierta y no un desierto.
@@ -50,7 +54,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 
 ## Migración de datos
 
-- Formato 20 (reflector). Las del 2 al 19 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
+- Formato 21 (casco y tren). Las del 2 al 20 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 

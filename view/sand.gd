@@ -7,6 +7,7 @@ const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
+const Hud = preload("res://view/hud.gd")
 const Grains = preload("res://view/grains.gd")
 const COLOR := Color(0.93, 0.78, 0.5)
 const DULL := 0.84 # a pleno sol, más clara se quema y no se ven las huellas
@@ -76,7 +77,7 @@ func _process(delta: float) -> void:
 			_finish(chunk)
 	wait -= delta
 	if wait <= 0.0:
-		wait = REDRAW_SECONDS
+		wait = REDRAW_SECONDS * (3.0 if state.stage >= 3 else 1.0) # bloques grandes y mucha arena en marcha
 		_start_jobs()
 	hum.volume_linear = move_toward(hum.volume_linear, 0.35 if player.sucking else 0.0, delta * 3.0)
 	rubble = move_toward(rubble, 0.0, delta * BIG_FALL)
@@ -104,6 +105,20 @@ func _tell_news() -> void:
 func _dig(point: Vector3) -> bool:
 	if player.selected == "vacuum" and not player.driving:
 		return _suck(point)
+	if not player.driving and player.selected == "cannon":
+		if state.blast(point) == 0.0:
+			return false
+		effects.play("collapse")
+		effects.burst(point, COLOR)
+		grains.throw(point, point + (point - player.position).normalized() * 15.0 + Vector3(0, 8, 0))
+		return true
+	if not player.driving and player.selected == "quaker":
+		if not state.hammer(point):
+			return false
+		effects.play("creak")
+		effects.play("groan")
+		player.shake = 0.04
+		return true
 	var powered := player.driving or state.dig_speed() > 1.0
 	var to := _store_place(point)
 	if (state.scoop(point) if player.driving else state.dig(point)) == 0.0:
@@ -145,8 +160,12 @@ func _prompt() -> String:
 		return "Mantén clic: cavar    E: bajar" + ("    Sin batería: va despacio" if state.battery < state.scoop_energy() else "") + _warning(point)
 	if player.hands_busy():
 		return "Tienes las manos ocupadas"
+	if player.selected in ["cannon", "quaker"]:
+		if state.battery < state.tool_energy(player.selected):
+			return "Sin batería suficiente: gasta %d julios por golpe" % roundi(state.tool_energy(player.selected))
+		return "Clic: disparar. Esta arena no se vende" + _warning(point) if player.selected == "cannon" else "Clic: sacudir %s m alrededor" % Hud.decimal(state.stat("quaker"))
 	if not state.store_for(point):
-		if state.levels.vacuum > 0:
+		if state.has("vacuum"):
 			return "Bolsa llena: vende la arena en el kiosko"
 		return "Carretilla llena: llévala al kiosko" if state.barrow_near(point) else "Acerca la carretilla, o compra la aspiradora, que trae bolsa"
 	if player.selected == "vacuum":

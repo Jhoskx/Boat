@@ -41,7 +41,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var now := state.belt_points()
+	var now := state.chain_points("belt")
 	if now.size() != points.size():
 		_rebuild(now.size() - 1)
 	if now != points:
@@ -124,7 +124,7 @@ static func section() -> Node3D:
 	Build.box(made, Vector3(0.8, 0.1, 1.0), Vector3.ZERO, Color(0.17, 0.18, 0.2))
 	for x in [-0.45, 0.45]:
 		Build.box(made, Vector3(0.1, 0.24, 1.0), Vector3(x, 0, 0), BLUE)
-	for i in int(GameState.BELT_LENGTH):
+	for i in int(GameState.CHAINS.belt.length):
 		var lump := Build.ball(made, 0.26, Vector3(0, 0.08, 0), SAND, false)
 		lump.scale.y = 0.6
 		lump.visible = false

@@ -1,5 +1,5 @@
 extends RefCounted
-## La arena en 3D: bloques de 25 cm (50 en la etapa 2), cada uno lleno de 0 a 1. Permite cavar en cualquier sitio y hacer túneles.
+## La arena en 3D: bloques de 25 cm (50 en la etapa 2 y 1 m en la 3), cada uno lleno de 0 a 1. Permite cavar en cualquier sitio y hacer túneles.
 ## Cavar quita arena; las avalanchas y los derrumbes solo la cambian de sitio.
 
 const NX := 128
@@ -9,12 +9,13 @@ const NY := 32
 const GRIDS := {
 	1: {cell = 0.25, origin = Vector3(-16, -4.5, -14)},
 	2: {cell = 0.5, origin = Vector3(-32, -9, -42)},
+	3: {cell = 1.0, origin = Vector3(-64, -18, -98)},
 }
 const GROUND := 18 # bloques por debajo del suelo
 const CHUNK := 16 # la vista dibuja por trozos de este tamaño
 const RADIUS := 8.0
 const DUNE_KG := 2200.0 # sobra un poco sobre la meta para no tener que buscar los últimos granos
-const DEEP_DENSITY := 116.0 # kg por m³ en la etapa 2: abajo la arena está más apretada
+const DENSITY := {2: 116.0, 3: 1750.0} # kg por m³: abajo la arena está más apretada; en la 3, como la real
 const HEIGHT := 3.2
 ## Arena real: aguanta quieta hasta unos 38°, y cuando se viene abajo no para hasta unos 34°.
 const DRY_HOLD := 0.78
@@ -22,7 +23,7 @@ const DRY_REST := 0.67
 const WET_HOLD := 4.0 # mojada se pega y aguanta casi vertical
 const WET_REST := 3.4
 const FLOW := 0.09 # parte del exceso que cae en cada paso
-const TOPS_PER_STEP := 400
+const TOPS_PER_STEP := {1: 400, 2: 400, 3: 200} # en la 3 siempre hay arena cayendo: con 400 no quedaba tiempo para dibujar
 const ROOFS_PER_STEP := 40
 const THIN := 3 # un techo de menos bloques cae sin avisar
 const CREAK_STEPS := Vector2i(90, 240) # lo que cruje un techo antes de caer, a 60 pasos por segundo
@@ -36,6 +37,11 @@ const HOUSE := Vector3(5.5, 1.0, 4.5)
 const DECK := Rect2(-7, -38, 14, 44)
 const DECK_Y := -5.0
 const DECK_ZONE := Rect2(-15, -42, 30, 55) # la cubierta y las cuestas de alrededor
+## El casco, en la etapa 3: 4 bodegas llenas de arena, abiertas por arriba, y una compuerta a babor en cada una.
+const HOLDS: Array[Rect2] = [Rect2(-5, -11, 10, 6), Rect2(-5, -19, 10, 6), Rect2(-5, -27, 10, 6), Rect2(-5, -35, 10, 6)]
+const GATES: Array[Rect2] = [Rect2(-7, -10, 2, 4), Rect2(-7, -18, 2, 4), Rect2(-7, -26, 2, 4), Rect2(-7, -34, 2, 4)]
+const HOLD_FLOOR := -16.0
+const HULL_ZONE := Rect2(-25, -62, 50, 75)
 const AROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
 
 static var _starts := {} # etapa -> [arena sin tocar, bloque más alto de cada columna, bloques de la duna]
@@ -79,15 +85,15 @@ func _init(the_stage: int) -> void:
 		var p := center_of(c)
 		if absf(p.x) < HOUSE.x / 2 and absf(p.y) < HOUSE.z / 2:
 			solid[c] = roundi((HOUSE.y - origin.y) / cell)
-		elif stage == 2 and DECK.has_point(p):
-			solid[c] = roundi((DECK_Y - origin.y) / cell)
+		elif stage >= 2 and DECK.has_point(p):
+			solid[c] = roundi(((HOLD_FLOOR if in_hold(p) else DECK_Y) - origin.y) / cell)
 	if not _starts.has(stage):
 		_starts[stage] = _build_untouched()
 	_untouched = _starts[stage][0]
 	_untouched_tops = _starts[stage][1]
 	fill = _untouched.duplicate()
 	top_row = _untouched_tops.duplicate()
-	kg_per_block = DUNE_KG / _starts[stage][2] if stage == 1 else DEEP_DENSITY * pow(cell, 3)
+	kg_per_block = DUNE_KG / _starts[stage][2] if stage == 1 else DENSITY[stage] * pow(cell, 3)
 	_dirty_all()
 
 
@@ -116,7 +122,8 @@ func grow(old: RefCounted) -> void:
 		for x in NX / 2:
 			var c := (z + offset.z) * NX + x + offset.x
 			var from := (z * 2 * NX + x * 2) * NY
-			for y in range(maxi(offset.y, solid[c]), offset.y + NY / 2):
+			var bottom := roundi((DECK_Y - origin.y) / cell) if in_hold(center_of(c)) else solid[c] # la bodega estaba tapada
+			for y in range(maxi(offset.y, bottom), offset.y + NY / 2):
 				var sum := 0.0
 				for side: int in [0, NY, NX * NY, (NX + 1) * NY]:
 					var v := from + side + (y - offset.y) * 2
@@ -134,7 +141,11 @@ func grow(old: RefCounted) -> void:
 
 ## Si lo que se saca de ahí cuenta para la etapa.
 func in_zone(p: Vector2) -> bool:
-	return p.length() < RADIUS if stage == 1 else DECK_ZONE.has_point(p)
+	return p.length() < RADIUS if stage == 1 else (DECK_ZONE if stage == 2 else HULL_ZONE).has_point(p)
+
+
+func in_hold(p: Vector2) -> bool:
+	return stage >= 3 and HOLDS.any(func(hold: Rect2) -> bool: return hold.has_point(p))
 
 
 func center_of(c: int) -> Vector2:
@@ -176,6 +187,12 @@ func top(c: int) -> float:
 func surface(point: Vector3) -> float:
 	var c := column(point)
 	return top(c) if c >= 0 else 0.0
+
+
+## Si hay arena, y no solo barco, por encima de un punto.
+func covers(point: Vector3) -> bool:
+	var c := column(point)
+	return c >= 0 and top(c) > maxf(point.y, origin.y + solid[c] * cell + 0.001)
 
 
 ## Suelo que corresponde a un punto, también dentro de un túnel: si está en la arena, sube hasta salir de ella; si no, baja.
@@ -302,12 +319,24 @@ func _drop_on(v: int, amount: float) -> float:
 	return amount - left
 
 
-## Sacude la arena de alrededor: las cuestas caen con menos pendiente y los techos aguantan menos.
-func shake(point: Vector3) -> void:
+## Abre una compuerta: el costado del casco deja de cerrar el paso y la arena de la bodega cae hacia fuera.
+func open_gate(i: int) -> void:
+	for c in NX * NZ:
+		if GATES[i].has_point(center_of(c)):
+			solid[c] = roundi((HOLD_FLOOR - origin.y) / cell)
+			for y in range(solid[c], NY):
+				_touch(c * NY + y)
+			for side in AROUND:
+				var next := c + side.y * NX + side.x
+				awake[next * NY + top_row[next]] = true
+
+
+## Sacude la arena de alrededor: las cuestas caen con menos pendiente y los techos aguantan menos. radius, en m.
+func shake(point: Vector3, radius := SHAKE_REACH) -> void:
 	var center := column(point)
 	if center < 0:
 		return
-	var reach := roundi(SHAKE_REACH / cell)
+	var reach := roundi(radius / cell)
 	for dz in range(-reach, reach + 1):
 		for dx in range(-reach, reach + 1):
 			var x := center % NX + dx
@@ -496,11 +525,12 @@ func _settle_tops() -> void:
 	awake = {}
 	var hold := lerpf(DRY_HOLD, WET_HOLD, wetness)
 	var rest := lerpf(DRY_REST, WET_REST, wetness)
-	var budget := TOPS_PER_STEP
+	var budget: int = TOPS_PER_STEP[stage]
 	var seen := {}
+	var waiting := {} # los que no caben en este paso van los primeros en el siguiente, o no les llegaría el turno
 	for start: int in current:
 		if budget <= 0:
-			awake[start] = true
+			waiting[start] = true
 			continue
 		var v := _top_from(start)
 		if v < 0 or seen.has(v):
@@ -551,6 +581,9 @@ func _settle_tops() -> void:
 		if moved:
 			_touch(v)
 			_wake_around(v)
+	if waiting:
+		waiting.merge(awake)
+		awake = waiting
 
 
 ## Derrumbes: un techo sin apoyo cerca cruje un rato y cae.

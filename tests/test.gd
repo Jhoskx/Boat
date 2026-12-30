@@ -14,8 +14,16 @@ func check(ok: bool, what: String) -> void:
 
 
 func _init() -> void:
-	if "etapa2" in OS.get_cmdline_user_args():
-		_simulate_deck()
+	var only := OS.get_cmdline_user_args()
+	if ["reglas", "casco", "etapa2", "etapa3"].any(func(part: String) -> bool: return part in only):
+		if "etapa2" in only:
+			_simulate_deck()
+		if "etapa3" in only:
+			_simulate_hull()
+		if "reglas" in only:
+			_test_rules()
+		if "casco" in only:
+			_test_stage_3()
 		quit(1 if failed else 0)
 		return
 	for argument in OS.get_cmdline_user_args(): # -- 3: solo la simulación número 3
@@ -23,6 +31,16 @@ func _init() -> void:
 	if OS.get_cmdline_user_args():
 		quit(1 if failed else 0)
 		return
+	_test_rules()
+	_test_stage_3()
+	_simulate_deck()
+	_simulate_hull()
+	for seed_ in 6:
+		_simulate(seed_)
+	quit(1 if failed else 0)
+
+
+func _test_rules() -> void:
 	_test_idle()
 	_test_digging()
 	_test_items()
@@ -39,10 +57,12 @@ func _init() -> void:
 	_test_belt()
 	_test_deck()
 	_test_excavator()
-	_simulate_deck()
-	for seed_ in 6:
-		_simulate(seed_)
-	quit(1 if failed else 0)
+
+
+func _test_stage_3() -> void:
+	_test_hull()
+	_test_train()
+	_test_big_tools()
 
 
 ## Quieto 10 minutos con todo comprado y la duna a medio cavar: nada avanza.
@@ -120,7 +140,7 @@ func _test_save() -> void:
 	var copy := GameState.new()
 	check(SaveFile.load_into(copy) == SaveFile.Result.OK and copy.to_dict() == s.to_dict(), "la partida cargada es igual a la guardada")
 
-	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {placed = [{pos = 3}]}, {stock = {prop = 1}}, {stock = "nada"}, {stage = 3}, {stage = 0}]:
+	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {placed = [{pos = 3}]}, {stock = {prop = 1}}, {stock = "nada"}, {stage = 4}, {stage = 0}, {gates = [0]}, {train = {}}]:
 		var data := s.to_dict()
 		data.merge(change, true)
 		var fresh := GameState.new()
@@ -183,7 +203,7 @@ func _test_save() -> void:
 	copy = GameState.new()
 	check(copy.from_dict(nine) and copy.stage == 1, "se convierte una partida de la versión 9")
 	copy = GameState.new()
-	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0, belt = 0, reflector = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
+	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0, belt = 0, reflector = 0, rail = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
 	copy = GameState.new()
 	check(copy.from_dict(seven) and copy.stock.panel == 3 and copy.levels.motor == 2 and not copy.levels.has("panel") and copy.placed[0].kind == "prop", "se convierte una partida de la versión 7: el panel fijo pasa a paneles sueltos")
 	copy = GameState.new()
@@ -621,13 +641,13 @@ func _test_stages() -> void:
 	var count := s.loose.size()
 	check(s.buy("detector") and s.loose.size() == count + GameState.CRATES_PER_DETECTOR, "el detector también funciona en el terreno grande")
 	s.removed = 500_000.0
-	check(s.stage_done() and not s.can_advance(), "aún no hay etapa 3")
+	check(s.stage_done() and s.can_advance(), "y de ahí se pasa a la 3")
 
 
 ## Cada herramienta tiene 3 mejoras, y después hace falta otra mejor.
 func _test_lines() -> void:
 	for id: String in GameState.UPGRADES:
-		check(GameState.UPGRADES[id].max == (6 if id == "excavator" else 4 if id in GameState.FROM_NOTHING else 3), "3 mejoras, y 5 la excavadora: " + id)
+		check(GameState.UPGRADES[id].max == (6 if id == "excavator" else 1 if id == "train" else 4 if id in GameState.FROM_NOTHING else 3), "3 mejoras, y 5 la excavadora: " + id)
 	var s := GameState.new()
 	s.stage = 2
 	s.money = 1.0e6
@@ -811,7 +831,7 @@ func _test_belt() -> void:
 	check(not s.locked("belt_motor") and absf(s.money - (1000.0 - 25.0 * (1.0 + 1.12 + 1.12 * 1.12))) < 0.01, "cada tramo cuesta algo más")
 	check(s.fit("belt", Vector3(2.7, 0.3, 2.0)).is_empty(), "lejos de la punta no cabe")
 	check(s.place("belt", Vector3(9.0, 0.3, 14.0), 0.0) and s.place("belt", Vector3(14.0, 0.3, 10.0), 0.0), "se alarga por tramos")
-	var points := s.belt_points()
+	var points := s.chain_points("belt")
 	check(points.size() == 3 and points[1].distance_to(points[0]) <= 6.3 and points[2].distance_to(points[1]) <= 6.3, "de hasta 6 m")
 
 	s.hopper_kg = 10000.0
@@ -827,7 +847,7 @@ func _test_belt() -> void:
 	s.tick(1.0)
 	check(absf(s.money - money - 7.5) < 0.01 and absf(s.belt_kg - 7080.0) < 0.1 and absf(s.battery - 8950.0) < 0.1 and s.using() >= 50.0, "lleva 120 kg por segundo, también con el jugador quieto, y gasta energía")
 	var copy := GameState.new()
-	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.belt_kg == s.belt_kg and copy.belt_points() == s.belt_points(), "se guarda")
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.belt_kg == s.belt_kg and copy.chain_points("belt") == s.chain_points("belt"), "se guarda")
 	s.field.pile(points[2] - Vector3(1, 0, -1), 9000.0, Vector3.ZERO, 0.0)
 	money = s.money
 	s._run_belt(1.0)
@@ -897,6 +917,158 @@ func _test_deck() -> void:
 		old.loose = []
 		var back := GameState.new()
 		check(back.from_dict(old) and back.loose.size() == (4 if stage == 2 else 0) and back.hatches.is_empty(), "se convierte una partida de la versión 18, etapa %d" % stage)
+
+
+## Una partida recién llegada a la etapa 3, con la cubierta despejada.
+func _at_hull() -> GameState:
+	var s := GameState.new()
+	s.removed = 2000.0
+	s.next_stage()
+	for c in s.field.NX * s.field.NZ:
+		if s.field.DECK.grow(1.0).has_point(s.field.center_of(c)):
+			for y in range(s.field.solid[c], s.field.NY):
+				s.field.fill[c * s.field.NY + y] = 0.0
+	s.field.replace(s.field.fill)
+	s.removed = 500_000.0
+	s.next_stage()
+	return s
+
+
+## Deja sin arena un rectángulo hasta una altura.
+func _clear(s: GameState, area: Rect2, bottom: float) -> void:
+	for c in s.field.NX * s.field.NZ:
+		if area.has_point(s.field.center_of(c)):
+			for y in range(maxi(s.field.solid[c], roundi((bottom - s.field.origin.y) / s.field.cell)), s.field.NY):
+				s.field.fill[c * s.field.NY + y] = 0.0
+	s.field.replace(s.field.fill)
+
+
+func _test_hull() -> void:
+	var s := _at_hull()
+	check(s.stage == 3 and not s.stage_done(), "se pasa a la etapa 3")
+	check(absf(s.field.surface(Vector3(0, 0, -8)) + 5.0) < 0.6 and s.field.inside(Vector3(0, -12, -8)), "las bodegas empiezan llenas")
+	check(is_equal_approx(s.field.surface(Vector3(6, 0, -8)), -5.0) and not s.field.inside(Vector3(6, -12, -8)), "y el casco no tiene arena dentro")
+	var reachable := 0.0
+	for c in s.field.NX * s.field.NZ:
+		if s.field.in_zone(s.field.center_of(c)):
+			for y in s.field.NY:
+				reachable += s.field.fill[c * s.field.NY + y] * s.field.kg_per_block
+	check(reachable > 49_500_000.0 * 1.2, "hay arena de sobra para la meta: %.0f t" % (reachable / 1000))
+	check(not s.open_gate(0) and s.gates.is_empty(), "tapada, la compuerta no se abre")
+	_clear(s, Rect2(-20, -20, 13, 24), -17.0)
+	var all := s.field.total_kg()
+	var hold := s.field.surface(Vector3(-3, 0, -8))
+	check(s.open_gate(0) and not s.open_gate(0), "despejada, se abre una vez")
+	for i in 3000:
+		s.field.settle()
+	check(s.field.surface(Vector3(-3, 0, -8)) < hold - 2.0 and s.field.surface(Vector3(-9, 0, -8)) > -16.0, "la arena de la bodega sale sola")
+	check(absf(s.field.total_kg() - all) < all * 0.000001, "sin perder ni un kilo")
+	var copy := GameState.new()
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.gates == [0] and copy.field.solid == s.field.solid and copy.field.fill == s.field.fill, "se guarda con la compuerta abierta")
+	check(not s.repair_engine() and not s.engine_free(), "el motor empieza enterrado")
+	_clear(s, Rect2(7, -4, 10, 14), -12.0)
+	var worth := 0
+	for drop in s.loose:
+		if drop.pos.y < -10.0:
+			worth += GameState.ITEMS[drop.item].parts
+	check(s.engine_free() and not s.repair_engine() and worth >= GameState.ENGINE_PARTS, "en las bodegas hay piezas para repararlo")
+	s.parts = GameState.ENGINE_PARTS
+	check(s.repair_engine() and s.parts == 0 and s.power() == 4000.0 and s.battery_size() == 160_000.0, "y reparado da energía")
+	s.active = -1.0
+	s.tick(1.0)
+	check(s.battery == 4000.0, "también con el jugador quieto")
+	var old := GameState.new().to_dict().duplicate(true)
+	old.version = 20
+	for key in ["gates", "engine", "train"]:
+		old.erase(key)
+	old.stock.erase("rail")
+	for id in ["turbo_vacuum", "cannon", "quaker", "train", "wagons", "loader", "drone"]:
+		old.levels.erase(id)
+	check(GameState.new().from_dict(old), "se convierte una partida de la versión 20")
+
+
+func _test_train() -> void:
+	var s := GameState.new()
+	s.money = 1_000_000.0
+	for id: String in ["train", "drone", "turbo_vacuum", "cannon", "quaker"]:
+		check(not s.buy(id), "antes de la etapa 3 no se vende: " + id)
+	check(not s.buy_buildable("rail"), "ni la vía")
+	s = _at_hull()
+	s.money = 1_000_000.0
+	check(s.missing("wagons") == "train" and s.buy("train") and s.buy("wagons") and s.buy("loader"), "se compran el tren y sus mejoras")
+	for i in 3:
+		check(s.buy_buildable("rail") and s.place("rail", Vector3(-12, 0.3, 16 - 5 * i) if i == 0 else Vector3(-14, 0.3, 14 - 8.0 * i), 0.0), "se pone un tramo de vía")
+	s.levels.wagons = 0
+	s.levels.loader = 0
+	check(s.train_trouble() == "El tren no tiene batería" and not s.train_running(), "sin batería no sale")
+	var money := s.money
+	var removed := s.removed
+	var digs := s.digs
+	seed(3)
+	for i in 60 * 40:
+		s.battery = 1000.0
+		s.train.broken = false
+		s._run_train(1.0 / 60)
+		if s.money > money:
+			break
+	check(absf(s.money - money - 2500.0) < 10.0 and absf(s.removed - removed - 40_000.0) < 200.0 and s.digs == digs, "carga 40 t, vuelve y las vende: $%.0f" % (s.money - money))
+	s.train.broken = true
+	removed = s.removed
+	s._run_train(5.0)
+	check("averió" in s.train_trouble() and s.removed == removed, "averiado se para")
+	s.levels.drone = 1
+	for i in 31:
+		s.battery = 1000.0
+		s._run_drone(1.0)
+	check(not s.train.broken and s.drone_job() == "", "el dron lo arregla")
+	s.battery = 1000.0
+	s.field.pile(Vector3(-13, 0, 11.5), 300_000.0, Vector3.ZERO, 0.0)
+	s.placed[-1].pos.z = -16.0 # el cargador, lejos
+	check("tapa la vía" in s.train_trouble() and s.drone_job() == "rail", "la arena tapa la vía")
+	for i in 200:
+		s.battery = 1000.0
+		s._run_drone(1.0)
+	check(s.chain_block("rail") == GameState.NOWHERE or s._loader_reaches(s.chain_block("rail")), "y el dron la despeja")
+	var copy := GameState.new()
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.train == s.train and copy.chain("rail").size() == 3, "se guarda")
+	s.placed[-1].pos = Vector3(-14, -14, -20)
+	s.placed[-2].pos = Vector3(0, -5, -5)
+	_clear(s, Rect2(-25, -40, 40, 55), -17.0)
+	check(s.chain_block("rail") == GameState.NOWHERE, "si un tramo baja y roza el barco, el tren sigue")
+	while s.chain("rail"):
+		s.take(s.chain("rail")[-1])
+	s.battery = 1000.0
+	s._run_train(1.0)
+	check(not s.train_running(), "sin vía no hay tren")
+
+
+func _test_big_tools() -> void:
+	var s := _at_hull()
+	s.money = 1_000_000.0
+	var spot := _at(s, 12, -20)
+	check(s.buy("turbo_vacuum") and s.stat("vacuum") == 600.0 and s.pack_size() == 9000.0 and s.has("vacuum"), "la aspiradora industrial se tiene sin la otra")
+	s.barrow_pos = Vector3(60, 0, 10)
+	s.battery = 1000.0
+	check(absf(s.suck(spot, 0.1) - 60.0) < 0.1 and absf(s.battery - 910.0) < 0.1, "y aspira 600 kg por segundo")
+	check(s.blast(spot) == 0.0, "sin tenerlo no hay cañonazo")
+	check(s.buy("cannon") and s.blast(spot) == 0.0, "ni sin batería")
+	s.battery = 5000.0
+	var removed := s.removed
+	var pack := s.pack_kg
+	var money := s.money
+	check(absf(s.blast(spot) - 3000.0) < 1.0 and s.removed > removed + 2900.0 and s.pack_kg == pack and s.money == money and s.battery == 2000.0, "el cañón quita 3 t que no se venden")
+	_clear(s, Rect2(12, -30, 12, 20), -8.0)
+	for i in 2000:
+		s.field.settle()
+	var high := s.field.surface(Vector3(27, 0, -20))
+	check(s.buy("quaker") and not s.hammer(Vector3(24, -4, -20)), "el martillo también pide batería")
+	s.battery = 4000.0
+	check(s.hammer(Vector3(24, -4, -20)), "y con ella golpea")
+	var before := s.field.total_kg()
+	var fallen := s.field.version
+	for i in 250:
+		s.tick(1.0 / 60)
+	check(s.quake.left <= 0.0 and s.field.version > fallen + 50 and s.field.surface(Vector3(27, 0, -20)) <= high and absf(s.field.total_kg() - before) < before * 0.000001, "las cuestas caen sin perder arena")
 
 
 func _test_relics() -> void:
@@ -1125,3 +1297,67 @@ func _highest(s: GameState, near_barrow: bool) -> Vector3:
 					top = height
 					best = point
 	return best
+
+
+## La etapa 3 con el tren, que se cambia de sitio cuando acaba, y la excavadora mientras tanto.
+func _simulate_hull() -> void:
+	seed(11)
+	var s := _at_hull()
+	s.money = 6000.0
+	s.engine = true
+	s.levels.merge({excavator = 6, hopper = 3, tracks = 3, belt_motor = 3}, true)
+	var seconds := 0.0
+	var moves := []
+	var stops := 0.0
+	var by_train := 0.0
+	var bought := []
+	var sites := [Vector2(-18, 2), Vector2(18, 0), Vector2(-18, -22), Vector2(18, -24), Vector2(-14, -46), Vector2(12, -50), Vector2(-2, -58)]
+	while not s.stage_done() and seconds < 4.0 * 3600:
+		s.battery = 100_000.0
+		if s.has("train") and (s.chain("rail").is_empty() or "no queda" in s.train_trouble()) and sites:
+			for thing in s.chain("rail"):
+				s.placed.erase(thing)
+			var site: Vector2 = sites.pop_front()
+			var goal := Vector3(site.x, 0, site.y)
+			for i in 40: # tramos hacia el sitio, más cortos si algo corta el paso
+				var end: Vector3 = s.chain_points("rail")[-1]
+				if Vector2(end.x - goal.x, end.z - goal.z).length() < 3.0:
+					break
+				for long: float in [12.0, 8.0, 5.0, 3.0]:
+					s.stock.rail = 1
+					var way := (goal - end) * Vector3(1, 0, 1)
+					if s.place("rail", end + way.limit_length(long), 0.0):
+						s.money -= 250.0
+						break
+			s.stock.rail = 0
+			s.train.merge({at = 0.0, way = 1, kg = 0.0}, true)
+			seconds += 60.0
+			moves.append(roundi(seconds / 60))
+		var before := s.removed
+		for i in 2:
+			s._run_train(0.5)
+		by_train += s.removed - before
+		if s.has("train"):
+			if s.train.broken: # va el jugador, o el dron
+				stops += 1.0
+				if randf() < 0.04:
+					s.fix_train()
+			elif s.chain_block("rail") != GameState.NOWHERE and not s._loader_reaches(s.chain_block("rail")):
+				stops += 1.0
+				s.removed += s.field.dig(s._on_top(s.chain_block("rail")), 1500.0).y
+		s._run_drone(1.0)
+		if fmod(seconds, 10.0) < 1.0: # la excavadora, unos 0,8 t/s contando los viajes
+			var spot := Vector3(12, 0, -10 - fmod(seconds / 60.0, 30.0))
+			var got := s.field.dig(Vector3(spot.x, s.field.surface(spot) - 0.3, spot.z), 8000.0)
+			s.removed += got.y
+			s.money += got.x * GameState.PRICE
+		for i in 2:
+			s.field.settle()
+		s._drop_placed(1.0)
+		seconds += 1.0
+		for id: String in ["train", "loader", "wagons", "drone"]:
+			if s.can_buy(id) and s.money > s.cost(id) + 1500.0:
+				s.buy(id)
+				bought.append("%s %d" % [id, seconds / 60])
+	print("Etapa 3: %.0f t en %.0f min, el tren quitó el %.0f %%, cambios de vía en los minutos %s, parado %.0f min, $%.0f, compras %s" % [s.removed / 1000, seconds / 60, 100.0 * by_train / (s.removed - 500_000.0), moves, stops / 60, s.money, bought])
+	check(s.stage_done() and seconds > 60 * 60 and seconds < 150 * 60, "la etapa 3 debe durar entre 60 y 150 minutos")

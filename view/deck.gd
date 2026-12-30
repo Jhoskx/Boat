@@ -47,7 +47,7 @@ func _process(delta: float) -> void:
 
 
 func _build_hatch(i: int) -> void:
-	var body := Interactable.new(self, HATCH, GameState.HATCHES[i] + Vector3(0, HATCH.y / 2, 0))
+	var body := Interactable.new(self, HATCH, state.hatch_spot(i) + Vector3(0, HATCH.y / 2, 0))
 	body.collision_layer = 4 # se puede apuntar, pero no estorba a la excavadora
 	body.works_pushing = true # también desde la cabina
 	body.prompt = func() -> String: return "" if state.hatches.has(i) else "E: abrir la escotilla"

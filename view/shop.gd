@@ -14,20 +14,21 @@ const DIM := Color(0.72, 0.75, 0.82)
 const ICON := 80
 const ENERGY := "Energía y luz"
 const GREEN := Color(0.55, 0.9, 0.5)
-const MACHINES := "Máquinas" # se ven desde el principio y se venden desde la etapa 2
+const MACHINES := "Máquinas" # se ven desde el principio y se venden desde su etapa
 const SELL := "Vender" # no es una categoría de la tienda: se abre desde el contenedor de reciclaje
 const NEXT := "Siguiente etapa" # solo se ve al acabar la etapa
 const CATEGORIES := {
-	"Cavar": ["shovel", "wide_shovel", "motor", "vacuum"],
+	"Cavar": ["shovel", "wide_shovel", "motor", "vacuum", "turbo_vacuum", "cannon"],
 	"Llevar": ["barrow"],
 	ENERGY: ["panel", "turbine", "lamp", "reflector"],
-	"Arena y túneles": ["prop", "vibrator", "tarp"],
+	"Arena y túneles": ["prop", "vibrator", "quaker", "tarp"],
 	MACHINES: GameState.MACHINES,
 	"Buscar": ["detector"],
 	NEXT: [],
 }
 const ABOUT_STAGE := {
 	2: "Bajo el puente hay 44 m de cubierta. El terreno crece\ny abajo la arena está más apretada: cada palada abulta menos.\nConservas el dinero, las mejoras y todo lo que has puesto.",
+	3: "Falta el casco: 13 m más de hondo, con 4 bodegas llenas de arena.\nAbajo la arena pesa como la de verdad: a mano es imposible.\nTendrás un tren, compuertas, un motor y herramientas nuevas.",
 }
 const ABOUT := {
 	shovel = "Más arena en cada palada.",
@@ -47,6 +48,14 @@ const ABOUT := {
 	belt = "Lleva la arena al kiosko sin viajes. Cada tramo la alarga\nhasta 6 m, y la tolva para descargar va en la punta.",
 	belt_motor = "La cinta lleva más arena por segundo y su tolva es más grande.",
 	tracks = "La excavadora va más rápido.",
+	turbo_vacuum = "Sustituye a la aspiradora: 40 veces más rápida.\nTrae una bolsa enorme. También se atasca con arena mojada.",
+	cannon = "Lanza la arena al desierto desde 30 m.\nRápido, pero esa arena no se vende.",
+	quaker = "Golpea el suelo y las cuestas de alrededor se vienen abajo,\nhacia el tren o la excavadora. Cuidado con los túneles.",
+	train = "Va a la punta de la vía, carga la arena de 14 m alrededor,\nvuelve y la vende solo. A veces se avería.",
+	rail = "Cada tramo alarga la vía hasta 12 m desde el kiosko.\nEl tren carga en la punta.",
+	wagons = "El tren lleva más arena en cada viaje.",
+	loader = "El tren se llena más rápido.",
+	drone = "Arregla el tren y aparta la arena de la vía y la cinta.\nCada mejora trabaja más rápido.",
 	turbine = "A todo viento, también de noche.",
 }
 
@@ -178,17 +187,23 @@ func _upgrade_row(id: String) -> void:
 	var first := 1 if id in GameState.FROM_NOTHING else 0 # nivel sin ninguna mejora
 	var title: String = data.name + ("   mejora %d de %d" % [level - first, data.max - first] if level >= first else "")
 	if level >= data.max:
-		_row(id, title, "%s\nTienes %s%s." % [ABOUT[id], _amount(state.stat(id), data.unit), " y una bolsa de " + Hud.weight(state.pack_size()) if id == "vacuum" else ""], "Al máximo", false, Callable())
+		_row(id, title, "%s\nTienes %s%s." % [ABOUT[id], _amount(state.stat(id), data.unit), " y una bolsa de " + Hud.weight(state.pack_size()) if data.has("bag") else ""], "Al máximo", false, Callable())
 		return
 	var now := state.stat(data.get("replaces", id)) if level == 0 else state.effect(id, level)
 	var next := state.effect(id, level + 1)
 	var detail := "%s  →  %s  (+%d %%)" % [_amount(now, data.unit), _amount(next, data.unit), roundi((next / now - 1.0) * 100)] if now > 0.0 else _amount(next, data.unit)
-	if id == "vacuum":
-		detail += "\nBolsa: " + (Hud.weight(state.pack_size()) + "  →  " if level > 0 else "") + Hud.weight(state.pack_size(level + 1))
+	if data.has("bag"):
+		detail += "\nBolsa: " + (Hud.weight(state.pack_size()) + "  →  " if state.has("vacuum") else "") + Hud.weight(state.bag_size(id, level + 1))
 	var price := "$ %s" % Hud.money(state.cost(id)) + (" + %d piezas" % state.parts_cost(id) if state.parts_cost(id) else "")
 	if state.locked(id):
-		price = "En la etapa 2" if state.stage < 2 else "Falta la cinta" if id == "belt_motor" else "Falta excavadora"
+		price = _wait(id)
 	_row(id, title, "%s\n%s" % [ABOUT[id], detail], price, state.can_buy(id), state.buy.bind(id))
+
+
+## Por qué no se vende todavía.
+func _wait(id: String) -> String:
+	var needed: int = GameState.FROM_STAGE.get(id, 1)
+	return "En la etapa %d" % needed if state.stage < needed else {excavator = "Falta excavadora", belt = "Falta la cinta", train = "Falta el tren"}[state.missing(id)]
 
 
 ## Vatios que gasta mientras se usa.
@@ -205,7 +220,7 @@ func _buildable_row(id: String) -> void:
 	var growth: float = GameState.BUILDABLES[id].growth
 	var note := "El precio sube con cada uno: después, $ %s." % Hud.money(state.buildable_cost(id) * growth) if growth > 1.0 else "Aparece en tu inventario."
 	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. %s" % [ABOUT[id], state.stock[id], placed, note],
-		"En la etapa 2" if state.locked(id) else "$ %s" % Hud.money(state.buildable_cost(id)), not state.locked(id) and state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
+		_wait(id) if state.locked(id) else "$ %s" % Hud.money(state.buildable_cost(id)), not state.locked(id) and state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
 
 
 ## Todo lo que se puede vender: el objeto de la mano, las herramientas compradas y lo que se lleva sin colocar.
@@ -213,8 +228,8 @@ func _sell_rows() -> void:
 	if state.held_item:
 		var item: Dictionary = GameState.ITEMS[state.held_item]
 		_row("sell", item.name, "Lo encontraste tú: te pagan su valor completo.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item, state.held_item)
-		if item.parts > 0 and not state.crane:
-			_row("dismantle", "Desmontar", "Las piezas sirven para reparar la grúa de la cubierta, en la etapa 2.\nTienes %d de %d." % [state.parts, GameState.CRANE_PARTS],
+		if item.parts > 0 and not (state.crane and state.engine):
+			_row("dismantle", "Desmontar", "Las piezas reparan la grúa de la cubierta (%d) y el motor del barco (%d).\nTienes %d." % [GameState.CRANE_PARTS, GameState.ENGINE_PARTS, state.parts],
 				"+ %d pieza%s" % [item.parts, "s" if item.parts > 1 else ""], true, state.dismantle, "scrap")
 	for id: String in GameState.UPGRADES:
 		if state.levels[id] > 0:

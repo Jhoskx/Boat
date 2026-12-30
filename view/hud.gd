@@ -70,14 +70,14 @@ func _process(_delta: float) -> void:
 	var load_kg := state.hopper_kg if player.driving else state.load_kg
 	var room := state.hopper_size() if player.driving else state.stat("barrow")
 	stats.text = "$ %s\n%s: %s de %s" % [money(state.money), "Tolva" if player.driving else "Carretilla", weight(load_kg), weight(room)]
-	if state.levels.vacuum > 0 and not player.driving:
+	if state.has("vacuum") and not player.driving:
 		stats.text += "    Bolsa: %s de %s" % [weight(state.pack_kg), weight(state.pack_size())]
 	barrow_bar.value = load_kg / room
 	power.text = ""
 	if state.battery_size() > 0.0:
 		power.text = "Batería: %d %%    Sol: %d %%    Viento: %d %%\nGenera: %d W    Gasta: %d W%s" % [
 			100.0 * state.battery / state.battery_size(), 100.0 * state.sunlight(), 100.0 * state.wind(),
-			roundi(state.power()), roundi(state.using()), "    (en pausa: estás quieto)" if state.active <= 0.0 else ""]
+			roundi(state.power()), roundi(state.using()), "    (en pausa: estás quieto)" if state.active <= 0.0 and not state.engine else ""]
 	if state.levels.detector > 0:
 		var bars := ceili(state.metal_near(player.position) * 8.0)
 		power.text += "\nT: detector  " + ("■".repeat(bars) + "□".repeat(8 - bars) if player.detecting else "apagado")
@@ -86,6 +86,9 @@ func _process(_delta: float) -> void:
 	if state.belt_kg > 0.0:
 		var trouble := state.belt_trouble()
 		power.text += "\nCinta: quedan %s%s" % [weight(state.belt_kg), "    ¡Parada! " + trouble if trouble else ""]
+	if state.has("train") and state.chain("rail"):
+		var stuck := state.train_trouble()
+		power.text += "\nTren: %s de %s%s" % [weight(state.train.kg), weight(state.stat("wagons")), "\n¡Parado! " + stuck if stuck else ""]
 	power.text = power.text.strip_edges()
 	goal.text = "ETAPA %d: %s\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
 		state.stage, GameState.STAGES[state.stage - 1].name.to_upper(),
@@ -120,6 +123,8 @@ func _place_text() -> String:
 		return "Clic: poner %s%s    %d: volver a la pala" % [thing, "    R: girar" if player.selected in Placed.TURNS else "", player.carried().find(player.selected) + 1]
 	if player.selected == "belt":
 		return "Apunta al suelo cerca de la punta de la cinta" if state.belt() else "La cinta sale de la izquierda del kiosko: apunta cerca de ahí"
+	if player.selected == "rail":
+		return "La arena corta el paso, o está lejos: apunta más cerca de la punta" if state.chain("rail") else "La vía sale de la derecha del kiosko, pasado el reciclaje: apunta cerca de ahí"
 	return "Aquí no cabe: el puntal va dentro de un túnel" if player.selected == "prop" else "Aquí no cabe: %s" % thing
 
 
@@ -140,14 +145,16 @@ static func decimal(n: float, places := 1) -> String:
 
 
 static func money(n: float) -> String:
-	return ("%.2f" % n).replace(".", ",")
+	var parts := ("%.2f" % n).split(".")
+	return _thousands(parts[0]) + "," + parts[1]
 
 
 ## 1.000.000.000 kg
 static func weight(kg: float) -> String:
-	if kg < 100.0:
-		return decimal(kg) + " kg"
-	var digits := str(int(kg))
+	return decimal(kg) + " kg" if kg < 100.0 else _thousands(str(int(kg))) + " kg"
+
+
+static func _thousands(digits: String) -> String:
 	for i in range(digits.length() - 3, 0, -3):
 		digits = digits.insert(i, ".")
-	return digits + " kg"
+	return digits
