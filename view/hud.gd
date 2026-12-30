@@ -93,10 +93,15 @@ func _process(_delta: float) -> void:
 		var clogged := state.placed.filter(func(thing: Dictionary) -> bool: return thing.kind in GameState.PUMPS and thing.broken).size()
 		var dry := state.placed.filter(func(thing: Dictionary) -> bool: return thing.kind in GameState.PUMPS and thing.dry and not thing.broken).size()
 		power.text += "\nBombeas %s por segundo%s%s" % [weight(state.pumping()), "    Atascadas: %d" % clogged if clogged else "", "    Sin arena: %d" % dry if dry else ""]
+	if state.has("dredge") and not state.sailed:
+		var stopped := state.dredge_trouble()
+		power.text += "\n" + (stopped if stopped else "La draga saca %s por segundo" % weight(state.stat("dredge")))
 	power.text = power.text.strip_edges()
 	goal.text = "ETAPA %d: %s\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
 		state.stage, GameState.STAGES[state.stage - 1].name.to_upper(),
-		weight(state.removed), weight(state.goal()), weight(GameState.TOTAL_KG - state.removed)]
+		weight(state.removed), weight(state.goal()), weight(maxf(0.0, GameState.TOTAL_KG - state.removed))]
+	if state.sailed:
+		goal.text = "EL BARCO FLOTA\n%s quitados" % weight(state.removed)
 	goal_bar.value = state.removed / state.goal()
 	weather.text = WEATHER[state.weather.kind]
 	prompt.text = _prompt_text()
@@ -127,6 +132,8 @@ func _place_text() -> String:
 		return "Apunta al suelo cerca de la punta de la cinta" if state.belt() else "La cinta sale de la izquierda del kiosko: apunta cerca de ahí"
 	if player.selected in GameState.PUMPS:
 		return "La bomba va sobre un pozo: hazlo con la barrena" if state.has("auger") else "La bomba va sobre un pozo: compra la barrena para hacerlo"
+	if player.selected == "charge":
+		return "La carga va en un hoyo: hazlo con la barrena" if state.has("auger") else "La carga va en un hoyo: compra la barrena para hacerlo"
 	if player.selected in GameState.SHIP_MOTORS:
 		return "Llévalo a la toma de una bodega, en la cubierta, y pulsa E"
 	return "Aquí no cabe: el puntal va dentro de un túnel" if player.selected == "prop" else "Aquí no cabe: %s" % thing

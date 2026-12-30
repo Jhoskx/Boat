@@ -1,5 +1,5 @@
 extends RefCounted
-## La arena en 3D: bloques de 25 cm (50 en la etapa 2 y 1 m en la 3), cada uno lleno de 0 a 1. Permite cavar en cualquier sitio y hacer túneles.
+## La arena en 3D: bloques de 25 cm (50 en la etapa 2, 1 m en la 3 y 2 m en la 4), cada uno lleno de 0 a 1. Permite cavar en cualquier sitio y hacer túneles.
 ## Cavar quita arena; las avalanchas y los derrumbes solo la cambian de sitio.
 
 const NX := 128
@@ -10,12 +10,13 @@ const GRIDS := {
 	1: {cell = 0.25, origin = Vector3(-16, -4.5, -14)},
 	2: {cell = 0.5, origin = Vector3(-32, -9, -42)},
 	3: {cell = 1.0, origin = Vector3(-64, -18, -98)},
+	4: {cell = 2.0, origin = Vector3(-128, -36, -210)},
 }
 const GROUND := 18 # bloques por debajo del suelo
 const CHUNK := 16 # la vista dibuja por trozos de este tamaño
 const RADIUS := 8.0
 const DUNE_KG := 2200.0 # sobra un poco sobre la meta para no tener que buscar los últimos granos
-const DENSITY := {2: 116.0, 3: 1750.0} # kg por m³: abajo la arena está más apretada; en la 3, como la real
+const DENSITY := {2: 116.0, 3: 1750.0, 4: 4000.0} # kg por m³: cada vez está más apretada
 const HEIGHT := 3.2
 ## Arena real: aguanta quieta hasta unos 38°, y cuando se viene abajo no para hasta unos 34°.
 const DRY_HOLD := 0.78
@@ -23,7 +24,7 @@ const DRY_REST := 0.67
 const WET_HOLD := 4.0 # mojada se pega y aguanta casi vertical
 const WET_REST := 3.4
 const FLOW := 0.09 # parte del exceso que cae en cada paso
-const TOPS_PER_STEP := {1: 400, 2: 400, 3: 200} # en la 3 siempre hay arena cayendo: con 400 no quedaba tiempo para dibujar
+const TOPS_PER_STEP := {1: 400, 2: 400, 3: 200, 4: 200} # en la 3 siempre hay arena cayendo: con 400 no quedaba tiempo para dibujar
 const ROOFS_PER_STEP := 40
 const THIN := 3 # un techo de menos bloques cae sin avisar
 const CREAK_STEPS := Vector2i(90, 240) # lo que cruje un techo antes de caer, a 60 pasos por segundo
@@ -42,6 +43,10 @@ const HOLDS: Array[Rect2] = [Rect2(-5, -11, 10, 6), Rect2(-5, -19, 10, 6), Rect2
 const GATES: Array[Rect2] = [Rect2(-7, -10, 2, 4), Rect2(-7, -18, 2, 4), Rect2(-7, -26, 2, 4), Rect2(-7, -34, 2, 4)]
 const HOLD_FLOOR := -16.0
 const HULL_ZONE := Rect2(-25, -62, 50, 75)
+const CANAL := Rect2(-24, -210, 48, 172) # etapa 4: de la proa a la última pared
+const CANAL_FLOOR := -24.0
+const SHORE := -230.0 # donde empieza el mar; la última pared va de aquí al canal
+const KEEL := -20.0 # lo más hondo del barco, en la etapa 4
 const AROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
 
 static var _starts := {} # etapa -> [arena sin tocar, bloque más alto de cada columna, bloques de la duna]
@@ -53,6 +58,7 @@ var _untouched: PackedFloat32Array
 var _untouched_tops: PackedByteArray
 var fill := PackedFloat32Array() # índice: columna * NY + altura; columna: z * NX + x
 var solid := PackedByteArray() # bloques macizos del barco en cada columna, desde el fondo
+var base := PackedFloat32Array() # altura real de lo macizo, en m: con bloques de 2 m no cae justo en uno
 var top_row := PackedByteArray() # bloque más alto con arena de cada columna
 var kg_per_block: float
 var changed := {} # columnas distintas de como empezaron
@@ -81,12 +87,14 @@ func _init(the_stage: int) -> void:
 	origin = GRIDS[stage].origin
 	solid.resize(NX * NZ)
 	flowing.resize(NX * NZ)
+	base.resize(NX * NZ)
+	base.fill(origin.y)
 	for c in NX * NZ:
 		var p := center_of(c)
 		if absf(p.x) < HOUSE.x / 2 and absf(p.y) < HOUSE.z / 2:
-			solid[c] = roundi((HOUSE.y - origin.y) / cell)
-		elif stage >= 2 and DECK.has_point(p):
-			solid[c] = roundi(((HOLD_FLOOR if in_hold(p) else DECK_Y) - origin.y) / cell)
+			_set_solid(c, HOUSE.y)
+		elif stage >= 2 and _on_ship(p):
+			_set_solid(c, HOLD_FLOOR if in_hold(p) else DECK_Y)
 	if not _starts.has(stage):
 		_starts[stage] = _build_untouched()
 	_untouched = _starts[stage][0]
@@ -95,6 +103,16 @@ func _init(the_stage: int) -> void:
 	top_row = _untouched_tops.duplicate()
 	kg_per_block = DUNE_KG / _starts[stage][2] if stage == 1 else DENSITY[stage] * pow(cell, 3)
 	_dirty_all()
+
+
+func _set_solid(c: int, height: float) -> void:
+	base[c] = height
+	solid[c] = floori((height - origin.y) / cell + 0.001)
+
+
+## Con bloques de 2 m, los de los costados sobresalen 1 m por cada lado.
+func _on_ship(p: Vector2) -> bool:
+	return DECK.has_point(p) if stage < 4 else absf(p.x) < 8.0 and p.y > DECK.position.y and p.y < DECK.end.y
 
 
 func _build_untouched() -> Array:
@@ -122,7 +140,7 @@ func grow(old: RefCounted) -> void:
 		for x in NX / 2:
 			var c := (z + offset.z) * NX + x + offset.x
 			var from := (z * 2 * NX + x * 2) * NY
-			var bottom := roundi((DECK_Y - origin.y) / cell) if in_hold(center_of(c)) else solid[c] # la bodega estaba tapada
+			var bottom := roundi((DECK_Y - origin.y) / cell) if stage == 3 and in_hold(center_of(c)) else solid[c] # la bodega estaba tapada
 			for y in range(maxi(offset.y, bottom), offset.y + NY / 2):
 				var sum := 0.0
 				for side: int in [0, NY, NX * NY, (NX + 1) * NY]:
@@ -141,11 +159,11 @@ func grow(old: RefCounted) -> void:
 
 ## Si lo que se saca de ahí cuenta para la etapa.
 func in_zone(p: Vector2) -> bool:
-	return p.length() < RADIUS if stage == 1 else (DECK_ZONE if stage == 2 else HULL_ZONE).has_point(p)
+	return p.length() < RADIUS if stage == 1 else (DECK_ZONE if stage == 2 else HULL_ZONE if stage == 3 else CANAL).has_point(p)
 
 
 func in_hold(p: Vector2) -> bool:
-	return stage >= 3 and HOLDS.any(func(hold: Rect2) -> bool: return hold.has_point(p))
+	return stage >= 3 and HOLDS.any(func(hold: Rect2) -> bool: return (hold if stage == 3 else hold.grow(-0.5)).has_point(p))
 
 
 func center_of(c: int) -> Vector2:
@@ -181,7 +199,7 @@ func top(c: int) -> float:
 	while y > solid[c] and fill[c * NY + y] <= 0.0:
 		y -= 1
 	top_row[c] = y
-	return origin.y + (maxf(y + fill[c * NY + y], solid[c])) * cell
+	return maxf(origin.y + (y + fill[c * NY + y]) * cell, base[c])
 
 
 func surface(point: Vector3) -> float:
@@ -192,7 +210,7 @@ func surface(point: Vector3) -> float:
 ## Si hay arena, y no solo barco, por encima de un punto.
 func covers(point: Vector3) -> bool:
 	var c := column(point)
-	return c >= 0 and top(c) > maxf(point.y, origin.y + solid[c] * cell + 0.001)
+	return c >= 0 and top(c) > maxf(point.y, base[c] + 0.001)
 
 
 ## Suelo que corresponde a un punto, también dentro de un túnel: si está en la arena, sube hasta salir de ella; si no, baja.
@@ -207,7 +225,7 @@ func ground_at(point: Vector3) -> float:
 	else:
 		while y > solid[c] and fill[c * NY + y] <= 0.0:
 			y -= 1
-	return origin.y + maxf(y + fill[c * NY + y], solid[c]) * cell
+	return maxf(origin.y + (y + fill[c * NY + y]) * cell, base[c])
 
 
 ## Altura del techo de arena que hay sobre un punto despejado, o -INF si encima está el cielo.
@@ -322,12 +340,24 @@ func _drop_on(v: int, amount: float) -> float:
 func open_gate(i: int) -> void:
 	for c in NX * NZ:
 		if GATES[i].has_point(center_of(c)):
-			solid[c] = roundi((HOLD_FLOOR - origin.y) / cell)
+			_set_solid(c, HOLD_FLOOR)
 			for y in range(solid[c], NY):
 				_touch(c * NY + y)
 			for side in AROUND:
 				var next := c + side.y * NX + side.x
 				awake[next * NY + top_row[next]] = true
+
+
+## El mar entra y se lleva lo que queda en mitad del canal.
+func wash() -> void:
+	var left := fill.duplicate()
+	for c in NX * NZ:
+		var p := center_of(c)
+		if CANAL.has_point(p):
+			var bed := CANAL_FLOOR + maxf(0.0, absf(p.x) - 12.0) * 1.5
+			for y in range(maxi(solid[c], ceili((bed - origin.y) / cell)), NY):
+				left[c * NY + y] = 0.0
+	replace(left)
 
 
 ## Sacude la arena de alrededor: las cuestas caen con menos pendiente y los techos aguantan menos. radius, en m.

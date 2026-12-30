@@ -1,5 +1,5 @@
 extends Node3D
-## Lo que el jugador coloca, menos la cinta (conveyor.gd): puntales, paneles, molinos, lámparas, reflectores, vibradores y bombas de arena. Lo muestra donde dicen las reglas y deja recogerlo.
+## Lo que el jugador coloca, menos la cinta (conveyor.gd): puntales, paneles, molinos, lámparas, reflectores, vibradores, bombas de arena y cargas explosivas. Lo muestra donde dicen las reglas y deja recogerlo.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
@@ -60,6 +60,12 @@ func _process(delta: float) -> void:
 			var on := state.vibrating(things[i])
 			made.get_meta("shaker").position = Vector3(randf_range(-0.03, 0.03), 0, randf_range(-0.03, 0.03)) if on else Vector3.ZERO
 			shaking = shaking or on
+		elif made.has_meta("fuse"):
+			var lit: bool = things[i].fuse > 0.0
+			var blink: bool = lit and fmod(things[i].fuse, 0.5) < 0.25
+			if blink and not made.get_meta("fuse").visible:
+				effects.play("beep")
+			made.get_meta("fuse").visible = blink
 		elif made.has_meta("rotor"):
 			var on := state.pump_trouble(things[i]) == ""
 			body.works_pushing = things[i].broken # se desatasca también desde la excavadora
@@ -72,14 +78,24 @@ func _process(delta: float) -> void:
 
 func _build(thing: Dictionary) -> void:
 	var tall: float = thing.tall
-	var size: Vector3 = {prop = Vector3(0.3, tall, 0.3), panel = Vector3(1.6, tall, 1.0), turbine = Vector3(0.5, tall, 0.5), lamp = Vector3(0.35, tall, 0.35), reflector = Vector3(0.5, tall, 0.5), vibrator = Vector3(0.45, tall, 0.45), pump = Vector3(1.6, tall, 1.6), turbo_pump = Vector3(1.6, tall, 1.6)}[thing.kind]
+	var size: Vector3 = {prop = Vector3(0.3, tall, 0.3), panel = Vector3(1.6, tall, 1.0), turbine = Vector3(0.5, tall, 0.5), lamp = Vector3(0.35, tall, 0.35), reflector = Vector3(0.5, tall, 0.5), vibrator = Vector3(0.45, tall, 0.45), pump = Vector3(1.6, tall, 1.6), turbo_pump = Vector3(1.6, tall, 1.6), charge = Vector3(0.8, tall, 0.8)}[thing.kind]
 	var body := Interactable.new(self, size, thing.pos + Vector3(0, tall / 2, 0))
 	if thing.kind in ["prop", "lamp", "reflector"]:
 		body.collision_layer = 4 # se puede apuntar, pero no estorba al pasar por un túnel estrecho
 	body.rotation.y = thing.yaw
 	body.prompt = _prompt.bind(thing)
+	if thing.kind == "charge": # E la enciende, y se recoge con clic
+		body.use_tool = func(_point: Vector3) -> bool:
+			if thing.fuse > 0.0:
+				return false
+			state.take(thing)
+			return true
 	body.interact = func() -> void:
-		if thing.get("broken", false):
+		if thing.kind == "charge":
+			if thing.fuse <= 0.0:
+				state.light_fuse(thing)
+				effects.play("creak")
+		elif thing.get("broken", false):
 			state.unclog(thing)
 			effects.play("clang")
 		elif not player.hands_busy():
@@ -113,7 +129,9 @@ func _show_ghost() -> void:
 		if kind == "reflector":
 			_add_arrow(ghost, tall)
 		elif kind in GameState.PUMPS:
-			_add_ring(ghost, tall)
+			_add_ring(ghost, tall, GameState.PUMP_ZONE)
+		elif kind == "charge":
+			_add_ring(ghost, tall, GameState.BLAST_REACH)
 		player.add_sibling(ghost)
 	ghost.visible = player.can_aim_placement()
 	ghost_material.albedo_color = Color(0.3, 1.0, 0.45, 0.45) if spot else Color(1.0, 0.3, 0.2, 0.4)
@@ -147,15 +165,15 @@ func _add_arrow(to: Node3D, tall: float) -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Círculo con lo que alcanzará la bomba.
-func _add_ring(to: Node3D, tall: float) -> void:
+## Círculo con lo que alcanzará la bomba o la carga.
+func _add_ring(to: Node3D, tall: float, reach: float) -> void:
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = Color(1.0, 0.75, 0.15)
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	paint.no_depth_test = true # se ve aunque el suelo suba
 	var circle := TorusMesh.new()
-	circle.inner_radius = GameState.PUMP_ZONE - 0.15
-	circle.outer_radius = GameState.PUMP_ZONE
+	circle.inner_radius = reach - 0.15
+	circle.outer_radius = reach
 	var ring := Build.mesh(to, circle, Vector3(0, 0.15 - tall / 2, 0), Color.WHITE, false)
 	ring.material_override = paint
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -262,6 +280,18 @@ static func model(kind: String, tall: float) -> Node3D:
 			if turbo: # el caracol del turbo
 				_drum(made, 0.27, 0.22, Vector3(0.48, 0.12, 0), STEEL).rotation.z = PI / 2
 				_drum(made, 0.1, 0.4, Vector3(0.48, 0.42, 0), STEEL.darkened(0.2))
+		"charge":
+			for i in 7: # cartuchos
+				var at := Vector3.ZERO if i == 6 else Vector3(cos(i * TAU / 6), 0, sin(i * TAU / 6)) * 0.21
+				_drum(made, 0.1, tall * 0.75, at + Vector3(0, -tall * 0.12, 0), Color(0.8, 0.2, 0.15))
+			for y in [-0.3, 0.05]:
+				_drum(made, 0.33, 0.08, Vector3(0, y * tall, 0), Color(0.15, 0.15, 0.17))
+			Build.box(made, Vector3(0.24, 0.16, 0.24), Vector3(0, tall * 0.32, 0), Color(0.9, 0.75, 0.2))
+			Build.box(made, Vector3(0.03, 0.2, 0.03), Vector3(0, tall * 0.45, 0), Color(0.15, 0.15, 0.17))
+			var spark := Build.ball(made, 0.12, Vector3(0, tall / 2 + 0.08, 0), Color(1.0, 0.35, 0.1), false)
+			spark.mesh.material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			spark.visible = false
+			made.set_meta("fuse", spark)
 		"vibrator":
 			var shaker := Node3D.new()
 			made.add_child(shaker)
@@ -282,6 +312,8 @@ static func _drum(parent: Node3D, radius: float, height: float, pos: Vector3, co
 
 
 func _prompt(thing: Dictionary) -> String:
+	if thing.kind == "charge":
+		return "¡Aléjate a %d m! Explota en %d s" % [GameState.BLAST_REACH, ceili(thing.fuse)] if thing.fuse > 0.0 else "E: encender la mecha, de %d s    Clic: recoger" % GameState.FUSE_SECONDS
 	if thing.get("broken", false):
 		return "E: desatascar la bomba"
 	if player.hands_busy():

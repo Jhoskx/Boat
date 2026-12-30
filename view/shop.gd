@@ -24,12 +24,14 @@ const CATEGORIES := {
 	"Arena y túneles": ["prop", "vibrator", "quaker"],
 	MACHINES: GameState.MACHINES,
 	"Bombas": GameState.PUMP_GOODS,
+	"Canal": GameState.CANAL_GOODS,
 	"Buscar": ["detector"],
 	NEXT: [],
 }
 const ABOUT_STAGE := {
 	2: "Bajo el puente hay 44 m de cubierta. El terreno crece\ny abajo la arena está más apretada: cada palada abulta menos.\nConservas el dinero, las mejoras y todo lo que has puesto.",
 	3: "Falta el casco: 13 m más de hondo, con 4 bodegas llenas de arena.\nAbajo la arena pesa como la de verdad: a mano es imposible.\nTendrás bombas, los conductos del barco y herramientas nuevas.",
+	4: "El canal hasta el mar: 170 m de largo, 48 de ancho y 24 de hondo.\nTendrás explosivos, un cañón de agua y una draga.\nCuando esté abierto, volarás la última pared y entrará el mar.",
 }
 const ABOUT := {
 	shovel = "Más arena en cada palada.",
@@ -59,6 +61,11 @@ const ABOUT := {
 	ship_turbo = "Como el normal, pero con el triple de presión: 3.000 kg/s.\nSi ya había uno normal, te lo devuelve.",
 	drone = "Desatasca las bombas y aparta la arena de la cinta.\nCada mejora trabaja más rápido.",
 	grid = "Pone la energía que te falte, de día y de noche. Primero se usa\nla tuya: con más paneles y molinos pagas menos.\nCada amanecer cobran $ 1.000 fijos más lo gastado; si no pagas, te cortan la luz.",
+	hose = "Deshace la arena a 45 m con un chorro a presión.\nEsa arena se la lleva el agua: cuenta, pero no se vende.",
+	charge = "Haz un hoyo con la barrena, ponla, enciéndela con E y aléjate 16 m.\nSi hay otra cerca, explota detrás. Esa arena no se vende.",
+	blast_power = "Cada carga se lleva más arena.",
+	dredge = "Barco que saca y vende la arena que esté a la altura del agua.\nSolo avanza por donde tú la hayas bajado.",
+	pipeline = "Tus bombas mandan la arena también al mar y sacan mucha más.\nTe siguen pagando lo mismo: lo que va al mar no se vende.",
 	turbine = "A todo viento, también de noche.",
 }
 

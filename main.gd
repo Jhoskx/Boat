@@ -21,6 +21,7 @@ const Inventory = preload("res://view/inventory.gd")
 const Shop = preload("res://view/shop.gd")
 const Camp = preload("res://view/camp.gd")
 const Grains = preload("res://view/grains.gd")
+const Canal = preload("res://view/canal.gd")
 const Placed = preload("res://view/placed.gd")
 const Weather = preload("res://view/weather.gd")
 const PauseMenu = preload("res://view/pause_menu.gd")
@@ -34,6 +35,7 @@ const WARNINGS := {
 const WELCOME := {
 	2: "Etapa 2. El puente solo era la popa: la cubierta sigue hacia el mar, 5 metros más abajo.\nHay cosas enterradas en ella: busca la grúa que asoma.",
 	3: "Etapa 3. Las bodegas están abiertas y llenas de arena, y el casco baja 13 metros más.\nFuera, perfora un pozo con la barrena y pon una bomba. Para vaciar las bodegas, compra un motor de bomba para cada una: la arena saldrá por la chimenea.",
+	4: "Etapa 4. Solo queda el camino al mar, desde la proa hasta la última pared.\nHaz hoyos con la barrena y vuela la arena con cargas. Abajo hay agua: donde la arena llegue a ella, trabaja la draga.",
 }
 
 ## Al empezar de nuevo se recarga la escena y se entra directamente al juego.
@@ -59,6 +61,7 @@ var conveyor := Conveyor.new(state, player, effects, hud)
 var deck := Deck.new(state, player, effects, hud)
 var hull := Hull.new(state, player, effects, hud)
 var pumps := Pumps.new(state, player, effects)
+var canal := Canal.new(state, player, effects, hud, [ship, deck, hull] as Array[Node3D])
 var weather := Weather.new(state, player, effects)
 var menu := PauseMenu.new(settings, player)
 var title := TitleScreen.new(settings)
@@ -72,7 +75,7 @@ func _ready() -> void:
 	next_game = {}
 	var loaded := SaveFile.Result.OK if advanced else SaveFile.load_into(state)
 	_build_world()
-	for part: Node in [effects, ship, grains, sand, placed, conveyor, deck, hull, pumps, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
+	for part: Node in [effects, ship, grains, sand, placed, conveyor, deck, hull, canal, pumps, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
 		add_child(part)
 	was_done = state.stage_done()
 	loot.restore()
@@ -80,6 +83,7 @@ func _ready() -> void:
 	menu.title_requested.connect(_save_and.bind(_show_title.bind(true)))
 	menu.rescue_requested.connect(_rescue.bind("Te sacaron de ahí."))
 	player.buried.connect(_rescue.bind("¡Te sepultó la arena!"))
+	player.blasted.connect(_rescue.bind("¡Te alcanzó la explosión!"))
 	menu.quit_requested.connect(_save_and.bind(_quit))
 	title.continue_requested.connect(_play)
 	title.new_game_requested.connect(_new_game)
@@ -120,10 +124,10 @@ func _physics_process(delta: float) -> void:
 		was_done = true
 		effects.play("groan")
 		player.shake = 0.12
-		hud.say("%s Fin de la etapa %d.\n%d paladas y %d viajes. Solo faltan %s.%s" % [
-			["¡Apareció el puente del barco!", "¡La cubierta está a la vista!", "¡El casco entero al aire!"][state.stage - 1], state.stage,
-			state.digs, state.trips, Hud.weight(GameState.TOTAL_KG - state.removed),
-			"\nCuando quieras seguir, abre el kiosko." if state.can_advance() else ""], 60.0)
+		hud.say("%s Fin de la etapa %d.\n%d paladas y %d viajes. %s%s" % [
+			["¡Apareció el puente del barco!", "¡La cubierta está a la vista!", "¡El casco entero al aire!", "¡El canal está abierto!"][state.stage - 1], state.stage,
+			state.digs, state.trips, "Solo faltan %s." % Hud.weight(GameState.TOTAL_KG - state.removed) if state.can_advance() else "",
+			"\nCuando quieras seguir, abre el kiosko." if state.can_advance() else "\nVe al detonador, junto al kiosko, y vuela la última pared." if state.can_sail() else ""], 60.0)
 
 
 func _next_stage() -> void:
@@ -225,7 +229,6 @@ func _build_world() -> void:
 	weather.sun = sun
 
 	var color := Sand.COLOR
-	Build.box(self, Vector3(1200, 1, 300), Vector3(0, -0.3, -480), Color(0.15, 0.5, 0.62), false) # el mar, al fondo
 	var side := -state.field.origin.x + 4.0
 	var sea := state.field.origin.z
 	var long := 24.0 - sea

@@ -12,7 +12,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 | 1. El mástil | 2 t | 10 kg | Pala y carretilla |
 | 2. La cubierta | 498 t | 2.500 kg | Excavadora pequeña |
 | 3. El casco | 49.500 t | 320.000 kg | Bombas de arena, bombas del barco, compuertas y dron |
-| 4. El camino al mar | 950.000 t | 5.000.000 kg | Máquinas absurdas |
+| 4. El camino al mar | 950.000 t | 5.000.000 kg | Cargas explosivas, cañón de agua, draga y tubería al mar |
 
 ## Estado actual
 
@@ -20,6 +20,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - Simulación: 300 a 345 paladas, 33 a 36 viajes, 12 o 13 minutos, y una compra cada 1 a 3 viajes; a mano es mucho más.
 - Etapa 2: se pasa desde el kiosko, el terreno crece y hay una excavadora y una cinta que vende sola. Simulación: 41 minutos con la cinta y las ayudas de la cubierta (53 sin cinta); lo que siga no debe acortarla más. El usuario ya la está jugando.
 - Etapa 3 (sin probar por el usuario): casco hueco con bodegas, compuertas, motor, bombas de arena sobre pozos hechos con la barrena, un motor de bomba por bodega (la arena sale por la chimenea), dron y 3 herramientas de mano. Simulación: unos 75 minutos pagando toda la energía a la red, tras doblar la fuerza de las bombas (pedido del usuario, 30-12-2026); no subirlas más sin alargar la etapa.
+- Etapa 4 (sin probar por el usuario): canal de la proa a la última pared con agua en el fondo, y el final entero: detonador, entra el mar, el barco flota y se navega hasta mar abierto. Simulación: 65 minutos; 55 % de la arena con cargas, 29 % bombas, 14 % draga.
 - Pantalla principal, pausa con Esc y guardado automático.
 - Git: rama `main`, repositorio privado `https://github.com/Jhoskx/Boat.git`. El juego anterior está en el commit `8083497`.
 
@@ -39,6 +40,7 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - La batería guarda 200 s de la potencia máxima y el reflector gasta 15 W: con 40 s y 60 W, las luces la vaciaban y de noche se apagaba todo (queja del usuario, 29-12-2026). Las simulaciones no cuentan las luces.
 - Red eléctrica en la etapa 3, con factura diaria (idea del usuario): quería energía constante antes del motor del barco. Descartó un generador fijo porque dejaba inservibles los paneles y molinos.
 - Fuera el tren (decisión del usuario, 29-12-2026): cargaba solo el 90 % de la arena. Lo sustituyen las bombas, normal y turbo, y la meta de 50.000 t no se baja. Orden de la economía: manual, maquinaria, bombas.
+- Etapa 4 activa a propósito: el usuario no quería solo esperar a las bombas. Las cargas y el agua no se venden, y la draga solo saca lo que el jugador haya bajado hasta el agua. La economía de las etapas 1 a 3 se queda como está (decisión del usuario).
 - La luz de noche se compra (decisión del usuario): lámpara y reflector LED. Descartó la linterna, los faros y cualquier luz gratis.
 - Los hallazgos del barco dan ayudas, no dinero (decisión del usuario): reciclaje al 50 %, 10 ventas al doble o mitad de gasto de energía. El doble no es para siempre porque acortaría demasiado el juego.
 - Las herramientas de la etapa 3 esperan a su etapa, aunque se ven antes: en la 2 la acabarían en minutos.
@@ -53,11 +55,12 @@ Se desentierra el carguero y se abre el camino hasta el mar. Al final se rompe l
 - El ruido sin filtrar suena a lata: los sonidos de arena pasan por `_rough()` en `effects.gd`. Al cavar siempre caen bloques sueltos: solo tiembla y retumba si caen muchos (`BIG_FALL`).
 - Quitar cientos de toneladas de golpe deja paredes verticales un rato: la arena se asienta por partes (2 t, 1,7 s; 60 t, 19 s). Tenerlo en cuenta con explosivos.
 - El disco del sol de Godot sale negro con una luz suave: el sol y la luna son una malla propia en `weather.gd`.
+- Con bloques de 2 m (etapa 4) la arena no llega al casco: lo tapan los refuerzos de `ship.gd`, y `field.base` guarda la altura exacta de lo macizo.
 - Las pruebas usan sus propios archivos de guardado, distintos en cada ejecución, para no pisar la partida real, y siempre con límite de tiempo: si fallan a medias, se cuelgan.
 
 ## Migración de datos
 
-- Formato 23 (red eléctrica, sin lona; el 22 trajo bombas y pozos y devuelve lo pagado por el tren). Las del 2 al 22 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
+- Formato 24 (etapa 4; el 23, red eléctrica y sin lona; el 22, bombas y pozos). Las del 2 al 23 se convierten solas; las del 1 (los tirones) se apartan como `partida.save.anterior`.
 
 ## Próximos pasos
 

@@ -160,7 +160,7 @@ func _run() -> void:
 	await press(KEY_ESCAPE)
 	for id in ["prop", "panel", "turbine"]:
 		await shop(id)
-	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0, belt = 0, reflector = 0, pump = 0, turbo_pump = 0, ship_motor = 0, ship_turbo = 0}, "se compran puntal, panel y molino")
+	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0, belt = 0, reflector = 0, pump = 0, turbo_pump = 0, ship_motor = 0, ship_turbo = 0, charge = 0}, "se compran puntal, panel y molino")
 	await look(Vector3(15, 0, 9), Vector3(0, 0, 3))
 	check(slots_shown() == ["prop", "panel", "turbine"], "el inventario muestra solo lo comprado")
 	await press(KEY_1)

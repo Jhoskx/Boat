@@ -32,6 +32,7 @@ var results := {} # trozo -> malla calculada; se usa con el cerrojo
 var lock := Mutex.new()
 var wait := 0.0
 var hum: AudioStreamPlayer # aspiradora
+var last_wall: Array[Node] = [] # la costa que cierra el canal, hasta que se vuela
 var rubble := 0.0 # bloques caídos hace poco
 
 
@@ -49,11 +50,17 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 func _build_ground() -> void:
 	var from := state.field.origin
 	var to := from + Vector3(SandField.NX, SandField.NY, SandField.NZ) * state.field.cell
-	for edges: Array in [[-450.0, from.x, from.z, to.z, 0.0], [to.x, 450.0, from.z, to.z, 0.0], [-450.0, 450.0, to.z, 550.0, 0.0], [-450.0, 450.0, -350.0, from.z, 0.0], [from.x, to.x, from.z, to.z, from.y]]:
-		var size := Vector3(edges[1] - edges[0], 6.0, edges[3] - edges[2])
-		var center := Vector3((edges[0] + edges[1]) / 2, edges[4] - 3.0, (edges[2] + edges[3]) / 2)
+	var shore := SandField.SHORE
+	var canal := SandField.CANAL
+	for edges: Array in [[-600.0, from.x, shore, to.z, 0.0], [to.x, 600.0, shore, to.z, 0.0], [-600.0, 600.0, to.z, 550.0, 0.0], [from.x, canal.position.x, shore, from.z, 0.0], [canal.end.x, to.x, shore, from.z, 0.0],
+			[canal.position.x, canal.end.x, shore, from.z, SandField.CANAL_FLOOR if state.sailed else 0.0], [from.x, to.x, from.z, to.z, from.y]]:
+		var thick: float = edges[4] - from.y + 6.0 # hasta el fondo, para que no se vea por debajo
+		var size := Vector3(edges[1] - edges[0], thick, edges[3] - edges[2])
+		var center := Vector3((edges[0] + edges[1]) / 2, edges[4] - thick / 2, (edges[2] + edges[3]) / 2)
 		Build.box(self, size, center, COLOR, false).mesh.material = material
 		Build.collider(self, size, center)
+		if edges[0] == canal.position.x and not state.sailed:
+			last_wall = [get_child(-2), get_child(-1)]
 
 
 func _ready() -> void:
@@ -75,6 +82,10 @@ func _process(delta: float) -> void:
 	for chunk: Vector3i in jobs.keys():
 		if WorkerThreadPool.is_task_completed(jobs[chunk]):
 			_finish(chunk)
+	if state.sailed and last_wall:
+		for part in last_wall:
+			part.queue_free()
+		last_wall.clear()
 	wait -= delta
 	if wait <= 0.0:
 		wait = REDRAW_SECONDS * (3.0 if state.stage >= 3 else 1.0) # bloques grandes y mucha arena en marcha
@@ -105,6 +116,8 @@ func _tell_news() -> void:
 func _dig(point: Vector3) -> bool:
 	if player.selected == "vacuum" and not player.driving:
 		return _suck(point)
+	if not player.driving and player.selected == "hose":
+		return state.spray(point, Player.SUCK_SECONDS) > 0.0
 	if not player.driving and player.selected == "auger":
 		if not state.drill(point, Player.SUCK_SECONDS):
 			return false
@@ -171,6 +184,8 @@ func _prompt() -> String:
 	if player.selected == "auger":
 		var trouble := state.drill_trouble(point)
 		return trouble if trouble else "Mantén clic: perforar un pozo    %s de %s m" % [Hud.decimal(state.well_near(point).get("depth", 0.0)), Hud.decimal(GameState.WELL_DEPTH)] + _warning(point)
+	if player.selected == "hose":
+		return "Mantén clic: deshacer la arena con agua. No se vende" + _warning(point) if state.battery > 0.0 else "El cañón de agua no tiene batería"
 	if player.selected in ["cannon", "quaker"]:
 		if state.battery < state.tool_energy(player.selected):
 			return "Sin batería suficiente: gasta %d julios por golpe" % roundi(state.tool_energy(player.selected))

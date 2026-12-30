@@ -15,6 +15,8 @@ const CROUCH_SPEED := 0.5 # parte de la velocidad normal
 const CAMP := Vector3(0, 0.05, 14.5) # donde se empieza y se reaparece, sobre suelo que no se puede cavar
 const BURY_SECONDS := 0.8 # con la cabeza bajo la arena
 const CLIMB_SPEED := 1.5 # al salir de la arena que cae encima
+const FLOAT := 1.1 # m de agua en los que deja de hacer pie
+const SWIM_UP := 0.6
 const STEP := 0.45 # m entre pisadas
 const PRINT := 0.075 # m que se hunde cada pisada
 const WIDE := 1.6 # ancho de la hoja de la pala ancha
@@ -23,11 +25,12 @@ const RADIUS := 0.35
 const CAB_TALL := 2.1 # subido a la excavadora
 const CAB_RADIUS := 0.85
 const CAB_REACH := 8.5
-const TOOL_REACH := {vacuum = 9.0, cannon = 30.0, quaker = 9.0} # para sacar arena sin meterse debajo
+const TOOL_REACH := {vacuum = 9.0, cannon = 30.0, quaker = 9.0, hose = 45.0} # para sacar arena sin meterse debajo
 const TURN := PI / 4 # lo que gira cada pulsación de R
 const SUCK_SECONDS := 0.1 # entre tirones de la aspiradora
 
 signal buried
+signal blasted # le alcanzó una carga
 signal scooped(seconds: float) # palada de la excavadora
 
 var state: GameState
@@ -39,6 +42,8 @@ var capsule := CapsuleShape3D.new()
 var capsule_node := CollisionShape3D.new()
 var pushing := false # lleva la carretilla
 var driving := false # conduce la excavadora
+var aboard: Node3D # el barco, cuando navega en él
+var seat := Vector3.ZERO
 var digging := false # mantiene el clic
 var cooldown := 0.0
 var blocked := false # el último intento de usar la pala no sirvió
@@ -107,6 +112,12 @@ static func build_tool(id: String) -> Node3D:
 			Build.box(made, Vector3(0.32, 0.34, 0.32), Vector3(-0.1, 0.2, -0.4), Color(0.9, 0.65, 0.15), false)
 			Build.box(made, Vector3(0.6, 0.07, 0.07), Vector3(-0.1, 0.42, -0.4), dark, false)
 			Build.box(made, Vector3(0.36, 0.06, 0.36), Vector3(-0.1, -0.45, -0.4), dark, false)
+		"hose":
+			var angle := Vector3(0.1, 0.12, 0)
+			Build.box(made, Vector3(0.16, 0.16, 1.1), Vector3(-0.1, 0.06, -0.4), Color(0.85, 0.2, 0.15), false).rotation = angle
+			Build.box(made, Vector3(0.22, 0.22, 0.14), Vector3(-0.16, 0.12, -0.95), Color(0.9, 0.75, 0.3), false).rotation = angle
+			Build.box(made, Vector3(0.24, 0.24, 0.4), Vector3(-0.02, -0.02, 0.1), Color(0.2, 0.5, 0.65), false).rotation = angle
+			Build.box(made, Vector3(0.05, 0.3, 0.06), Vector3(-0.06, -0.12, -0.25), dark, false).rotation = angle
 		"auger":
 			var bit := Build.box(made, Vector3(0.05, 1.1, 0.05), Vector3(-0.1, -0.1, -0.5), Color(0.6, 0.63, 0.68), false)
 			for i in 24: # la espiral
@@ -145,6 +156,10 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if aboard:
+		position = aboard.to_global(seat)
+		state.touch()
+		return
 	ray.target_position.z = -(CAB_REACH if driving else TOOL_REACH.get(selected, REACH))
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
@@ -164,6 +179,8 @@ func _physics_process(delta: float) -> void:
 	sunk = 0.0
 	if state.field.inside(position + Vector3.UP * 0.3): # con arena hasta las rodillas, sale poco a poco
 		velocity = Vector3.UP * CLIMB_SPEED
+	if not driving and state.water_at(position) - position.y > FLOAT: # nada
+		velocity = Vector3(velocity.x * 0.6, minf(velocity.y + SWIM_UP, 1.5), velocity.z * 0.6)
 	var falling := -velocity.y
 	var airborne := not is_on_floor()
 	move_and_slide()
@@ -182,6 +199,7 @@ func _physics_process(delta: float) -> void:
 
 ## Vuelve al campamento.
 func respawn() -> void:
+	aboard = null
 	if driving:
 		_leave_cab()
 	position = CAMP
@@ -190,6 +208,17 @@ func respawn() -> void:
 	pushing = false
 	digging = false
 	sunk = 0.0
+
+
+## Sube al barco y va con él, en at.
+func go_aboard(ship: Node3D, at: Vector3) -> void:
+	aboard = ship
+	seat = at
+	selected = ""
+	digging = false
+	sucking = false
+	rotation.y = 0.0
+	camera.rotation.x = -0.3
 
 
 ## Sube a la excavadora: a partir de aquí se mueve con ella.
@@ -353,7 +382,7 @@ func target() -> Interactable:
 
 
 func hands_busy() -> bool:
-	return pushing or driving or state.held_item != ""
+	return pushing or driving or aboard != null or state.held_item != ""
 
 
 func _use_tool() -> void:
@@ -367,7 +396,7 @@ func _use_tool() -> void:
 		if not blocked:
 			scooped.emit(cooldown)
 		return
-	if selected in ["vacuum", "auger"] and t.collision_layer == 2: # solo en la arena
+	if selected in ["vacuum", "auger", "hose"] and t.collision_layer == 2: # solo en la arena
 		cooldown = SUCK_SECONDS
 		blocked = not t.use_tool.call(ray.get_collision_point())
 		sucking = not blocked

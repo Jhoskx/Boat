@@ -40,6 +40,11 @@ func _process(delta: float) -> void:
 					hud.say("¡Algo del barco asoma en la arena!\n%s y pulsa E." % ("Bájate, acércate" if player.driving else "Acércate"), 6.0)
 				else:
 					add_crate(drop)
+	elif shown.size() > state.loose.size(): # lo que se llevó el mar
+		for node: Node3D in shown.keys():
+			if not state.loose.any(func(drop: Dictionary) -> bool: return is_same(shown[node], drop)):
+				shown.erase(node)
+				node.queue_free()
 	_beep(delta)
 	for node: Node3D in shown:
 		node.position.y = shown[node].pos.y + (0.0 if shown[node].hits > 0 else 0.1) # caen si se quedan sin arena debajo

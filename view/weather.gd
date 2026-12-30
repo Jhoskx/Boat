@@ -80,6 +80,7 @@ func _paint_sky() -> void:
 	sky.sky_top_color = top
 	sky.sky_horizon_color = horizon
 	sky.ground_horizon_color = horizon
+	sky.ground_bottom_color = horizon # el mar acaba antes que el horizonte: sin esto queda una raya oscura
 
 	# De noche, la misma luz hace de luna, por el lado contrario.
 	var angle := (state.day_time() - 0.25) * TAU

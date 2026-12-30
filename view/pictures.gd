@@ -5,6 +5,7 @@ const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
 const Player = preload("res://view/player.gd")
 const Placed = preload("res://view/placed.gd")
+const Canal = preload("res://view/canal.gd")
 const Pumps = preload("res://view/pumps.gd")
 const Barrow = preload("res://view/barrow.gd")
 const Excavator = preload("res://view/excavator.gd")
@@ -55,7 +56,7 @@ static func model(id: String) -> Node3D:
 			motor.visible = id == "motor"
 			Player.blade(made).scale.x = 1.0 if id == "shovel" else Player.WIDE
 			made.rotation = Vector3(0.9, 0.9, 0)
-		"vacuum", "turbo_vacuum", "cannon", "quaker", "auger":
+		"vacuum", "turbo_vacuum", "cannon", "quaker", "auger", "hose":
 			made.add_child(Player.build_tool(id))
 			made.rotation = Vector3(0.7, 0.9, 0)
 		"barrow":
@@ -96,6 +97,18 @@ static func model(id: String) -> Node3D:
 			Build.box(made, Vector3(0.36, 0.42, 0.18), Vector3(0, -0.2, 0.16), Color(0.95, 0.75, 0.15))
 		"pump_power":
 			made.add_child(Placed.model("ship_turbo", 0.9))
+		"dredge":
+			made.add_child(Canal.build_dredge())
+			made.rotation.y = 0.9
+		"blast_power": # tres cargas y el fogonazo
+			for x in [-0.7, 0.0, 0.7]:
+				var charge := Placed.model("charge", 1.0)
+				charge.position = Vector3(x, 0, absf(x))
+				made.add_child(charge)
+			Build.ball(made, 0.5, Vector3(0, 0.95, -0.1), Color(1.0, 0.7, 0.2))
+		"pipeline":
+			made.add_child(Pumps.build_outlet())
+			made.rotation.y = 0.9
 		"drone":
 			made.add_child(Pumps.build_drone())
 		"stage":

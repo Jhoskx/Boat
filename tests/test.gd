@@ -15,11 +15,15 @@ func check(ok: bool, what: String) -> void:
 
 func _init() -> void:
 	var only := OS.get_cmdline_user_args()
-	if ["reglas", "casco", "etapa2", "etapa3"].any(func(part: String) -> bool: return part in only):
+	if ["reglas", "casco", "canal", "etapa2", "etapa3", "etapa4"].any(func(part: String) -> bool: return part in only):
 		if "etapa2" in only:
 			_simulate_deck()
 		if "etapa3" in only:
 			_simulate_hull()
+		if "etapa4" in only:
+			_simulate_canal()
+		if "canal" in only:
+			_test_canal()
 		if "reglas" in only:
 			_test_rules()
 		if "casco" in only:
@@ -33,8 +37,10 @@ func _init() -> void:
 		return
 	_test_rules()
 	_test_stage_3()
+	_test_canal()
 	_simulate_deck()
 	_simulate_hull()
+	_simulate_canal()
 	for seed_ in 6:
 		_simulate(seed_)
 	quit(1 if failed else 0)
@@ -143,7 +149,7 @@ func _test_save() -> void:
 	var copy := GameState.new()
 	check(SaveFile.load_into(copy) == SaveFile.Result.OK and copy.to_dict() == s.to_dict(), "la partida cargada es igual a la guardada")
 
-	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {placed = [{pos = 3}]}, {stock = {prop = 1}}, {stock = "nada"}, {stage = 4}, {stage = 0}, {gates = [0]}, {hold_motors = ["x", "", "", ""]}, {hold_levers = []}, {wells = [{}]}]:
+	for change: Dictionary in [{version = 99}, {money = "mucho"}, {held_item = "nada"}, {sand = PackedByteArray()}, {sand = PackedByteArray([1, 2, 3])}, {loose = [{item = "sofa"}]}, {placed = [{pos = 3}]}, {stock = {prop = 1}}, {stock = "nada"}, {stage = 5}, {stage = 0}, {gates = [0]}, {hold_motors = ["x", "", "", ""]}, {hold_levers = []}, {wells = [{}]}]:
 		var data := s.to_dict()
 		data.merge(change, true)
 		var fresh := GameState.new()
@@ -204,7 +210,7 @@ func _test_save() -> void:
 	copy = GameState.new()
 	check(copy.from_dict(nine) and copy.stage == 1, "se convierte una partida de la versión 9")
 	copy = GameState.new()
-	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0, belt = 0, reflector = 0, pump = 0, turbo_pump = 0, ship_motor = 0, ship_turbo = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
+	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0, belt = 0, reflector = 0, pump = 0, turbo_pump = 0, ship_motor = 0, ship_turbo = 0, charge = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
 	copy = GameState.new()
 	check(copy.from_dict(seven) and copy.stock.panel == 3 and copy.levels.motor == 2 and not copy.levels.has("panel") and copy.placed[0].kind == "prop", "se convierte una partida de la versión 7: el panel fijo pasa a paneles sueltos")
 	copy = GameState.new()
@@ -1469,3 +1475,175 @@ func _simulate_hull() -> void:
 				s.placed.append({kind = next, pos = Vector3(site.x, 0, site.y), tall = 1.6, yaw = 0.0, broken = false, dry = false, wait = 1.0, fix = 0.0})
 	print("Etapa 3: %.0f t en %.0f min, la excavadora quitó el %.0f %%, hasta %.0f kg/s, %d cambios de sitio, %.0f min de atascos, $%.0f, luz $%.0f y %.0f min cortada, compras %s" % [s.removed / 1000, seconds / 60, 100.0 * mine / (s.removed - 500_000.0), peak, moves, stopped / 60, s.money, paid, cut / 60, bought])
 	check(s.stage_done() and seconds > 60 * 60 and seconds < 150 * 60, "la etapa 3 debe durar entre 60 y 150 minutos")
+
+
+## Acaba la etapa 3 con el casco despejado y pasa a la 4.
+func _at_canal() -> GameState:
+	var s := _at_hull()
+	_clear(s, Rect2(-18, -45, 36, 58), -17.0)
+	for i in 1500:
+		s.field.settle()
+	s.removed = 50_000_000.0
+	s.next_stage()
+	return s
+
+
+func _test_canal() -> void:
+	seed(4)
+	var s := _at_hull()
+	s.money = 10_000_000.0
+	for id in ["hose", "blast_power", "dredge", "pipeline"]:
+		check(not s.buy(id), "espera a la etapa 4: " + id)
+	s = _at_canal()
+	s.money = 10_000_000.0
+	check(s.stage == 4 and s.goal() == GameState.TOTAL_KG and not s.stage_done(), "la etapa 4 llega a los mil millones")
+	check(is_equal_approx(s.field.surface(Vector3(6, 0, -14)), -5.0) and s.field.surface(Vector3(14, 0, -16)) < -8.0 and absf(s.field.surface(Vector3(0, 0, -120))) < 0.01, "la cubierta y lo cavado siguen en su sitio, y el canal está sin tocar")
+	var sand := 0.0
+	for c in s.field.NX * s.field.NZ:
+		if s.field.CANAL.has_point(s.field.center_of(c)):
+			for y in s.field.NY:
+				if s.field.origin.y + y * s.field.cell >= s.field.CANAL_FLOOR:
+					sand += s.field.fill[c * s.field.NY + y] * s.field.kg_per_block
+	print("En el canal hay %.0f t hasta los 24 m; hacen falta 950.000, contando lo que cae de los lados" % (sand / 1000))
+	check(s.water_at(Vector3(0, -12, -100)) == s.WATER and s.water_at(Vector3(0, -12, -20)) == -INF and GameState.new().water_at(Vector3.ZERO) == -INF, "hay agua en el canal, no en las bodegas")
+
+	var far := Vector3(0, -0.1, -100)
+	var removed := s.removed
+	var money := s.money
+	check(s.spray(far, 1.0) == 0.0 and s.buy("hose") and s.spray(far, 1.0) == 0.0, "el cañón de agua necesita batería")
+	money = s.money
+	s.battery = 5000.0
+	check(absf(s.spray(far, 1.0) - 60_000.0) < 10.0 and absf(s.removed - removed - 60_000.0) < 10.0 and s.money == money and s.battery < 5000.0, "se lleva 60 t por segundo, que cuentan y no se venden")
+
+	check(s.buy_buildable("charge") and s.buy_buildable("charge") and s.fit("charge", far).is_empty(), "la carga pide un pozo")
+	var spots := [Vector3(-10, 0, -100), Vector3(-10, 0, -112)]
+	for spot: Vector3 in spots:
+		s.wells.append({pos = Vector3(spot.x, s.field.surface(spot), spot.z), depth = 6.0})
+		check(s.place("charge", s.wells[-1].pos, 0.0), "y ahí cabe")
+	s.take(s.placed[0])
+	check(s.stock.charge == 1 and s.wells.size() == 1 and s.place("charge", s.wells[0].pos, 0.0), "se puede recoger")
+	removed = s.removed
+	s._run_charges(100.0)
+	check(s.placed.size() == 2, "sin encenderla no explota")
+	s.light_fuse(s.placed[0])
+	s._run_charges(7.0)
+	check(s.placed.size() == 2 and s.booms.is_empty(), "da tiempo a alejarse")
+	s._run_charges(1.5)
+	check(s.placed.size() == 1 and s.booms.size() == 1 and absf(s.removed - removed - 2_000_000.0) < 100.0, "quita 2.000 t")
+	s._run_charges(0.5)
+	check(s.placed.is_empty() and s.booms.size() == 2, "y enciende la de al lado")
+
+	s = _at_canal()
+	s.money = 10_000_000.0
+	s.battery = 1_000_000.0
+	check(s.buy("dredge"), "se compra la draga")
+	s.dredge_pos.z = -190.0
+	var from := s.dredge_pos
+	_fill_canal(s)
+	s._run_dredge(1.0)
+	check(s.dredge_goal == GameState.NOWHERE and "espera" in s.dredge_trouble() and s.dredge_pos == from, "sin camino abierto no hace nada")
+	_clear(s, Rect2(-10, -196, 20, 14), -12.0)
+	removed = s.removed
+	money = s.money
+	for i in 5:
+		s._run_dredge(1.0)
+	check(s.removed - removed > 100_000.0 and s.money > money + 5000.0 and s.dredge_trouble() == "", "donde se ha bajado la arena, la saca y la vende")
+	check(s.stat("pipeline") == 0.0 and s.pump_rate("pump") == 1000.0 and s.buy("pipeline") and s.pump_rate("pump") == 2000.0, "la tubería dobla las bombas")
+	money = s.money
+	s._pump_out(Vector3(0, -1, -80), 2000.0, 0.0, 1.0 / s.pipe_share())
+	check(absf(s.money - money - 62.5) < 0.5, "y se cobra lo mismo que sin ella")
+
+	var copy := GameState.new()
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.stage == 4 and copy.dredge_pos == s.dredge_pos and copy.field.fill == s.field.fill, "se guarda")
+	check(not s.sail(), "la última pared espera a la meta")
+	s.removed = GameState.TOTAL_KG
+	s.placed.append({kind = "lamp", pos = Vector3(6, -5, -30), tall = 0.8, yaw = 0.0})
+	check(s.can_sail() and not s.can_advance() and s.sail() and not s.sail() and s.placed.is_empty() and s.stock.lamp == 1, "y entonces entra el mar, y lo del barco se recoge")
+	check(s.field.surface(Vector3(0, 0, -120)) <= -23.0 and s.water_at(Vector3(0, -1, -20)) == s.SEA, "el canal queda abierto e inundado")
+	var old := GameState.new().to_dict()
+	old.version = 23
+	for id in ["hose", "blast_power", "dredge", "pipeline"]:
+		old.levels.erase(id)
+	old.stock.erase("charge")
+	old.erase("dredge_pos")
+	old.erase("sailed")
+	check(GameState.new().from_dict(old), "se convierte una partida de la versión 23")
+
+
+## Todo el canal hasta arriba, sin la rampa que deja el casco.
+func _fill_canal(s: GameState) -> void:
+	for c in s.field.NX * s.field.NZ:
+		if s.field.CANAL.has_point(s.field.center_of(c)):
+			for y in s.field.GROUND:
+				s.field.fill[c * s.field.NY + y] = 1.0 if y >= s.field.solid[c] else 0.0
+	s.field.replace(s.field.fill)
+
+
+## La etapa 4 con lo que se tiene al llegar: el jugador alterna cargas y cañón de agua, y mueve las bombas.
+func _simulate_canal() -> void:
+	seed(12)
+	var s := _at_canal()
+	s.money = 300_000.0
+	s.levels.merge({grid = 1, pump_power = 2, auger = 2, excavator = 6}, true)
+	for i in 7:
+		s.placed.append({kind = "pump" if i < 4 else "turbo_pump", pos = Vector3(-12 + i % 3 * 12, 0, -46 - i / 3 * 14), tall = 1.6, yaw = 0.0, broken = false, dry = false, wait = 1.0, fix = 0.0})
+	var seconds := 0.0
+	var busy := 0.0
+	var got := {pumps = 0.0, dredge = 0.0, hose = 0.0, charges = 0.0}
+	var bought := []
+	var blasts := 0
+	var idle := 0.0
+	while not s.stage_done() and seconds < 4.0 * 3600:
+		seconds += 1.0
+		s.time += 1.0
+		s._run_grid(1.0)
+		var before := s.removed
+		s._run_pumps(1.0)
+		got.pumps += s.removed - before
+		before = s.removed
+		s._run_dredge(1.0)
+		got.dredge += s.removed - before
+		idle += 1.0 if s.has("dredge") and s.dredge_goal == GameState.NOWHERE else 0.0
+		busy -= 1.0
+		for thing in s.placed:
+			if thing.kind in GameState.PUMPS and (thing.broken or thing.dry) and randf() < 0.02:
+				s.unclog(thing)
+				if thing.dry:
+					thing.pos = _high_spot(s)
+					thing.dry = false
+		if busy <= 0.0:
+			var spot := _high_spot(s)
+			before = s.removed
+			if s.money > s.buildable_cost("charge") and randf() < 0.3 and s.buy_buildable("charge"): # perforar, ponerla y alejarse
+				s.stock.charge -= 1
+				s._take_quietly(spot - Vector3(0, 5, 0), s.stat("blast_power"))
+				s.field.shake(spot, s.BLAST_REACH)
+				got.charges += s.removed - before
+				blasts += 1
+				busy = 30.0
+			elif s.has("hose"): # apuntar y moverse se lleva un tercio del tiempo
+				s.spray(spot, 0.65)
+				got.hose += s.removed - before
+		s.field.settle()
+		s.field.settle()
+		if int(seconds) % 5 == 0:
+			for id: String in ["hose", "dredge", "pipeline", "blast_power"]:
+				if s.can_buy(id) and s.cost(id) == ["hose", "dredge", "pipeline", "blast_power"].filter(func(other: String) -> bool: return s.levels[other] < GameState.UPGRADES[other].max).map(func(other: String) -> float: return s.cost(other)).min():
+					s.buy(id)
+					bought.append("%s %d" % [id, seconds / 60])
+		if fmod(seconds, 900.0) == 0.0:
+			print("  %d min: %.0f t, $%.0f, tarda %d s" % [seconds / 60, s.removed / 1000, s.money, Time.get_ticks_msec() / 1000])
+	var all: float = got.values().reduce(func(sum: float, kg: float) -> float: return sum + kg)
+	print("Etapa 4: %.0f t en %.0f min; %s; %d cargas, la draga esperó %.0f min, $%.0f, compras %s" % [s.removed / 1000, seconds / 60, got.keys().map(func(id: String) -> String: return "%s %.0f %%" % [id, 100.0 * got[id] / all]), blasts, idle / 60, s.money, bought])
+	check(s.stage_done() and seconds > 60 * 60 and seconds < 150 * 60, "la etapa 4 debe durar entre 60 y 150 minutos")
+
+
+## Lo más alto del canal entre unos cuantos sitios al azar.
+func _high_spot(s: GameState) -> Vector3:
+	var best := Vector3(0, -99, 0)
+	for i in 40:
+		var at := Vector3(randf_range(-22, 22), 0, randf_range(-206, -42))
+		at.y = s.field.surface(at) - 0.1
+		if at.y > best.y:
+			best = at
+	return best

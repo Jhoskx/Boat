@@ -2,7 +2,7 @@
 
 Este archivo orienta a Claude Code (claude.ai/code) cuando trabaja con el código de este repositorio.
 
-"El barco atascado": juego incremental en primera persona (Godot 4.8, GDScript, renderizador GL Compatibility). El jugador desentierra un carguero cubierto por mil millones de kilos de arena y le abre camino hasta el mar. Es un prototipo: las etapas 1 a 3 de 4 se juegan enteras; la idea completa está en `MEMORY.md`. Los textos del juego y los comentarios van en español; los identificadores, en inglés.
+"El barco atascado": juego incremental en primera persona (Godot 4.8, GDScript, renderizador GL Compatibility). El jugador desentierra un carguero cubierto por mil millones de kilos de arena y le abre camino hasta el mar. Es un prototipo: las 4 etapas se juegan enteras, hasta el final; la idea completa está en `MEMORY.md`. Los textos del juego y los comentarios van en español; los identificadores, en inglés.
 
 ## Memoria
 - Al empezar, lee `MEMORY.md` para conocer el estado del proyecto y las decisiones
@@ -20,13 +20,14 @@ dejarlo en la memoria./
 godot --path .                                # jugar
 godot --headless --path . -s tests/test.gd      # pruebas de las reglas (sale con 1 si algo falla)
 godot --headless --path . -s tests/test.gd -- 3 # solo la simulación número 3
-godot --headless --path . -s tests/test.gd -- reglas # solo una parte: reglas, casco (reglas de la etapa 3), etapa2 o etapa3 (simulaciones)
+godot --headless --path . -s tests/test.gd -- reglas # solo una parte: reglas, casco (reglas de la etapa 3), canal (reglas de la 4), etapa2, etapa3 o etapa4 (simulaciones)
 godot --headless --path . -s tests/test_hull.gd # juega lo propio de la etapa 3 (unos 30 s)
+godot --headless --path . -s tests/test_canal.gd # juega la etapa 4 y el final; con -- herramientas o -- final, solo una mitad (25 s cada una)
 godot --headless --path . -s tests/test_main.gd # juega la etapa 1 y pasa a la 2 con entradas simuladas (unos 65 s)
 godot --path . -s /ruta/a/script.gd           # ejecutar un script SceneTree contra el proyecto
 ```
 
-Las pruebas son scripts sin framework: no se puede lanzar una suelta. Pasa las tres después de cualquier cambio; sus partes y las simulaciones 0 a 5 se pueden lanzar a la vez. `test_main.gd` encuentra los objetos por el tamaño de su colisión, así que si cambias un tamaño, actualiza sus constantes. Para revisar el aspecto, usa un script `extends SceneTree` temporal, fuera del repositorio, que cambie las rutas de guardado, instancie `main.tscn` y guarde capturas (necesita pantalla, sin `--headless`).
+Las pruebas son scripts sin framework: no se puede lanzar una suelta. Pasa las cuatro después de cualquier cambio; sus partes y las simulaciones 0 a 5 se pueden lanzar a la vez. `test_main.gd` encuentra los objetos por el tamaño de su colisión, así que si cambias un tamaño, actualiza sus constantes. Para revisar el aspecto, usa un script `extends SceneTree` temporal, fuera del repositorio, que cambie las rutas de guardado, instancie `main.tscn` y guarde capturas (necesita pantalla, sin `--headless`).
 
 ## Regla de diseño: la automatización se gana
 
@@ -55,6 +56,7 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `deck.gd`: escotillas y grúa de la cubierta.
   - `hull.gd`: compuertas, escaleras de las bodegas, motor del barco, tomas de las bombas y la chimenea por donde sale la arena.
   - `pumps.gd`: los pozos, los tubos de las bombas de arena y el dron.
+  - `canal.gd`: el mar y el agua del canal, el chorro, las explosiones, la draga, el detonador y el final.
   - `inventory.gd`: la barra de inventario.
   - `pictures.gd`: imágenes de la tienda y del inventario: fotos de los propios modelos, encuadradas solas.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
@@ -91,7 +93,7 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 ### Arena y ciclo de juego
 
-`SandField` es una rejilla 3D de 128 × 112 × 32 bloques (`fill`, de 0 a 1). `GRIDS` da su tamaño en cada etapa: en la 1, bloques de 0,25 m sobre 32 × 28 m y hasta 4,5 m bajo el suelo; en la 2, de 0,5 m sobre 64 × 56 m y hasta 9 m; en la 3, de 1 m sobre 128 × 112 m y hasta 18 m. Usa `field.cell` y `field.origin`, nunca medidas fijas. `solid` marca el barco. Se puede cavar en cualquier sitio y hacer túneles. Cavar es lo único que quita arena: todo lo demás la cambia de sitio sin perder kilos, y las pruebas lo comprueban.
+`SandField` es una rejilla 3D de 128 × 112 × 32 bloques (`fill`, de 0 a 1). `GRIDS` da su tamaño en cada etapa: en la 1, bloques de 0,25 m sobre 32 × 28 m y hasta 4,5 m bajo el suelo; en la 2, de 0,5 m sobre 64 × 56 m y hasta 9 m; en la 3, de 1 m sobre 128 × 112 m y hasta 18 m; en la 4, de 2 m sobre 256 × 224 m y hasta 36 m. Usa `field.cell` y `field.origin`, nunca medidas fijas. `solid` marca el barco. Se puede cavar en cualquier sitio y hacer túneles. Cavar es lo único que quita arena: todo lo demás la cambia de sitio sin perder kilos, y las pruebas lo comprueban.
 
 - **Avalanchas (`_settle_tops`)**: una cuesta aguanta hasta `DRY_HOLD` (38°) y, si empieza a caer, no para hasta `DRY_REST` (34°); mojada aguanta mucho más. Solo recorre los bloques de `awake`.
 - **Derrumbes (`_settle_roofs`)**: `roofs` guarda los bloques con hueco debajo. Un techo necesita apoyo en dos lados opuestos, como un arco, a una distancia que crece con su grosor y con la humedad (`_roof_reach`). Si no lo tiene, cruje unos segundos y cae.
@@ -103,7 +105,7 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 `view/sand.gd` dibuja por trozos de 16 bloques, en hilos aparte: `_mesh()` trabaja con una copia y no puede tocar el modelo. Solo rehace los trozos de `dirty`, así que un cambio en la arena debe pasar por `_touch()` o `replace()`.
 
-Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1, la cubierta con sus cuestas en la 2 y el casco con las suyas en la 3; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
+Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1, la cubierta con sus cuestas en la 2 el casco con las suyas en la 3 y el canal (`CANAL`) en la 4; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
 
 Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y le cabe, y si no, a la bolsa de la aspiradora (`store_for()`); se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel`.
 
@@ -180,6 +182,19 @@ El orden de la economía es del usuario: primero lo manual (pala, aspiradora), d
 
 `_simulate_hull()` exige que la etapa 3 dure entre 60 y 150 minutos.
 
+### Canal y final (etapa 4)
+
+El jugador no debe limitarse a esperar: más de la mitad de la arena sale de lo que hace él.
+
+- **Agua:** `water_at()` da su altura: `WATER` en el fondo del canal y `SEA` cuando entra el mar. No se simulan corrientes. El jugador flota.
+- **Cargas (`charge`):** van sobre un pozo (`ON_WELL`); se encienden (`light_fuse()`) y `_run_charges()` las explota, sacude la arena y enciende las de al lado. Si alcanzan al jugador, cuesta un rescate.
+- **Cañón de agua (`hose`, `spray()`):** quita arena de lejos. Ni él ni las cargas venden lo que quitan.
+- **Draga (`_run_dredge()`):** es automática, pero solo saca lo que esté a menos de `DREDGE_TALL` sobre el agua: el resto lo tiene que bajar el jugador.
+- **Tubería (`pipeline`):** multiplica las bombas; lo de más va al mar y no se vende (`pipe_share()`).
+- **Final:** con la meta cumplida, el detonador del campamento llama a `sail()`: `wash()` vacía el canal y lo que quedaba en él vuelve al jugador. `canal.gd` sube el agua y mueve a la vez `ship`, `deck` y `hull`; por eso lo del barco debe colgar de esas tres vistas. `sailed` se guarda; el viaje, no: al cargar, el barco vuelve a flotar en su sitio.
+
+`_simulate_canal()` exige que la etapa 4 dure entre 60 y 150 minutos.
+
 ### Guardado
 
 Se guarda cada 10 s, al salir o volver a la pantalla principal desde la pausa y al cerrar la ventana. Un dato nuevo que deba conservarse se añade a `SAVED` en `game_state.gd`; si cambia el formato, sube `SAVE_VERSION` y convierte las partidas viejas en `_upgraded()`, porque hoy rechaza cualquier otra versión. Una partida ilegible se aparta como `.danada`, y una de un formato viejo, como `.anterior`.
@@ -194,4 +209,4 @@ Las claves de `ITEMS` y `UPGRADES` (`"sofa"`, `"shovel"`) son identificadores qu
 
 ### Coordenadas
 
-1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar está al fondo, en −Z, y el kiosko detrás, en `z = 20`. La arena que se puede cavar ocupa x de −16 a 16 y z de −14 a 14 (en la etapa 2, x de −32 a 32 y z de −42 a 14; en la 3, x de −64 a 64 y z de −98 a 14); fuera, el suelo es fijo. Está en la capa de colisión 2, para que la carretilla no la tome por una pared. Los puntales están en la 3: se pueden apuntar, pero no cierran el paso.
+1 unidad = 1 m. El mástil está en el origen y la duna lo rodea, con un radio de 8 m. El jugador empieza en +Z mirando hacia −Z; el mar empieza en `z = −230` (`SHORE`), y el kiosko detrás, en `z = 20`. La arena que se puede cavar ocupa x de −16 a 16 y z de −14 a 14 (en la etapa 2, x de −32 a 32 y z de −42 a 14; en la 3, x de −64 a 64 y z de −98 a 14; en la 4, x de −128 a 128 y z de −210 a 14); fuera, el suelo es fijo. Está en la capa de colisión 2, para que la carretilla no la tome por una pared. Los puntales están en la 3: se pueden apuntar, pero no cierran el paso.

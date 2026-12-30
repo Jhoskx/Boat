@@ -16,6 +16,8 @@ func _init() -> void:
 	sounds.coin = _sound(0.3, func(t: float) -> float: return sin(t * (5500 if t < 0.08 else 8300)) * exp(-t * 9) * 0.25)
 	sounds.creak = _sound(0.8, _rough(0.08, func(t: float) -> float: return sin(t / 0.8 * PI) * (0.6 + 0.4 * sin(t * 45)) * 1.0))
 	sounds.collapse = _sound(1.4, _rough(0.06, func(t: float) -> float: return 3.0 * sin(minf(t * 6, 1.0) * PI / 2) * exp(-t * 2.5)))
+	sounds.boom = _sound(2.0, _rough(0.04, func(t: float) -> float: return 6.0 * minf(t * 80, 1.0) * exp(-t * 2.8)))
+	sounds.horn = _sound(3.0, func(t: float) -> float: return (sin(t * 580) + sin(t * 730) * 0.8 + sin(t * 1160) * 0.3) * minf(t * 6, 1.0) * minf((3.0 - t) * 3, 1.0) * 0.28)
 	dust.emitting = false
 	dust.one_shot = true
 	dust.amount = 60

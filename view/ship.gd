@@ -28,9 +28,11 @@ func _ready() -> void:
 
 ## El casco como lo cuenta SandField: suelo, costados con el hueco de cada compuerta y mamparos entre bodegas.
 func _build_hull() -> void:
+	if state.stage >= 4:
+		_build_belts()
 	var deck := SandField.DECK
 	var floor_ := SandField.HOLD_FLOOR
-	_wall(deck, state.field.origin.y, floor_)
+	_wall(deck, state.field.origin.y if state.stage == 3 else SandField.KEEL, floor_)
 	_wall(Rect2(5, deck.position.y, 2, deck.size.y), floor_, SandField.DECK_Y)
 	var z := deck.end.y
 	for i in SandField.HOLDS.size():
@@ -42,6 +44,20 @@ func _build_hull() -> void:
 		z = hold.position.y
 	_wall(Rect2(-5, deck.position.y, 10, z - deck.position.y), floor_, SandField.DECK_Y)
 	_wall(Rect2(-7, deck.position.y, 2, SandField.GATES[-1].position.y - deck.position.y), floor_, SandField.DECK_Y)
+
+
+## Con bloques de 2 m, la arena se queda a 1 m del casco: estos refuerzos llenan el hueco, menos en las compuertas y el motor.
+func _build_belts() -> void:
+	var deck := SandField.DECK
+	var engine := Rect2(7, GameState.ENGINE.z - 1.6, 1, 3.2)
+	for side: Array in [[7.0, [engine], GameState.ENGINE.y], [-8.0, SandField.GATES, SandField.HOLD_FLOOR]]:
+		var z := deck.end.y
+		for gap: Rect2 in side[1]:
+			_wall(Rect2(side[0], gap.end.y, 1, z - gap.end.y), SandField.KEEL, SandField.DECK_Y)
+			_wall(Rect2(side[0], gap.position.y, 1, gap.size.y), SandField.KEEL, side[2])
+			_wall(Rect2(side[0], gap.position.y, 1, gap.size.y), SandField.DECK_Y - 0.5, SandField.DECK_Y)
+			z = gap.position.y
+		_wall(Rect2(side[0], deck.position.y, 1, z - deck.position.y), SandField.KEEL, SandField.DECK_Y)
 
 
 func _wall(area: Rect2, bottom: float, top: float) -> void:

@@ -60,12 +60,14 @@ Cada herramienta debe resolver un problema distinto: una que solo sea «la pala,
 - [x] Dron reparador: desatasca las bombas y despeja la cinta
 - [x] Aspiradora industrial, cañón de aire y martillo sísmico
 - [ ] Jugarla a mano: ¿dura demasiado?, ¿se atascan mucho las bombas?
-- [ ] Más ideas, si hace falta: horno de vidrio, tornillo elevador, sala de control, separador de metales, globo de carga
+- [ ] Más ideas, si hace falta: tornillo elevador, sala de control, separador de metales, globo de carga
 
 ## Etapa 4: el camino al mar (950.000 toneladas)
 
-- [ ] Máquinas absurdas
-- [ ] Romper la última pared, que entre el mar y que el barco flote
+- [x] El terreno crece a 256 × 224 m, con un canal de 48 m de ancho y 24 de hondo hasta la última pared, y agua en el fondo
+- [x] Cargas explosivas sobre un hoyo de la barrena, cañón de agua, draga y tubería al mar
+- [x] Romper la última pared, que entre el mar, que el barco flote y navegar hasta mar abierto
+- [ ] Jugarla a mano: ¿cansa poner tantas cargas?, ¿se oye y se ve bien el final?
 
 ## Demo
 
