@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Interfaz: datos de la partida, ayuda y mensajes.
 
 const GameState = preload("res://model/game_state.gd")
+const Placed = preload("res://view/placed.gd")
 const Player = preload("res://view/player.gd")
 const WEATHER := {
 	clear = "",
@@ -113,9 +114,10 @@ func _prompt_text() -> String:
 
 
 func _place_text() -> String:
-	var thing: String = GameState.BUILDABLES[player.selected].name.to_lower()
+	var thing: String = GameState.BUILDABLES[player.selected].name
+	thing = thing[0].to_lower() + thing.substr(1) # sin tocar las siglas
 	if player.placement():
-		return "Clic: poner %s    %d: volver a la pala" % [thing, player.carried().find(player.selected) + 1]
+		return "Clic: poner %s%s    %d: volver a la pala" % [thing, "    R: girar" if player.selected in Placed.TURNS else "", player.carried().find(player.selected) + 1]
 	if player.selected == "belt":
 		return "Apunta al suelo cerca de la punta de la cinta" if state.belt() else "La cinta sale de la izquierda del kiosko: apunta cerca de ahí"
 	return "Aquí no cabe: el puntal va dentro de un túnel" if player.selected == "prop" else "Aquí no cabe: %s" % thing

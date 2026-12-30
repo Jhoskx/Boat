@@ -716,6 +716,9 @@ func _test_lines() -> void:
 	check(s.place("reflector", Vector3(6, 0.3, 11), 1.0) and s.lit(s.placed[-1]) and s.using() == 65.0, "el reflector se enciende solo y gasta")
 	s.time += GameState.DAY_SECONDS / 2
 	check(not s.dark() and not s.lit(s.placed[-1]) and s.using() == 0.0, "y de día se apaga")
+	s.placed[-1].tall = 5.0
+	var tall := GameState.new()
+	check(tall.from_dict(s.to_dict().duplicate(true)) and tall.placed[-1].tall == 2.2, "los reflectores altos de antes se bajan")
 	var old19 := s.to_dict().duplicate(true)
 	old19.version = 19
 	old19.placed = []

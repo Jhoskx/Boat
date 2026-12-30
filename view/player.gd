@@ -24,6 +24,7 @@ const CAB_TALL := 2.75 # subido a la excavadora
 const CAB_RADIUS := 1.15
 const CAB_REACH := 8.5
 const VACUUM_REACH := 9.0 # para sacar arena sin meterse debajo
+const TURN := PI / 4 # lo que gira cada pulsación de R
 const SUCK_SECONDS := 0.1 # entre tirones de la aspiradora
 
 signal buried
@@ -45,6 +46,7 @@ var shake := 0.0
 var sunk := 0.0 # segundos con la cabeza bajo la arena
 var last_step := CAMP
 var swing: Tween
+var turn := 0.0 # lo que se ha girado con R lo que se va a poner
 var detecting := false # detector encendido, con T
 var selected := "" # lo elegido en el inventario; vacío es la pala, y vacuum, la aspiradora
 var motor: MeshInstance3D
@@ -233,6 +235,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			state.toggle_tarp(ray.get_collision_point())
 		elif event.physical_keycode >= KEY_1 and event.physical_keycode < KEY_1 + carried().size():
 			select(carried()[event.physical_keycode - KEY_1])
+		elif event.physical_keycode == KEY_R:
+			_turn()
 		elif event.physical_keycode == KEY_T and state.levels.detector > 0:
 			detecting = not detecting
 
@@ -253,6 +257,7 @@ func select(kind: String) -> void:
 	if driving:
 		return
 	selected = "" if kind == selected else kind
+	turn = 0.0
 	digging = false
 
 
@@ -263,6 +268,7 @@ func _scroll(way: int) -> void:
 	var kinds := carried()
 	var i := posmod(kinds.find(selected) + 1 + way, kinds.size() + 1)
 	selected = "" if i == 0 else kinds[i - 1]
+	turn = 0.0
 	digging = false
 
 
@@ -286,10 +292,20 @@ func placement() -> Dictionary:
 	return state.fit(selected, point)
 
 
+## Gira lo que se va a poner o, si no hay nada elegido, lo ya puesto que señala.
+func _turn() -> void:
+	if can_aim_placement():
+		turn = wrapf(turn + TURN, 0.0, TAU)
+	elif target() and target().has_meta("thing") and not hands_busy():
+		state.touch()
+		var thing: Dictionary = target().get_meta("thing")
+		thing.yaw = wrapf(thing.yaw + TURN, 0.0, TAU)
+
+
 func _place() -> void:
 	if placement():
 		state.touch()
-		state.place(selected, _place_point(), rotation.y)
+		state.place(selected, _place_point(), rotation.y + turn)
 		if state.stock[selected] == 0:
 			selected = ""
 

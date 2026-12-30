@@ -85,7 +85,7 @@ const BUILDABLES := {
 	panel = {name = "Panel solar", many = "Paneles", cost = 6.0, growth = 1.5, watts = 60.0, tall = 0.9},
 	turbine = {name = "Molino de viento", many = "Molinos", cost = 18.0, growth = 1.5, watts = 90.0, tall = 3.0},
 	lamp = {name = "Lámpara", many = "Lámparas", cost = 2.0, growth = 1.0, watts = 0.0, tall = 0.8, uses = 5.0},
-	reflector = {name = "Reflector LED", many = "Reflectores LED", cost = 15.0, growth = 1.0, watts = 0.0, tall = 5.0, uses = 60.0},
+	reflector = {name = "Reflector LED", many = "Reflectores LED", cost = 15.0, growth = 1.0, watts = 0.0, tall = 2.2, uses = 60.0},
 	vibrator = {name = "Vibrador", many = "Vibradores", cost = 10.0, growth = 1.5, watts = 0.0, tall = 1.1, uses = 120.0},
 	belt = {name = "Tramo de cinta", many = "Tramos de cinta", cost = 25.0, growth = 1.12, watts = 0.0, tall = 0.9, uses = 25.0},
 }
@@ -235,6 +235,9 @@ func from_dict(data: Dictionary) -> bool:
 			get(key).assign(data[key])
 		else:
 			set(key, data[key])
+	for thing in placed:
+		if thing.kind == "reflector": # los primeros medían 5 m y no se veía el panel
+			thing.tall = BUILDABLES.reflector.tall
 	_set_posts()
 	return true
 

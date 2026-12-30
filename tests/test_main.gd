@@ -256,6 +256,7 @@ func check_next_stage() -> void:
 	await press(KEY_ESCAPE)
 	await check_belt()
 	await check_deck()
+	await check_turn()
 	await check_excavator()
 
 
@@ -293,6 +294,28 @@ func check_belt() -> void:
 	await wait(0.1)
 	check(state.belt().size() == 1 and state.stock.belt == 1, "E en un tramo recoge el último")
 	state.take_belt()
+
+
+func check_turn() -> void:
+	var state = main.state
+	var player = main.player
+	state.stock.reflector = 1
+	player.select("reflector")
+	await look(Vector3(10, 0, 12), Vector3(0, 0, 3.5))
+	check("R: girar" in main.hud.prompt.text, "al poner un reflector se avisa de que gira")
+	await press(KEY_R)
+	await press(KEY_R)
+	check(is_equal_approx(wrapf(main.placed.ghost.rotation.y - player.rotation.y, 0.0, TAU), PI / 2), "R gira la silueta")
+	await click()
+	await wait(0.1)
+	var thing: Dictionary = state.placed[-1]
+	check(thing.kind == "reflector" and is_equal_approx(wrapf(thing.yaw - player.rotation.y, 0.0, TAU), PI / 2), "y queda puesto así")
+	await look(thing.pos + Vector3(0, 1, 0), Vector3(0, 0, 2.5))
+	var yaw: float = thing.yaw
+	await press(KEY_R)
+	check(is_equal_approx(wrapf(thing.yaw - yaw, 0.0, TAU), PI / 4) and is_equal_approx(wrapf(main.placed.get_child(-1).rotation.y - thing.yaw, -PI, PI), 0.0), "R también gira lo ya puesto")
+	state.take(thing)
+	state.stock.reflector = 0
 
 
 func check_deck() -> void:

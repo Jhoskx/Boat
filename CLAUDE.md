@@ -129,7 +129,7 @@ El usuario pidió **azar de verdad, sin patrón que se pueda prevenir**, con des
 
 ### Energía y cosas que se colocan
 
-`BUILDABLES` son las que se compran por unidades y se ponen donde se quiera (E las recoge): puntales bajo un techo de arena, paneles y molinos al aire libre, y lámparas y vibradores en los dos sitios. `stock` son las que lleva el jugador y `placed`, las puestas. `fit()` decide si caben. El jugador las elige en el inventario (`inventory.gd`, con números o la rueda) y las pone con clic. La barra empieza vacía y solo muestra lo que lleva; sin nada elegido, usa la pala.
+`BUILDABLES` son las que se compran por unidades y se ponen donde se quiera (E las recoge): puntales bajo un techo de arena, paneles y molinos al aire libre, y lámparas y vibradores en los dos sitios. `stock` son las que lleva el jugador y `placed`, las puestas. `fit()` decide si caben. El jugador las elige en el inventario (`inventory.gd`, con números o la rueda) y las pone con clic; R gira 45° las que tienen un frente (`Placed.TURNS`), antes o después de ponerlas. La barra empieza vacía y solo muestra lo que lleva; sin nada elegido, usa la pala.
 
 Para añadir una: `BUILDABLES`, `stock` (con su conversión de partidas), su modelo en `placed.gd`, y `CATEGORIES` y `ABOUT` en `shop.gd`.
 

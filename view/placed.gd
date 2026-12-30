@@ -7,6 +7,7 @@ const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
 const Conveyor = preload("res://view/conveyor.gd")
 const Player = preload("res://view/player.gd")
+const TURNS := ["panel", "turbine", "reflector"] # los que tienen un frente
 const WOOD := Color(0.6, 0.42, 0.24)
 const STEEL := Color(0.55, 0.58, 0.62)
 
@@ -47,6 +48,7 @@ func _process(delta: float) -> void:
 	for i in get_child_count():
 		var body := get_child(i)
 		body.position.y = things[i].pos.y + things[i].tall / 2 # caen si se cava debajo
+		body.rotation.y = things[i].yaw
 		var made: Node3D = body.get_meta("model")
 		if made.has_meta("blades"):
 			made.get_meta("blades").rotation.z += delta * state.wind() * 9.0
@@ -77,6 +79,8 @@ func _build(thing: Dictionary) -> void:
 	var made := model(thing.kind, tall)
 	body.add_child(made)
 	body.set_meta("model", made)
+	if thing.kind in TURNS:
+		body.set_meta("thing", thing)
 
 
 ## Silueta de lo elegido en el inventario, donde quedaría: verde si cabe y roja si no.
@@ -98,11 +102,15 @@ func _show_ghost() -> void:
 		for mesh: MeshInstance3D in ghost.find_children("*", "MeshInstance3D", true, false):
 			mesh.material_override = ghost_material
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if kind == "reflector":
+			_add_arrow(ghost, tall)
 		player.add_sibling(ghost)
 	ghost.visible = player.can_aim_placement()
 	ghost_material.albedo_color = Color(0.3, 1.0, 0.45, 0.45) if spot else Color(1.0, 0.3, 0.2, 0.4)
 	ghost.position = (spot.pos if spot else player.ray.get_collision_point()) + Vector3(0, tall / 2, 0)
-	ghost.rotation = Vector3(0, player.rotation.y, 0)
+	ghost.rotation = Vector3(0, player.rotation.y + player.turn, 0)
+	if kind == "reflector": # de noche, la propia silueta enseña lo que alumbraría
+		ghost.get_meta("light").visible = state.dark() and not spot.is_empty()
 	if kind == "belt":
 		var end: Vector3 = state.belt_points()[-1]
 		var top := ghost.position + Vector3(0, tall / 2, 0)
@@ -111,6 +119,22 @@ func _show_ghost() -> void:
 			Conveyor.stretch(ghost, top.distance_to(end) if spot else 1.0)
 			if not spot:
 				ghost.position = top
+
+
+## Flecha en el suelo hacia donde alumbrará.
+func _add_arrow(to: Node3D, tall: float) -> void:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(1.0, 0.75, 0.15)
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.no_depth_test = true # se ve aunque el suelo suba
+	var point := PrismMesh.new()
+	point.size = Vector3(1.1, 1.0, 0.05)
+	var tip := Build.mesh(to, point, Vector3(0, 0.15 - tall / 2, -3.3), Color.WHITE, false)
+	tip.rotation.x = -PI / 2
+	var line := Build.box(to, Vector3(0.35, 0.05, 2.4), Vector3(0, 0.15 - tall / 2, -1.6), Color.WHITE, false)
+	for part: MeshInstance3D in [tip, line]:
+		part.material_override = paint
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func model(kind: String, tall: float) -> Node3D:
@@ -171,7 +195,7 @@ static func model(kind: String, tall: float) -> Node3D:
 			Build.box(made, Vector3(0.12, tall, 0.12), Vector3.ZERO, STEEL.darkened(0.2))
 			var head := Node3D.new()
 			head.position.y = tall / 2
-			head.rotation.x = -0.5
+			head.rotation.x = -0.22
 			made.add_child(head)
 			Build.box(head, Vector3(1.8, 0.8, 0.16), Vector3.ZERO, STEEL.darkened(0.5))
 			var leds := Build.box(head, Vector3(1.66, 0.66, 0.04), Vector3(0, 0, -0.09), white, false)
@@ -208,4 +232,6 @@ func _prompt(thing: Dictionary) -> String:
 		text += "" if state.battery > 0.0 else "    Sin batería"
 	elif thing.kind != "prop":
 		text = "Tapado por la arena    " + text if state.buried(thing) else "%d W ahora    " % state.watts(thing) + text
+	if thing.kind in TURNS:
+		text += "    R: girar"
 	return text
