@@ -82,6 +82,9 @@ func _process(_delta: float) -> void:
 		power.text += "\nT: detector  " + ("■".repeat(bars) + "□".repeat(8 - bars) if player.detecting else "apagado")
 	if state.double_sales > 0:
 		power.text += "\nArena al doble: quedan %d ventas" % state.double_sales
+	if state.belt_kg > 0.0:
+		var trouble := state.belt_trouble()
+		power.text += "\nCinta: quedan %s%s" % [weight(state.belt_kg), "    ¡Parada! " + trouble if trouble else ""]
 	power.text = power.text.strip_edges()
 	goal.text = "ETAPA %d: %s\n%s de %s\n\nPara llegar al mar faltan\n%s" % [
 		state.stage, GameState.STAGES[state.stage - 1].name.to_upper(),
@@ -113,6 +116,8 @@ func _place_text() -> String:
 	var thing: String = GameState.BUILDABLES[player.selected].name.to_lower()
 	if player.placement():
 		return "Clic: poner %s    %d: volver a la pala" % [thing, player.carried().find(player.selected) + 1]
+	if player.selected == "belt":
+		return "Apunta al suelo cerca de la punta de la cinta" if state.belt() else "La cinta sale de la izquierda del kiosko: apunta cerca de ahí"
 	return "Aquí no cabe: el puntal va dentro de un túnel" if player.selected == "prop" else "Aquí no cabe: %s" % thing
 
 

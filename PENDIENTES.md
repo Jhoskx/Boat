@@ -26,7 +26,7 @@ Regla: **al principio nada avanza solo; la automatización se gana y gasta energ
 - [x] Aspiradora con bolsa incluida, para cavar y vender sin la carretilla: llega a 9 m y se atasca con la arena mojada
 - [ ] Decidir para qué sirven las piezas: compraban el carro, que ya no existe, y ahora no se puede desmontar nada
 - [x] Lo que se genera y se gasta de energía, en pantalla y en la tienda
-- [ ] Avisar cuando se cava arena que no cuenta para la etapa
+- [x] Avisar cuando se cava arena que no cuenta para la etapa
 - [x] Hallazgos del barco a los 500, 1.000 y 1.500 kg, que dan ayudas y no dinero
 - [ ] Más eventos, si estos funcionan: calor, niebla o derrumbes
 - [ ] Que el usuario la juegue y diga qué divierte y qué cansa
@@ -47,7 +47,7 @@ Cada herramienta debe resolver un problema distinto: una que solo sea «la pala,
 - [x] Pasar de etapa sin perder nada: el terreno crece a 64 × 56 m, con la cubierta enterrada 5 m
 - [x] Imagen de cada cosa en la tienda
 - [x] Excavadora que se conduce en primera persona; se detiene al llenarse y puede quedar enterrada
-- [ ] Cinta con tolva que lleva la arena al kiosko, por tramos
+- [x] Cinta con tolva que lleva la arena al kiosko, por tramos
 - [ ] Primer robot: cava solo la zona que se le marca, mientras tenga energía
 - [ ] Lo que se encuentra en la cubierta: escotillas, grúas y contenedores
 

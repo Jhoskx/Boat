@@ -6,6 +6,7 @@ const SaveFile = preload("res://model/save_file.gd")
 const Settings = preload("res://model/settings.gd")
 const COUNTER := Vector3(3.2, 2.8, 0.9)
 const BIN := Vector3(2.0, 1.4, 1.2)
+const FUNNEL := Vector3(2.0, 1.7, 2.0)
 const CRATE := Vector3(1.4, 0.9, 0.9)
 const ITEM := Vector3(1.1, 1.1, 1.1)
 const BARROW := Vector3(1.0, 0.9, 1.4)
@@ -24,7 +25,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _run() -> void:
-	create_timer(90.0).timeout.connect(func() -> void:
+	create_timer(95.0).timeout.connect(func() -> void:
 		printerr("FALLA: la prueba no terminó")
 		quit(1))
 	# Archivos propios de cada ejecución: la partida y los ajustes del jugador no se tocan.
@@ -158,7 +159,7 @@ func _run() -> void:
 	await press(KEY_ESCAPE)
 	for id in ["prop", "panel", "turbine"]:
 		await shop(id)
-	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0}, "se compran puntal, panel y molino")
+	check(state.stock == {prop = 1, panel = 1, turbine = 1, lamp = 0, vibrator = 0, belt = 0}, "se compran puntal, panel y molino")
 	await look(Vector3(15, 0, 9), Vector3(0, 0, 3))
 	check(slots_shown() == ["prop", "panel", "turbine"], "el inventario muestra solo lo comprado")
 	await press(KEY_1)
@@ -252,7 +253,44 @@ func check_next_stage() -> void:
 	await press(KEY_E)
 	check(not main.shop.tabs[main.shop.NEXT].visible, "ya no ofrece pasar de etapa")
 	await press(KEY_ESCAPE)
+	await check_belt()
 	await check_excavator()
+
+
+func check_belt() -> void:
+	var state = main.state
+	var player = main.player
+	state.weather.wet = 0.0
+	await look(Vector3(-22, 0, 8), Vector3(0, 0, 3))
+	check("no cuenta" in main.hud.prompt.text, "avisa de la arena que no cuenta")
+	await look(Vector3(8, 0, 8), Vector3(0, 0, 3))
+	check("Mantén clic" in main.hud.prompt.text and not "no cuenta" in main.hud.prompt.text, "y junto al barco no")
+	state.money = 100.0
+	await shop("belt")
+	await shop("belt")
+	check(state.stock.belt == 2, "se compran tramos de cinta")
+	player.selected = "belt"
+	await look(Vector3(8, 0, 15), Vector3(0, 0, 3))
+	await click()
+	await look(Vector3(13, 0, 12), Vector3(0, 0, 3))
+	await click()
+	await wait(0.1)
+	check(state.belt().size() == 2 and find(FUNNEL).size() == 1 and player.selected == "", "se ponen, con la tolva en la punta")
+	state.battery = 5000.0
+	state.levels.vacuum = 1
+	state.pack_kg = 48.0
+	var money: float = state.money
+	await aim(find(FUNNEL)[0], Vector3(0, 0, 3))
+	check("E: echar" in main.hud.prompt.text, "la tolva ofrece descargar")
+	await press(KEY_E)
+	check(state.pack_kg == 0.0 and state.belt_kg > 0.0 and "Cinta: quedan" in main.hud.power.text, "E descarga la bolsa")
+	await wait(0.6)
+	check(state.belt_kg == 0.0 and absf(state.money - money - 48.0 * 0.0625 * (2.0 if state.money > money + 4.0 else 1.0)) < 0.01, "y la cinta la vende sola")
+	await aim(main.conveyor.sections[1], Vector3(0, 0, 2.5))
+	await press(KEY_E)
+	await wait(0.1)
+	check(state.belt().size() == 1 and state.stock.belt == 1, "E en un tramo recoge el último")
+	state.take_belt()
 
 
 func check_excavator() -> void:

@@ -43,6 +43,8 @@ const ABOUT := {
 	detector = "Pita cerca de lo enterrado. Cada nivel revela 4 contenedores.",
 	excavator = "Se conduce: E para subir, clic para cavar.\nEmpieza floja: con sus 5 mejoras cava casi 15 veces más.",
 	hopper = "Más arena en la excavadora antes de ir a vender.",
+	belt = "Lleva la arena al kiosko sin viajes. Cada tramo la alarga\nhasta 6 m, y la tolva para descargar va en la punta.",
+	belt_motor = "La cinta lleva más arena por segundo y su tolva es más grande.",
 	tracks = "La excavadora va más rápido.",
 	turbine = "A todo viento, también de noche.",
 }
@@ -184,7 +186,7 @@ func _upgrade_row(id: String) -> void:
 		detail += "\nBolsa: " + (Hud.weight(state.pack_size()) + "  →  " if level > 0 else "") + Hud.weight(state.pack_size(level + 1))
 	var price := "$ %s" % Hud.money(state.cost(id)) + (" + %d piezas" % state.parts_cost(id) if state.parts_cost(id) else "")
 	if state.locked(id):
-		price = "En la etapa 2" if state.stage < 2 and id in GameState.MACHINES else "Falta excavadora"
+		price = "En la etapa 2" if state.stage < 2 else "Falta la cinta" if id == "belt_motor" else "Falta excavadora"
 	_row(id, title, "%s\n%s" % [ABOUT[id], detail], price, state.can_buy(id), state.buy.bind(id))
 
 
@@ -202,7 +204,7 @@ func _buildable_row(id: String) -> void:
 	var growth: float = GameState.BUILDABLES[id].growth
 	var note := "El precio sube con cada uno: después, $ %s." % Hud.money(state.buildable_cost(id) * growth) if growth > 1.0 else "Aparece en tu inventario."
 	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. %s" % [ABOUT[id], state.stock[id], placed, note],
-		"$ %s" % Hud.money(state.buildable_cost(id)), state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
+		"En la etapa 2" if state.locked(id) else "$ %s" % Hud.money(state.buildable_cost(id)), not state.locked(id) and state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
 
 
 ## Todo lo que se puede vender: el objeto de la mano, las herramientas compradas y lo que se lleva sin colocar.

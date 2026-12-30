@@ -4,10 +4,10 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 17 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 18 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 ## stage va primero: decide el tamaño del terreno en el que se carga la arena.
-const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales"]
+const SAVED := ["stage", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "tarp_pos", "tarp_on", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales", "belt_kg", "belt_value"]
 
 const TOTAL_KG := 1_000_000_000.0 # todo el juego
 ## goal: kg quitados en toda la partida con los que acaba cada etapa.
@@ -68,11 +68,16 @@ const UPGRADES := {
 	excavator = {name = "Excavadora", unit = "kg", base = 150.0, factor = 1.71, cost = 40.0, upgrade = 150.0, growth = 2.8, parts = 0, max = 6, energy = 400.0, energy_growth = 1.22},
 	hopper = {name = "Tolva", unit = "paladas", base = 8.0, factor = 1.12, cost = 60.0, growth = 3.0, parts = 0, max = 3},
 	tracks = {name = "Orugas", unit = "m/s", base = 3.5, factor = 1.25, cost = 60.0, growth = 3.0, parts = 0, max = 3},
+	belt_motor = {name = "Motor de la cinta", unit = "kg/s", base = 120.0, factor = 2.2, cost = 200.0, growth = 4.0, parts = 0, max = 3},
 }
 const CLOG_WET := 0.4 # humedad con la que la aspiradora se atasca
 const RESALE := 0.3 # parte de lo pagado que dan en el reciclaje, sin la placa; los objetos encontrados valen su precio entero
 const PUSH_SPEED := 3.0 # m/s con la carretilla
-const MACHINES := ["excavator", "hopper", "tracks"] # se venden desde la etapa 2
+## La cinta sale de al lado del kiosko. Cada tramo mide hasta BELT_LENGTH y en su tolva cabe lo que lleva en FUNNEL_SECONDS.
+const BELT_START := Vector3(2.7, 1.2, 19.0)
+const BELT_LENGTH := 6.0
+const FUNNEL_SECONDS := 60.0
+const MACHINES := ["excavator", "hopper", "tracks", "belt", "belt_motor"] # se venden desde la etapa 2
 ## Se compran por unidades y se colocan donde se quiera. watts es la potencia máxima que da; uses, la que gasta encendido.
 const BUILDABLES := {
 	prop = {name = "Puntal", many = "Puntales", cost = 1.0, growth = 1.0, watts = 0.0, tall = 0.0},
@@ -80,6 +85,7 @@ const BUILDABLES := {
 	turbine = {name = "Molino de viento", many = "Molinos", cost = 18.0, growth = 1.5, watts = 90.0, tall = 3.0},
 	lamp = {name = "Lámpara", many = "Lámparas", cost = 2.0, growth = 1.0, watts = 0.0, tall = 0.8, uses = 5.0},
 	vibrator = {name = "Vibrador", many = "Vibradores", cost = 10.0, growth = 1.5, watts = 0.0, tall = 1.1, uses = 120.0},
+	belt = {name = "Tramo de cinta", many = "Tramos de cinta", cost = 25.0, growth = 1.12, watts = 0.0, tall = 0.9, uses = 25.0},
 }
 ## parts = piezas que da si lo desmontas en vez de venderlo.
 const ITEMS := {
@@ -129,11 +135,13 @@ var weather := {kind = "clear", left = 0.0, kg = 0.0, drifts = [], clouds = 0.1,
 var tarp_pos := Vector3.ZERO
 var tarp_on := false
 var placed: Array[Dictionary] = [] # {kind, pos, tall, yaw}, con pos en el suelo. Un vibrador lleva left: segundos que le quedan
-var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0} # lo que lleva el jugador sin colocar
+var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0, belt = 0} # lo que lleva el jugador sin colocar
 var excavator_pos := Vector3(7.0, 0.0, 16.5) # se entrega junto al kiosko
 var excavator_yaw := 0.0
 var hopper_kg := 0.0 # arena en la tolva
 var pack_kg := 0.0 # arena en la bolsa de la aspiradora
+var belt_kg := 0.0 # arena que la cinta aún no ha llevado
+var belt_value := 0.0 # lo que pagarán por ella
 var detector_seen := 0 # mayor nivel de detector que se ha tenido: venderlo y recomprarlo no entierra más contenedores
 var breeze := FastNoiseLite.new()
 var battery := 0.0 # julios
@@ -291,6 +299,8 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		kept.erase("excavator_medium")
 		kept.erase("excavator_large")
 		data = data.merged({version = 17, levels = kept}, true)
+	if data.get("version") == 17 and data.get("levels") is Dictionary and data.get("stock") is Dictionary: # sin cinta
+		data = data.merged({version = 18, belt_kg = 0.0, belt_value = 0.0, levels = data.levels.merged({belt_motor = 0}), stock = data.stock.merged({belt = 0})}, true)
 	return data
 
 
@@ -325,6 +335,7 @@ func tick(delta: float) -> String:
 	if absf(field.wetness - weather.wet) > 0.03 or weather.wet in [0.0, 1.0] and field.wetness != weather.wet:
 		field.wetness = weather.wet
 	_run_vibrators(delta)
+	_run_belt(delta)
 	field.settle()
 	_drop_loose(delta)
 	_drop_placed(delta)
@@ -574,7 +585,7 @@ func using() -> float:
 	for thing in placed:
 		if vibrating(thing):
 			total += BUILDABLES.vibrator.uses
-	return total
+	return total + (belt_watts() if belt_running() else 0.0)
 
 
 ## Vatios que gasta una herramienta mientras cava, o 0.
@@ -798,11 +809,17 @@ func sell_sand() -> float:
 
 
 func _sell(kg: float) -> float:
+	var earned := _price(kg)
+	money += earned
+	return earned
+
+
+## Cierra una venta y devuelve lo que vale. El dinero llega ahora o, por la cinta, poco a poco.
+func _price(kg: float) -> float:
 	var earned := sand_value(kg)
 	if kg > 0.0:
 		trips += 1
 		double_sales = maxi(0, double_sales - 1)
-	money += earned
 	return earned
 
 
@@ -834,6 +851,92 @@ func next_stage() -> void:
 	stage += 1
 	field.grow(old)
 	_set_posts()
+
+
+# --- Cinta ---
+
+## Sus tramos, desde el kiosko hasta la tolva.
+func belt() -> Array[Dictionary]:
+	return placed.filter(func(thing: Dictionary) -> bool: return thing.kind == "belt")
+
+
+## Por dónde pasa, del kiosko a la tolva.
+func belt_points() -> Array[Vector3]:
+	var points: Array[Vector3] = [BELT_START]
+	for thing in belt():
+		points.append(thing.pos + Vector3(0, thing.tall, 0))
+	return points
+
+
+func belt_watts() -> float:
+	return belt().size() * BUILDABLES.belt.uses * _saving()
+
+
+func funnel_size() -> float:
+	return stat("belt_motor") * FUNNEL_SECONDS
+
+
+## Por qué está parada, o vacío.
+func belt_trouble() -> String:
+	var points := belt_points()
+	for i in points.size() - 1:
+		if _belt_blocked(points[i], points[i + 1]):
+			return "La arena tapa la cinta"
+	return "La cinta no tiene batería" if battery <= 0.0 else ""
+
+
+func _belt_blocked(from: Vector3, to: Vector3) -> bool:
+	for part in [0.2, 0.4, 0.6, 0.8, 1.0]:
+		var point := from.lerp(to, part)
+		if field.surface(point) > point.y:
+			return true
+	return false
+
+
+func belt_running() -> bool:
+	return belt_kg > 0.0 and belt_trouble() == ""
+
+
+## Lleva arena a vender. Sigue aunque el jugador esté quieto, mientras tenga carga, batería y el paso libre.
+func _run_belt(delta: float) -> void:
+	if not belt_running():
+		return
+	var kg := minf(belt_kg, stat("belt_motor") * delta)
+	var earned := belt_value * kg / belt_kg
+	money += earned
+	belt_value -= earned
+	belt_kg -= kg
+	battery = maxf(0.0, battery - belt_watts() * kg / stat("belt_motor"))
+
+
+## Arena que se puede descargar ahora: la de la excavadora; la de la carretilla y la bolsa; o la de la bolsa sola.
+func carried_sand(driving: bool, pushing: bool) -> float:
+	return hopper_kg if driving else pack_kg + (load_kg if pushing else 0.0)
+
+
+## Descarga en la tolva de la cinta lo que quepa. Devuelve los kg.
+func feed_belt(driving: bool, pushing: bool) -> float:
+	var kg := minf(carried_sand(driving, pushing), funnel_size() - belt_kg)
+	if kg <= 0.0:
+		return 0.0
+	if driving:
+		hopper_kg -= kg
+	else:
+		var from_pack := minf(pack_kg, kg)
+		pack_kg -= from_pack
+		load_kg -= kg - from_pack
+	belt_value += _price(kg)
+	belt_kg += kg
+	return kg
+
+
+## Recoge el tramo de la punta. Con el último se cobra lo que quedara en la tolva.
+func take_belt() -> void:
+	take(belt()[-1])
+	if belt().is_empty():
+		money += belt_value
+		belt_value = 0.0
+		belt_kg = 0.0
 
 
 # --- Contenedores y objetos ---
@@ -890,7 +993,7 @@ func buildable_cost(kind: String) -> float:
 
 
 func buy_buildable(kind: String) -> bool:
-	if money < buildable_cost(kind):
+	if locked(kind) or money < buildable_cost(kind):
 		return false
 	money -= buildable_cost(kind)
 	stock[kind] += 1
@@ -899,6 +1002,8 @@ func buy_buildable(kind: String) -> bool:
 
 ## Cómo quedaría colocado en un punto despejado, o vacío si no cabe: los puntales van bajo un techo de arena y lo demás, al aire libre.
 func fit(kind: String, point: Vector3) -> Dictionary:
+	if kind == "belt":
+		return _fit_belt(point)
 	var foot := Vector3(point.x, field.ground_at(point), point.z)
 	if foot.y > point.y:
 		return {}
@@ -922,6 +1027,20 @@ func fit(kind: String, point: Vector3) -> Dictionary:
 		if Vector2(thing.pos.x - foot.x, thing.pos.z - foot.z).length() < room and absf(thing.pos.y - foot.y) < 1.0:
 			return {}
 	return {kind = kind, pos = foot, tall = tall, yaw = 0.0}
+
+
+## El siguiente tramo sale de la punta hacia el punto, tan largo como pueda ser.
+func _fit_belt(point: Vector3) -> Dictionary:
+	var end: Vector3 = belt_points()[-1]
+	var way := Vector3(point.x - end.x, 0, point.z - end.z)
+	if point.z > CAMP_Z or way.length() < 2.0 or way.length() > BELT_LENGTH + 4.0:
+		return {}
+	var foot := end + way.limit_length(BELT_LENGTH)
+	foot.y = field.surface(foot)
+	var top := foot + Vector3(0, BUILDABLES.belt.tall, 0)
+	if absf(top.y - end.y) > BELT_LENGTH or _belt_blocked(end, top):
+		return {}
+	return {kind = "belt", pos = foot, tall = BUILDABLES.belt.tall, yaw = 0.0}
 
 
 func place(kind: String, point: Vector3, yaw: float) -> bool:
@@ -1005,7 +1124,7 @@ func sell_buildable(kind: String) -> void:
 
 ## Las máquinas esperan a la etapa 2, y sus mejoras, a que haya excavadora. Lo demás se compra cuando alcance el dinero.
 func locked(id: String) -> bool:
-	return id in MACHINES and stage < 2 or id in ["hopper", "tracks"] and not has("excavator")
+	return id in MACHINES and stage < 2 or id in ["hopper", "tracks"] and not has("excavator") or id == "belt_motor" and owned("belt") == 0
 
 
 ## Las que ya tienen otra mejor en su lugar no se muestran.

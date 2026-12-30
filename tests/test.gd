@@ -36,6 +36,7 @@ func _init() -> void:
 	_test_pack()
 	_test_relics()
 	_test_one_excavator()
+	_test_belt()
 	_test_excavator()
 	_simulate_deck()
 	for seed_ in 6:
@@ -181,7 +182,7 @@ func _test_save() -> void:
 	copy = GameState.new()
 	check(copy.from_dict(nine) and copy.stage == 1, "se convierte una partida de la versión 9")
 	copy = GameState.new()
-	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
+	check(copy.from_dict(eight) and copy.stock == {prop = 1, panel = 2, turbine = 0, lamp = 0, vibrator = 0, belt = 0} and copy.levels.detector == 0, "se convierte una partida de la versión 8")
 	copy = GameState.new()
 	check(copy.from_dict(seven) and copy.stock.panel == 3 and copy.levels.motor == 2 and not copy.levels.has("panel") and copy.placed[0].kind == "prop", "se convierte una partida de la versión 7: el panel fijo pasa a paneles sueltos")
 	copy = GameState.new()
@@ -784,6 +785,64 @@ func _test_one_excavator() -> void:
 		check(s.from_dict(old) and s.levels.excavator == had[3] and not s.levels.has("excavator_large") and absf(s.money - 5.0 - had[4]) < 0.01, "se convierten las excavadoras %s: nivel %d, $ %.2f" % [had, s.levels.excavator, s.money])
 
 
+func _test_belt() -> void:
+	var s := GameState.new()
+	s.money = 1000.0
+	check(not s.buy_buildable("belt"), "en la etapa 1 no hay cinta")
+	s.stage = 2
+	s.removed = 2000.0
+	check(s.locked("belt_motor") and s.feed_belt(false, true) == 0.0, "sin cinta no hay motor ni tolva")
+	for i in 3:
+		s.buy_buildable("belt")
+	check(not s.locked("belt_motor") and absf(s.money - (1000.0 - 25.0 * (1.0 + 1.12 + 1.12 * 1.12))) < 0.01, "cada tramo cuesta algo más")
+	check(s.fit("belt", Vector3(2.7, 0.3, 2.0)).is_empty(), "lejos de la punta no cabe")
+	check(s.place("belt", Vector3(9.0, 0.3, 14.0), 0.0) and s.place("belt", Vector3(14.0, 0.3, 10.0), 0.0), "se alarga por tramos")
+	var points := s.belt_points()
+	check(points.size() == 3 and points[1].distance_to(points[0]) <= 6.3 and points[2].distance_to(points[1]) <= 6.3, "de hasta 6 m")
+
+	s.hopper_kg = 10000.0
+	check(s.feed_belt(true, false) == 7200.0 and s.hopper_kg == 2800.0 and s.belt_kg == 7200.0, "en la tolva cabe un minuto de cinta")
+	var money := s.money
+	s.tick(1.0)
+	check(s.money == money and s.belt_trouble() != "", "sin batería no se mueve")
+	s.stock.panel = 20
+	for i in 20:
+		s.placed.append({kind = "panel", pos = Vector3(-28 + i, 0, 12), tall = 0.9, yaw = 0.0})
+	s.battery = 9000.0
+	s.active = -1.0
+	s.tick(1.0)
+	check(absf(s.money - money - 7.5) < 0.01 and absf(s.belt_kg - 7080.0) < 0.1 and absf(s.battery - 8950.0) < 0.1 and s.using() >= 50.0, "lleva 120 kg por segundo, también con el jugador quieto, y gasta energía")
+	var copy := GameState.new()
+	check(copy.from_dict(s.to_dict().duplicate(true)) and copy.belt_kg == s.belt_kg and copy.belt_points() == s.belt_points(), "se guarda")
+	s.field.pile(points[2] - Vector3(1, 0, -1), 9000.0, Vector3.ZERO, 0.0)
+	money = s.money
+	s._run_belt(1.0)
+	check(s.money == money and "arena" in s.belt_trouble(), "si la arena la tapa, se para")
+	var owed := s.belt_value
+	s.take_belt()
+	check(s.belt().size() == 1 and s.stock.belt == 2 and s.belt_kg > 0.0, "se recoge desde la punta")
+	s.take_belt()
+	check(s.belt().is_empty() and s.belt_kg == 0.0 and absf(s.money - money - owed) < 0.01, "con el último tramo se cobra lo que quedaba")
+
+	s.place("belt", Vector3(9.0, 0.3, 14.0), 0.0)
+	s.double_sales = 1
+	s.pack_kg = 30.0
+	s.load_kg = 40.0
+	check(s.feed_belt(false, true) == 70.0 and s.pack_kg == 0.0 and s.load_kg == 0.0 and absf(s.belt_value - 8.75) < 0.01 and s.double_sales == 0, "la brújula también vale por la cinta")
+	money = s.money
+	s._run_belt(5.0)
+	check(absf(s.money - money - 8.75) < 0.01 and s.belt_kg == 0.0 and not s.belt_running(), "y al vaciarse, descansa")
+	var old := s.to_dict().duplicate(true)
+	old.version = 17
+	old.placed = []
+	old.stock.erase("belt")
+	old.levels.erase("belt_motor")
+	old.erase("belt_kg")
+	old.erase("belt_value")
+	s = GameState.new()
+	check(s.from_dict(old) and s.stock.belt == 0, "se convierte una partida de la versión 17")
+
+
 func _test_relics() -> void:
 	var s := GameState.new()
 	s.loose.clear()
@@ -869,6 +928,7 @@ func _simulate_deck() -> void:
 	var seconds := 0.0
 	var digs := 0
 	var first := 0.0
+	var waited := 0.0
 	var bought := []
 	var spots: Array[int] = []
 	for c in s.field.NX * s.field.NZ:
@@ -887,6 +947,10 @@ func _simulate_deck() -> void:
 					best = c
 			var p := s.field.center_of(best)
 			var way := 18.0 - p.y
+			var sections := s.belt().size()
+			if sections > 0: # hasta la punta de la cinta, y descarga a distancia
+				way = maxf(1.0, absf(p.y - (19.0 - 6.0 * sections)) - 5.0)
+			var started := seconds
 			while not s.hopper_full():
 				var at := Vector3(p.x, s.field.surface(Vector3(p.x, 0, p.y)) - 0.3, p.y)
 				seconds += s.scoop_seconds() + 0.4 # apuntar
@@ -896,24 +960,39 @@ func _simulate_deck() -> void:
 				digs += 1
 			for i in 10:
 				s.field.settle()
-			seconds += 2.0 * way / s.stat("tracks") + 6.0
+			seconds += 2.0 * way / s.stat("tracks") + (3.0 if sections > 0 else 6.0)
 			s.battery = minf(s.battery_size(), s.battery + s.battery_size() / GameState.BATTERY_SECONDS * 0.45 * way / s.stat("tracks"))
-			s.sell_hopper()
+			if sections > 0:
+				s._run_belt(seconds - started)
+				var kg := s.hopper_kg
+				if kg > s.funnel_size() - s.belt_kg: # espera a que haya sitio
+					var pause := (kg - s.funnel_size() + s.belt_kg) / s.stat("belt_motor") + 0.1
+					waited += pause
+					seconds += pause
+					s.battery = maxf(s.battery, s.belt_watts() * pause * 1.1)
+					s._run_belt(pause)
+				s.feed_belt(true, false)
+			else:
+				s.sell_hopper()
 		for i in 3: # lo más barato primero; un panel si la batería se queda corta
 			if s.has("excavator") and (s.battery_size() / GameState.BATTERY_SECONDS) < 900.0 and s.money >= s.buildable_cost("panel") and s.buildable_cost("panel") < 10.0 + 0.2 * s.money:
 				s.buy_buildable("panel")
 				s.placed.append({kind = "panel", pos = Vector3(-28 + s.placed.size(), 0, 12), tall = 0.9, yaw = 0.0})
 				s.stock.panel = 0
+			if s.has("excavator") and s.belt().size() < 6 and s.money >= 3.0 * s.buildable_cost("belt"):
+				s.buy_buildable("belt")
+				s.stock.belt = 0
+				s.placed.append({kind = "belt", pos = Vector3(26, 0, 14.0 - s.belt().size() * 4), tall = 0.9, yaw = 0.0}) # a un lado, donde no la tapa la arena
 			var id := ""
 			for other: String in GameState.MACHINES:
-				if s.can_buy(other) and not s.outdated(other) and (not id or s.cost(other) < s.cost(id)):
+				if other in s.levels and s.can_buy(other) and not s.outdated(other) and (not id or s.cost(other) < s.cost(id)):
 					id = other
 			if id:
 				s.buy(id)
 				bought.append(roundi(seconds / 60))
 				_sell_old(s)
 				seconds += 4.0
-	print("Etapa 2: excavadora a los %.0f min, %d paladas, %d viajes, %.0f min, niveles %s, %d paneles, $%.0f, compras en los minutos %s" % [first / 60, digs, s.trips, seconds / 60, GameState.MACHINES.map(func(id: String) -> int: return s.levels[id]), s.placed.size(), s.money, bought])
+	print("Etapa 2: excavadora a los %.0f min, %d paladas, %d viajes, %.0f min, niveles %s, %d paneles y tramos, esperando a la cinta %.0f s, $%.0f, compras en los minutos %s" % [first / 60, digs, s.trips, seconds / 60, GameState.MACHINES.map(func(id: String) -> int: return s.levels.get(id, 0)), s.placed.size(), waited, s.money, bought])
 	check(s.stage_done() and seconds > 35 * 60 and seconds < 70 * 60, "la etapa 2 debe durar entre 35 y 70 minutos")
 
 

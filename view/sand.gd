@@ -132,22 +132,27 @@ func _store_place(point: Vector3) -> Vector3:
 	return state.barrow_pos + Vector3(0, 0.9, 0) if state.store_for(point) == "barrow" else player.position + Vector3(0, 1.2, 0)
 
 
+## Aviso de que lo que se saque de ahí se vende, pero no acerca al final de la etapa.
+func _warning(point: Vector3) -> String:
+	return "" if state.stage_done() or state.field.in_zone(Vector2(point.x, point.z)) else "    Aquí no cuenta para la etapa: solo se vende"
+
+
 func _prompt() -> String:
+	var point := player.ray.get_collision_point()
 	if player.driving:
 		if state.hopper_full():
 			return "Tolva llena: llévala al kiosko    E: bajar"
-		return "Mantén clic: cavar    E: bajar" + ("    Sin batería: va despacio" if state.battery < state.scoop_energy() else "")
+		return "Mantén clic: cavar    E: bajar" + ("    Sin batería: va despacio" if state.battery < state.scoop_energy() else "") + _warning(point)
 	if player.hands_busy():
 		return "Tienes las manos ocupadas"
-	var point := player.ray.get_collision_point()
 	if not state.store_for(point):
 		if state.levels.vacuum > 0:
 			return "Bolsa llena: vende la arena en el kiosko"
 		return "Carretilla llena: llévala al kiosko" if state.barrow_near(point) else "Acerca la carretilla, o compra la aspiradora, que trae bolsa"
 	if player.selected == "vacuum":
 		var trouble := state.vacuum_trouble()
-		return trouble + "    1: volver a la pala" if trouble else "Mantén clic: aspirar    1: volver a la pala"
-	return "Mantén clic: cavar" + ("    Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else "")
+		return trouble + "    1: volver a la pala" if trouble else "Mantén clic: aspirar    1: volver a la pala" + _warning(point)
+	return "Mantén clic: cavar" + ("    Q: poner aquí la lona" if state.levels.tarp > 0 and player.aims_at_dune() else "") + _warning(point)
 
 
 # --- Malla ---

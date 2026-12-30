@@ -1,10 +1,11 @@
 extends Node3D
-## Lo que el jugador coloca: puntales, paneles, molinos, lámparas y vibradores. Lo muestra donde dicen las reglas y deja recogerlo.
+## Lo que el jugador coloca, menos la cinta (conveyor.gd): puntales, paneles, molinos, lámparas y vibradores. Lo muestra donde dicen las reglas y deja recogerlo.
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
+const Conveyor = preload("res://view/conveyor.gd")
 const Player = preload("res://view/player.gd")
 const WOOD := Color(0.6, 0.42, 0.24)
 const STEEL := Color(0.55, 0.58, 0.62)
@@ -33,27 +34,28 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if get_child_count() != state.placed.size():
+	var things := state.placed.filter(func(thing: Dictionary) -> bool: return thing.kind != "belt")
+	if get_child_count() != things.size():
 		if player.is_inside_tree(): # al cargar la partida no suena
 			effects.play("knock")
 		for old in get_children():
 			remove_child(old)
 			old.queue_free()
-		for thing in state.placed:
+		for thing: Dictionary in things:
 			_build(thing)
 	var shaking := false
 	for i in get_child_count():
 		var body := get_child(i)
-		body.position.y = state.placed[i].pos.y + state.placed[i].tall / 2 # caen si se cava debajo
+		body.position.y = things[i].pos.y + things[i].tall / 2 # caen si se cava debajo
 		var made: Node3D = body.get_meta("model")
 		if made.has_meta("blades"):
 			made.get_meta("blades").rotation.z += delta * state.wind() * 9.0
 		elif made.has_meta("light"):
-			var on := state.lit(state.placed[i])
+			var on := state.lit(things[i])
 			made.get_meta("light").visible = on
 			made.get_meta("bulb").mesh.material.emission_enabled = on
 		elif made.has_meta("shaker"):
-			var on := state.vibrating(state.placed[i])
+			var on := state.vibrating(things[i])
 			made.get_meta("shaker").position = Vector3(randf_range(-0.03, 0.03), 0, randf_range(-0.03, 0.03)) if on else Vector3.ZERO
 			shaking = shaking or on
 	shaker_sound.volume_linear = move_toward(shaker_sound.volume_linear, 0.7 if shaking else 0.0, delta * 4.0)
@@ -100,10 +102,22 @@ func _show_ghost() -> void:
 	ghost.visible = player.can_aim_placement()
 	ghost_material.albedo_color = Color(0.3, 1.0, 0.45, 0.45) if spot else Color(1.0, 0.3, 0.2, 0.4)
 	ghost.position = (spot.pos if spot else player.ray.get_collision_point()) + Vector3(0, tall / 2, 0)
-	ghost.rotation.y = player.rotation.y
+	ghost.rotation = Vector3(0, player.rotation.y, 0)
+	if kind == "belt":
+		var end: Vector3 = state.belt_points()[-1]
+		var top := ghost.position + Vector3(0, tall / 2, 0)
+		if Vector2(top.x - end.x, top.z - end.z).length() > 0.1:
+			Conveyor.lay(ghost, top, end)
+			Conveyor.stretch(ghost, top.distance_to(end) if spot else 1.0)
+			if not spot:
+				ghost.position = top
 
 
 static func model(kind: String, tall: float) -> Node3D:
+	if kind == "belt":
+		var section := Conveyor.section()
+		Conveyor.stretch(section, 2.4)
+		return section
 	var made := Node3D.new()
 	match kind:
 		"prop":

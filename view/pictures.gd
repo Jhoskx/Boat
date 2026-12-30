@@ -80,6 +80,15 @@ static func model(id: String) -> Node3D:
 			heap.scale = Vector3(1.1, 0.7, 0.65)
 		"tracks":
 			Excavator.build_track(made, Vector3.ZERO)
+		"belt_motor":
+			Build.box(made, Vector3(0.9, 0.7, 0.7), Vector3.ZERO, Color(0.2, 0.45, 0.65))
+			for x in [-0.25, 0.0, 0.25]:
+				Build.box(made, Vector3(0.08, 0.76, 0.76), Vector3(x, 0, 0), Color(0.15, 0.33, 0.48))
+			var drum := CylinderMesh.new()
+			drum.top_radius = 0.3
+			drum.bottom_radius = 0.3
+			drum.height = 0.5
+			Build.mesh(made, drum, Vector3(0.75, 0, 0), steel).rotation.z = PI / 2
 		"stage":
 			Build.box(made, Vector3(1.4, 0.7, 4.4), Vector3.ZERO, Color(0.62, 0.27, 0.2))
 			for z in [-1.5, -0.5, 0.5]:

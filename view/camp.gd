@@ -80,7 +80,7 @@ func _use() -> void:
 
 ## Arena que se vendería ahora: la de la tolva, la de la carretilla y la bolsa, o la de la bolsa sola.
 func _carried_kg() -> float:
-	return state.hopper_kg if player.driving else state.pack_kg + (state.load_kg if player.pushing else 0.0)
+	return state.carried_sand(player.driving, player.pushing)
 
 
 func _prompt() -> String:

@@ -51,6 +51,7 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `shop.gd`: la tienda, con lo que se compra por categorías. El juego está en pausa mientras está abierta. Todo lo que se venda va aquí, en `CATEGORIES` y `ABOUT`: el usuario no quiere puestos físicos para comprar. Con `open(true)` es la ventana del contenedor de reciclaje, donde se vende.
   - `tarp.gd`: lona sobre la duna.
   - `placed.gd`: lo que coloca el jugador: puntales, paneles, molinos, lámparas y vibradores, y la silueta de dónde quedarán.
+  - `conveyor.gd`: la cinta y su tolva.
   - `inventory.gd`: la barra de inventario.
   - `pictures.gd`: imágenes de la tienda y del inventario: fotos de los propios modelos, encuadradas solas.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
@@ -150,6 +151,10 @@ La excavadora es una sola, con 5 mejoras en vez de 3 (decisión del usuario): em
 `_simulate_deck()` exige que la etapa 2 dure entre 35 y 70 minutos.
 
 Todo lo que se venda necesita su modelo en `Pictures.model()`.
+
+### Cinta
+
+Cada tramo es un `belt` de `placed`, y su orden en la lista es el de la cinta: sale de `BELT_START` y la tolva va en la punta, así que se pone y se recoge desde ahí (`_fit_belt()`, `take_belt()`). `feed_belt()` descarga y fija el precio (`belt_value`); `_run_belt()` paga según llega. Es la primera máquina automática: sigue con el jugador quieto y se para sin carga, sin batería o si la arena la tapa (`belt_trouble()`). `belt_motor` sube los kg/s y, con ellos, la tolva.
 
 ### Guardado
 
