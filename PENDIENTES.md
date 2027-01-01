@@ -71,9 +71,18 @@ Cada herramienta debe resolver un problema distinto: una que solo sea «la pala,
 
 ## Demo
 
-- [ ] El contenedor sin número que golpea desde dentro
+- [x] El contenedor sin número que golpea desde dentro: se abre al acabar la etapa 1
+- [x] Guía de los primeros pasos, teclas que se pueden cambiar, ratón invertido y rescate de la carretilla y la excavadora
+- [ ] Cortar la demo al abrir el contenedor y hacer el ejecutable
 - [x] Música, sonidos y estilo visual propios, hechos por código
 - [ ] Prueba con jugadores
+
+## Ideas tras mirar a la competencia (propuestas, sin decidir)
+
+- [ ] Un barco que revive: cada reparación enciende algo (luces, radio, bocina)
+- [ ] El diario del capitán, en páginas enterradas
+- [ ] Una colección en el puente con lo encontrado
+- [ ] Un vídeo de la excavación al terminar
 
 ## Vender en Steam
 

@@ -192,8 +192,8 @@ func _prompt() -> String:
 	var point := player.ray.get_collision_point()
 	if player.driving:
 		if state.hopper_full():
-			return tr("Tolva llena: llévala al kiosko    E: bajar")
-		return tr("Mantén clic: cavar    E: bajar") + (tr("    Sin batería: va despacio") if state.battery < state.scoop_energy() else "") + _warning(point)
+			return tr("Tolva llena: llévala al kiosko    [E]: bajar")
+		return tr("Mantén clic: cavar    [E]: bajar") + (tr("    Sin batería: va despacio") if state.battery < state.scoop_energy() else "") + _warning(point)
 	if player.hands_busy():
 		return tr("Tienes las manos ocupadas")
 	if player.selected == "auger":

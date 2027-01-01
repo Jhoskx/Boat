@@ -180,7 +180,7 @@ func _section_prompt() -> String:
 	var trouble := state.belt_trouble()
 	if not _can_take():
 		return tr("Quedan %s por llevar") % Hud.weight(state.belt_kg)
-	return (trouble + "    " if trouble else "") + tr("E: recoger el último tramo")
+	return (trouble + "    " if trouble else "") + tr("[E]: recoger el último tramo")
 
 
 func _funnel_prompt() -> String:
@@ -189,7 +189,7 @@ func _funnel_prompt() -> String:
 	if kg > 0.0 and state.funnel_size() - state.belt_kg < 1.0:
 		return trouble if trouble else tr("La cinta está llena: espera a que la lleve")
 	if kg > 0.0:
-		return tr("E: echar la arena en la cinta") + ("    " + trouble if trouble else "")
+		return tr("[E]: echar la arena en la cinta") + ("    " + trouble if trouble else "")
 	if trouble:
 		return trouble
 	return tr("Quedan %s por llevar") % Hud.weight(state.belt_kg) if state.belt_kg > 0.0 else tr("Descarga aquí la arena: la cinta la lleva a vender")

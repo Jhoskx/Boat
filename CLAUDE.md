@@ -43,7 +43,7 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
 
 - **Modelo, `model/game_state.gd`**: todas las reglas y todo lo que habrá que guardar, incluidos los contenedores y objetos (`loose`), el de la mano (`held_item`) y la carretilla. No conoce nodos ni vistas.
 - **Arena, `model/sand_field.gd`**: la arena en bloques 3D: cavar, avalanchas, derrumbes y pisadas.
-- **Guardado, `model/save_file.gd`**: escribe y lee la partida (`user://partida.save`). `model/settings.gd` guarda aparte idioma, sensibilidad, volumen, música, pantalla completa y calidad gráfica.
+- **Guardado, `model/save_file.gd`**: escribe y lee la partida (`user://partida.save`). `model/settings.gd` guarda aparte idioma, teclas, ratón, guía, volumen, música, pantalla completa y calidad gráfica.
 - **Vistas, `view/`**: muestran el modelo y le piden cambios con sus funciones; no contienen reglas ni economía.
   - `ship.gd`: mástil, puente, cubierta, casco y proa, con sus adornos.
   - `sand.gd`: malla y colisión de la arena y del suelo, y cavar.
@@ -64,12 +64,14 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `music.gd`: la música, que se compone sola según la hora, el clima y el final.
   - `weather.gd`: día y noche, nubes, lluvia y tormentas, con su luz y su sonido.
   - `loot.gd`: contenedores y objetos, enterrados y en la mano, y el pitido del detector.
+  - `stowaway.gd`: el contenedor que golpea desde dentro y el cangrejo que sale de él.
   - `player.gd`: movimiento, salto, agacharse, huellas, quedar sepultado, cámara, pala y si empuja la carretilla.
   - `hud.gd`: interfaz, mensajes y formato de números.
   - `effects.gd`: sonidos y polvo.
   - `title_screen.gd`: pantalla principal, con continuar, partida nueva, ajustes y salir. El juego está en pausa detrás.
   - `pause_menu.gd`: pausa con Esc, ajustes, volver a la pantalla principal y salir.
-  - `settings_panel.gd`: idioma, sensibilidad, volumen, música, pantalla completa y calidad gráfica (`QUALITY`), compartido por las dos anteriores.
+  - `settings_panel.gd`: idioma, sensibilidad, volumen, música, pantalla completa, calidad gráfica (`QUALITY`) y guía, compartido por las dos anteriores.
+  - `controls_panel.gd`: cambiar las teclas e invertir el ratón; se abre desde los ajustes.
 - **Coordinador, `main.gd`** (en la raíz, con `main.tscn`): crea el modelo, las vistas y el escenario; lleva la pantalla principal, la pausa, el guardado y el final de la etapa.
 - **Apoyo, `support/`**: `build.gd` (piezas y colisiones), `rounded_box.gd` (la caja redondeada), `merged.gd` (muchos adornos en una malla), `textures.gd` (ruido para arena, olas y óxido), `interactable.gd` y `ui.gd` (textos y botones de los menús).
 
@@ -108,7 +110,7 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 
 `view/sand.gd` dibuja por trozos de 16 bloques, en hilos aparte: `_mesh()` trabaja con una copia y no puede tocar el modelo. Solo rehace los trozos de `dirty`, así que un cambio en la arena debe pasar por `_touch()` o `replace()`.
 
-Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1, la cubierta con sus cuestas en la 2 el casco con las suyas en la 3 y el canal (`CANAL`) en la 4; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero. La pausa ofrece el mismo rescate por si queda atrapado.
+Solo cuenta para la etapa lo que se saca de `in_zone()`: la duna en la 1, la cubierta con sus cuestas en la 2 el casco con las suyas en la 3 y el canal (`CANAL`) en la 4; el resto se vende igual. Si la arena tapa la cabeza del jugador, `player.gd` emite `buried` y `GameState.rescue()` cobra el 20 % de su dinero y trae también la carretilla y la excavadora con su carga (decisión del usuario): enterradas o en un hoyo, podrían no tener salida. La pausa ofrece el mismo rescate por si algo queda atrapado.
 
 Ciclo: `GameState.dig()` echa la palada a la carretilla si está cerca y le cabe, y si no, a la bolsa de la aspiradora (`store_for()`); se empuja hasta el kiosko (`sell_sand()`); se compran mejoras. El efecto de cada nivel es `base × factor^nivel`.
 
@@ -123,6 +125,11 @@ La simulación de `test.gd` exige que la etapa 1 cueste entre 150 y 400 paladas.
 `STAGES` tiene el nombre y la meta de cada una, en kg quitados en toda la partida. Al acabar una, el kiosko ofrece la siguiente: `next_stage()` crea otro `SandField` y `grow()` le pasa el terreno viejo, y `main.gd` recarga la escena con esa partida (`next_game`), porque las vistas se crean según la etapa. Una vista que dependa de ella debe leerla en `_ready()`: en `_init()` la partida aún no está cargada.
 
 El sitio es siempre el mismo y crece: el puente es la popa, y la cubierta sigue hacia el mar 5 m más abajo (`DECK`). El kiosko y el campamento no se mueven.
+
+### Guía y contenedor que golpea
+
+- `guide_step()` dice lo siguiente que aprender, y `hud.gd` lo escribe bajo la meta. Sale de la partida, sin guardar nada, y se retira con la primera mejora. Se quita en los ajustes.
+- El contenedor (`box_pos`, `box_open`) no está en `loose`: no se puede abrir hasta acabar la etapa 1 (`box_free()`), y es el gancho del final de la demo. Dentro hay un cangrejo con la gorra del capitán, que no da dinero ni ayudas (decisión del usuario).
 
 ### Clima
 
@@ -220,13 +227,14 @@ El texto en español del código es la clave; `translations/` tiene un `.po` por
 - Un texto que se monta con `%` o con `+` va en `tr("…")`; uno fijo que se pone tal cual en un `Label` o un botón lo traduce Godot solo, también al cambiar de idioma.
 - En una `const` no cabe `tr()`: se traduce donde se usa (`tr(data.name)`).
 - No partas frases en trozos ni montes plurales con una «s»: en otros idiomas no encajan. Escribe cada variante entera.
+- Una tecla se escribe `[E]`, `[R]` o `[T]`, nunca suelta: `settings.with_keys()` traduce el texto y pone la que eligió el jugador. Ya lo hacen la ayuda, los avisos, la guía y la tienda. Para leer una tecla, usa `settings.keys`, no `KEY_E`.
 - Los números, siempre con `Hud.money()`, `Hud.weight()` o `Hud.decimal()`: los signos cambian con el idioma.
 - Al añadir o cambiar un texto, ponlo en todos los `.po`, con los mismos `%s` y saltos de línea: `_test_languages()` lo comprueba para lo que va en `tr()` y en las tablas, pero no para los textos fijos de los menús.
 - Las pruebas que abren el juego fijan `Settings.system_language = "es"`.
 
 ### Interacción
 
-Cada objeto usable es un `Interactable`. Quien lo crea le asigna `prompt` (texto de ayuda), `interact` (tecla E) y `use_tool` (clic con la pala, repetido al mantenerlo). Con la carretilla en las manos solo responden los que tienen `works_pushing`. `player.gd` usa el que apunta el `RayCast3D` de la cámara, así que añadir un objeto no obliga a tocar al jugador ni la interfaz.
+Cada objeto usable es un `Interactable`. Quien lo crea le asigna `prompt` (texto de ayuda), `interact` (tecla de usar, la E) y `use_tool` (clic con la pala, repetido al mantenerlo). Con la carretilla en las manos solo responden los que tienen `works_pushing`. `player.gd` usa el que apunta el `RayCast3D` de la cámara, así que añadir un objeto no obliga a tocar al jugador ni la interfaz.
 
 Las claves de `ITEMS` y `UPGRADES` (`"sofa"`, `"shovel"`) son identificadores que van en la partida guardada: no las renombres.
 

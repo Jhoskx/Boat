@@ -68,8 +68,8 @@ static func build_pole() -> Node3D:
 
 func _bin_prompt() -> String:
 	if player.driving:
-		return tr("E: bajar de la excavadora")
-	return tr("E: vender lo que llevas") if state.held_item else tr("E: vender lo que ya no uses")
+		return tr("[E]: bajar de la excavadora")
+	return tr("[E]: vender lo que llevas") if state.held_item else tr("[E]: vender lo que ya no uses")
 
 
 ## Contenedor verde con la tapa entreabierta y chatarra que asoma.
@@ -113,10 +113,10 @@ func _carried_kg() -> float:
 
 func _prompt() -> String:
 	if _carried_kg() > 0.0:
-		return tr("E: vender la arena por $ %s") % Hud.money(state.sand_value(_carried_kg()))
+		return tr("[E]: vender la arena por $ %s") % Hud.money(state.sand_value(_carried_kg()))
 	if player.pushing:
 		return tr("La carretilla está vacía")
-	return tr("E: abrir la tienda")
+	return tr("[E]: abrir la tienda")
 
 
 ## Caseta con toldo, balanza y montones de arena. El cartel va encima del toldo.

@@ -21,6 +21,7 @@ var stats := Label.new()
 var power := Label.new()
 var goal := Label.new()
 var remaining := Label.new()
+var guide := Label.new() # los primeros pasos
 var dot := Panel.new() # la mira
 var weather := Label.new()
 var prompt := Label.new()
@@ -48,7 +49,7 @@ func _ready() -> void:
 		left.add_child(part)
 	var right := _panel(Control.PRESET_TOP_RIGHT, Vector2(-16, 14))
 	goal_bar.custom_minimum_size = Vector2(330, 10)
-	for part: Control in [goal, goal_bar, remaining]:
+	for part: Control in [goal, goal_bar, remaining, guide]:
 		right.add_child(part)
 	remaining.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	remaining.modulate = Color(1, 1, 1, 0.8)
@@ -58,7 +59,9 @@ func _ready() -> void:
 		bar.step = 0.001
 		bar.add_theme_stylebox_override("background", _bar_look(Color(1, 1, 1, 0.15)))
 		bar.add_theme_stylebox_override("fill", _bar_look(YELLOW))
-	for l: Label in [stats, power, remaining]:
+	guide.autowrap_mode = TextServer.AUTOWRAP_WORD
+	guide.add_theme_color_override("font_color", YELLOW)
+	for l: Label in [stats, power, remaining, guide]:
 		l.add_theme_font_size_override("font_size", 18)
 	goal.add_theme_font_size_override("font_size", 22)
 	dot.add_theme_stylebox_override("panel", _look(Color(1, 1, 1, 0.9), 4, 0))
@@ -168,7 +171,7 @@ func _process(delta: float) -> void:
 		power.text += tr("\nRed eléctrica: hoy llevas $ %s") % money(state.grid_bill())
 	if state.levels.detector > 0:
 		var bars := ceili(state.metal_near(player.position) * 8.0)
-		power.text += tr("\nT: detector  ") + ("■".repeat(bars) + "□".repeat(8 - bars) if player.detecting else "apagado")
+		power.text += tr("\n[T]: detector  ") + ("■".repeat(bars) + "□".repeat(8 - bars) if player.detecting else tr("apagado"))
 	if state.double_sales > 0:
 		power.text += tr("\nArena al doble: quedan %d ventas") % state.double_sales
 	if state.belt_kg > 0.0:
@@ -181,7 +184,7 @@ func _process(delta: float) -> void:
 	if state.has("dredge") and not state.sailed:
 		var stopped := state.dredge_trouble()
 		power.text += "\n" + (stopped if stopped else tr("La draga saca %s por segundo") % weight(state.stat("dredge")))
-	power.text = power.text.strip_edges()
+	power.text = player.settings.with_keys(power.text.strip_edges())
 	power.visible = power.text != ""
 	goal.text = tr("ETAPA %d: %s\n%s de %s") % [
 		state.stage, tr(GameState.STAGES[state.stage - 1].name).to_upper(),
@@ -191,18 +194,35 @@ func _process(delta: float) -> void:
 	if state.sailed:
 		goal.text = tr("EL BARCO FLOTA\n%s quitados") % weight(state.removed)
 	goal_bar.value = state.removed / state.goal()
+	guide.text = player.settings.with_keys(_guide_text()) if player.settings.guide else ""
+	guide.visible = guide.text != ""
 	weather.text = WEATHER[state.weather.kind]
-	prompt.text = _prompt_text()
+	prompt.text = player.settings.with_keys(_prompt_text())
 	prompt.visible = prompt.text != ""
 	prompt.modulate = Color(1.0, 0.6, 0.25) if player.blocked else Color.WHITE
+
+
+func _guide_text() -> String:
+	match state.guide_step():
+		"dig":
+			return tr("Cava en la duna: mantén clic, cerca de la carretilla.")
+		"fill":
+			return tr("Llena la carretilla: lleva %s de %s.") % [weight(state.load_kg), weight(state.stat("barrow"))]
+		"sell":
+			return tr("Llévala al kiosko, en el campamento, y vende la arena con [E].") if player.pushing else tr("Carretilla llena: acércate y empújala con [E].")
+		"save":
+			return tr("Sigue cavando y vendiendo: tu primera mejora cuesta $ %s.") % money(state.cheapest())
+		"buy":
+			return tr("Ya puedes mejorar: suelta la carretilla con [E] y abre el kiosko.") if player.pushing else tr("Ya puedes mejorar: abre el kiosko con [E] y compra algo.")
+	return ""
 
 
 func _prompt_text() -> String:
 	var target := player.target()
 	if player.pushing and not (target and target.works_pushing):
-		return tr("E: soltar la carretilla")
+		return tr("[E]: soltar la carretilla")
 	if player.driving and not target:
-		return tr("E: bajar de la excavadora")
+		return tr("[E]: bajar de la excavadora")
 	if player.can_aim_placement():
 		return _place_text()
 	if target:
@@ -215,7 +235,7 @@ func _prompt_text() -> String:
 func _place_text() -> String:
 	var thing := inside(tr(GameState.BUILDABLES[player.selected].name))
 	if player.placement():
-		return tr("Clic: poner %s%s    %d: volver a la pala") % [thing, "    R: girar" if player.selected in GameState.TURNS else "", player.carried().find(player.selected) + 1]
+		return tr("Clic: poner %s%s    %d: volver a la pala") % [thing, tr("    [R]: girar") if player.selected in GameState.TURNS else "", player.carried().find(player.selected) + 1]
 	if player.selected == "belt":
 		return tr("Apunta al suelo cerca de la punta de la cinta") if state.belt() else tr("La cinta sale de la izquierda del kiosko: apunta cerca de ahí")
 	if player.selected in GameState.PUMPS:
@@ -223,12 +243,12 @@ func _place_text() -> String:
 	if player.selected == "charge":
 		return tr("La carga va en un hoyo: hazlo con la barrena") if state.has("auger") else tr("La carga va en un hoyo: compra la barrena para hacerlo")
 	if player.selected in GameState.SHIP_MOTORS:
-		return tr("Llévalo a la toma de una bodega, en la cubierta, y pulsa E")
+		return tr("Llévalo a la toma de una bodega, en la cubierta, y pulsa [E]")
 	return tr("Aquí no cabe: el puntal va dentro de un túnel") if player.selected == "prop" else tr("Aquí no cabe: %s") % thing
 
 
 func say(text: String, seconds: float) -> void:
-	message.text = text
+	message.text = player.settings.with_keys(text)
 	message.modulate.a = 1.0
 	if message.has_meta("tween"):
 		message.get_meta("tween").kill()

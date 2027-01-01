@@ -313,21 +313,21 @@ static func _drum(parent: Node3D, radius: float, height: float, pos: Vector3, co
 
 func _prompt(thing: Dictionary) -> String:
 	if thing.kind == "charge":
-		return tr("¡Aléjate a %d m! Explota en %d s") % [GameState.BLAST_REACH, ceili(thing.fuse)] if thing.fuse > 0.0 else tr("E: encender la mecha, de %d s    Clic: recoger") % GameState.FUSE_SECONDS
+		return tr("¡Aléjate a %d m! Explota en %d s") % [GameState.BLAST_REACH, ceili(thing.fuse)] if thing.fuse > 0.0 else tr("[E]: encender la mecha, de %d s    Clic: recoger") % GameState.FUSE_SECONDS
 	if thing.get("broken", false):
-		return tr("E: desatascar la bomba")
+		return tr("[E]: desatascar la bomba")
 	if player.hands_busy():
 		return tr("Tienes las manos ocupadas")
-	var text := "E: recoger"
+	var text := tr("[E]: recoger")
 	if thing.kind in GameState.PUMPS:
 		var trouble := state.pump_trouble(thing)
 		return (trouble if trouble else tr("Bombeando %s por segundo") % Hud.weight(state.pump_rate(thing.kind))) + "    " + text
 	if thing.kind == "vibrator":
-		text = tr("Vibrando: aléjate") if state.vibrating(thing) else tr("E: recoger    Vuelve a clavarlo para sacudir otra vez")
+		text = tr("Vibrando: aléjate") if state.vibrating(thing) else tr("[E]: recoger    Vuelve a clavarlo para sacudir otra vez")
 	elif thing.kind in GameState.LIGHTS:
 		text += "" if state.battery > 0.0 else tr("    Sin batería")
 	elif thing.kind != "prop":
 		text = tr("Tapado por la arena    ") + text if state.buried(thing) else "%d W ahora    " % state.watts(thing) + text
 	if thing.kind in GameState.TURNS:
-		text += "    R: girar"
+		text += tr("    [R]: girar")
 	return text

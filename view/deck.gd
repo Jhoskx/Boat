@@ -51,7 +51,7 @@ func _build_hatch(i: int) -> void:
 	var body := Interactable.new(self, HATCH, state.hatch_spot(i) + Vector3(0, HATCH.y / 2, 0))
 	body.collision_layer = 4 # se puede apuntar, pero no estorba a la excavadora
 	body.works_pushing = true # también desde la cabina
-	body.prompt = func() -> String: return "" if state.hatches.has(i) else tr("E: abrir la escotilla")
+	body.prompt = func() -> String: return "" if state.hatches.has(i) else tr("[E]: abrir la escotilla")
 	body.interact = _open.bind(i)
 	Build.box(body, Vector3(1.8, 0.4, 1.8), Vector3(0, -0.1, 0), YELLOW.darkened(0.15))
 	Build.box(body, Vector3(1.4, 0.02, 1.4), Vector3(0, 0.11, 0), DARK)
@@ -112,7 +112,7 @@ func _crane_prompt() -> String:
 		return tr("Grúa rota: desentierra su base para repararla")
 	if state.parts < GameState.CRANE_PARTS:
 		return tr("Grúa rota: necesita %d piezas y tienes %d. Salen de desmontar objetos en el reciclaje") % [GameState.CRANE_PARTS, state.parts]
-	return tr("E: reparar la grúa con %d piezas") % GameState.CRANE_PARTS
+	return tr("[E]: reparar la grúa con %d piezas") % GameState.CRANE_PARTS
 
 
 func _repair() -> void:

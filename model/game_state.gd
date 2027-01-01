@@ -4,10 +4,10 @@ extends RefCounted
 
 const SandField = preload("res://model/sand_field.gd")
 
-const SAVE_VERSION := 24 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
+const SAVE_VERSION := 25 # la 1 era el juego de los tirones y no se puede convertir; las demás, en _upgraded()
 ## Lo que se guarda. Si cambia el formato, sube SAVE_VERSION y convierte las partidas viejas en _upgraded().
 ## stage y gates van primero: deciden el terreno y el casco en los que se carga la arena.
-const SAVED := ["stage", "gates", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales", "belt_kg", "belt_value", "hatches", "crane", "engine", "hold_motors", "hold_levers", "wells", "grid_joules", "grid_debt", "dredge_pos", "sailed"]
+const SAVED := ["stage", "gates", "time", "removed", "money", "parts", "digs", "trips", "levels", "sand", "loose", "held_item", "load_kg", "barrow_pos", "barrow_yaw", "weather", "placed", "stock", "battery", "excavator_pos", "excavator_yaw", "hopper_kg", "pack_kg", "detector_seen", "perks", "double_sales", "belt_kg", "belt_value", "hatches", "crane", "engine", "hold_motors", "hold_levers", "wells", "grid_joules", "grid_debt", "dredge_pos", "sailed", "box_pos", "box_open"]
 
 const TOTAL_KG := 1_000_000_000.0 # todo el juego
 ## goal: kg quitados en toda la partida con los que acaba cada etapa.
@@ -206,6 +206,7 @@ var double_sales := 0 # ventas de arena que quedan al doble
 var held_item := "" # vacío: nada en la mano
 var load_kg := 0.0 # arena en la carretilla
 const BARROW_START := Vector3(3.0, 0.0, 9.0)
+const BARROW_CAMP := Vector3(2.5, 0.0, 15.5) # donde la dejan al rescatar: ahí el suelo no se puede cavar ni se tapa
 var barrow_pos := BARROW_START
 var barrow_yaw := 0.0
 ## kind: clear, rain, warning (se acerca una tormenta) o storm. left: segundos que quedan, o de descanso si no pasa nada.
@@ -217,6 +218,10 @@ var stock := {prop = 0, panel = 0, turbine = 0, lamp = 0, vibrator = 0, belt = 0
 const EXCAVATOR_START := Vector3(7.0, 0.0, 16.5) # se entrega junto al kiosko
 var excavator_pos := EXCAVATOR_START
 var excavator_yaw := 0.0
+const BOX_SPOT := Vector3(-3.4, 0.2, 9.6)
+const BOX_REST := 0.2 # m del centro al suelo: está medio enterrado
+var box_pos := BOX_SPOT # el contenedor que golpea desde dentro
+var box_open := false
 var hopper_kg := 0.0 # arena en la tolva
 var pack_kg := 0.0 # arena en la bolsa de la aspiradora
 var hatches := {} # escotillas abiertas: número -> lo que dio
@@ -330,6 +335,7 @@ func from_dict(data: Dictionary) -> bool:
 		if thing.kind == "reflector": # los primeros medían 5 m y no se veía el panel
 			thing.tall = BUILDABLES.reflector.tall
 	_set_posts()
+	_drop_box(INF) # en una partida vieja, ahí ya se pudo haber cavado
 	return true
 
 
@@ -442,6 +448,8 @@ func _upgraded(data: Dictionary) -> Dictionary:
 		data = data.merged({version = 23, levels = kept, grid_joules = 0.0, grid_debt = 0.0}, true)
 	if data.get("version") == 23 and data.get("levels") is Dictionary and data.get("stock") is Dictionary: # sin etapa 4
 		data = data.merged({version = 24, levels = data.levels.merged({hose = 0, blast_power = 0, dredge = 0, pipeline = 0}), stock = data.stock.merged({charge = 0}), dredge_pos = dredge_pos, sailed = false}, true)
+	if data.get("version") == 24 and data.get("stage") is int: # sin el contenedor que golpea
+		data = data.merged({version = 25, box_pos = BOX_SPOT, box_open = data.stage > 1}, true)
 	return data
 
 
@@ -491,6 +499,7 @@ func tick(delta: float) -> String:
 	_drop_loose(delta)
 	_drop_placed(delta)
 	_drop_excavator(delta)
+	_drop_box(delta)
 	return event
 
 
@@ -605,7 +614,7 @@ func _uncover_crate() -> void:
 		var angle := randf() * TAU
 		var pos := Vector3(sin(angle), 0, cos(angle)) * randf_range(9.5, 11.5)
 		pos.y = field.surface(pos) + CRATE_HALF
-		var free := Vector2(pos.x - barrow_pos.x, pos.z - barrow_pos.z).length() > 2.5
+		var free := Vector2(pos.x - barrow_pos.x, pos.z - barrow_pos.z).length() > 2.5 and pos.distance_to(box_pos) > 2.5
 		for drop in loose:
 			free = free and drop.pos.distance_to(pos) > 2.0
 		if free:
@@ -1004,8 +1013,13 @@ func sell_hopper() -> float:
 	return earned
 
 
-## La arena sepultó al jugador, o pidió que lo saquen. Devuelve lo que paga por reaparecer.
+## La arena sepultó al jugador, o pidió que lo saquen. Vuelve con la carretilla y la excavadora, y lo que llevaran:
+## enterradas o en un hoyo, podría no haber forma de sacarlas. Devuelve lo que paga.
 func rescue() -> float:
+	barrow_pos = BARROW_CAMP
+	barrow_yaw = 0.0
+	excavator_pos = EXCAVATOR_START
+	excavator_yaw = 0.0
 	var fee := money * RESCUE_SHARE
 	money -= fee
 	return fee
@@ -1056,6 +1070,22 @@ func _stage_start() -> float:
 
 func stage_done() -> bool:
 	return removed >= goal()
+
+
+## Lo siguiente que aprender, o vacío si ya no hace falta guía. Sale de la partida, así que da igual el orden.
+func guide_step() -> String:
+	if stage > 1 or stage_done() or levels.values().any(func(level: int) -> bool: return level > 0):
+		return ""
+	if digs == 0:
+		return "dig"
+	if trips == 0:
+		return "sell" if barrow_full() else "fill"
+	return "buy" if UPGRADES.keys().any(can_buy) else "save"
+
+
+## Lo que cuesta la mejora más barata.
+func cheapest() -> float:
+	return UPGRADES.keys().filter(func(id: String) -> bool: return not locked(id)).map(cost).min()
 
 
 func can_advance() -> bool:
@@ -1573,6 +1603,26 @@ func repair_engine() -> bool:
 	parts -= ENGINE_PARTS
 	engine = true
 	return true
+
+
+# --- El contenedor que golpea ---
+
+## Lo que hay dentro no deja abrirlo hasta acabar la etapa 1.
+func box_free() -> bool:
+	return stage > 1 or stage_done()
+
+
+func open_box() -> bool:
+	if box_open or not box_free():
+		return false
+	box_open = true
+	return true
+
+
+func _drop_box(delta: float) -> void:
+	var rest := field.ground_at(box_pos - Vector3(0, 0.3, 0)) + BOX_REST
+	if box_pos.y > rest + 0.05:
+		box_pos.y = move_toward(box_pos.y, rest, delta * 4.0)
 
 
 # --- Contenedores y objetos ---

@@ -28,7 +28,7 @@ const CAB_REACH := 8.5
 const TOOL_REACH := {vacuum = 9.0, cannon = 30.0, quaker = 9.0, hose = 45.0} # para sacar arena sin meterse debajo
 const SAND_COLOR := Color(0.92, 0.72, 0.38)
 const STRIDE := 1.5 # m entre pasos que se oyen
-const TURN := PI / 4 # lo que gira cada pulsación de R
+const TURN := PI / 4 # lo que gira cada pulsación
 const SUCK_SECONDS := 0.1 # entre tirones de la aspiradora
 
 signal buried
@@ -235,14 +235,14 @@ func _physics_process(delta: float) -> void:
 		return
 	ray.target_position.z = -(CAB_REACH if driving else TOOL_REACH.get(selected, REACH))
 	var input := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).normalized()
+		float(Input.is_physical_key_pressed(settings.keys.right)) - float(Input.is_physical_key_pressed(settings.keys.left)),
+		float(Input.is_physical_key_pressed(settings.keys.back)) - float(Input.is_physical_key_pressed(settings.keys.forward))).normalized()
 	_crouch(delta)
 	var speed := state.drive_speed() if driving else GameState.PUSH_SPEED if pushing else SPEED
 	if capsule.height < STAND - 0.05:
 		speed *= CROUCH_SPEED
 	var dir := basis * Vector3(input.x, 0, input.y)
-	var jumping := Input.is_physical_key_pressed(KEY_SPACE) and is_on_floor() and not pushing and not driving
+	var jumping := Input.is_physical_key_pressed(settings.keys.jump) and is_on_floor() and not pushing and not driving
 	velocity = Vector3(dir.x * speed, velocity.y - 9.8 * delta if not jumping else JUMP_SPEED, dir.z * speed)
 	if state.field.inside(position + Vector3.UP * (capsule.height - 0.2)) or position.y < state.field.origin.y - 1.0:
 		sunk += delta
@@ -347,12 +347,11 @@ func _walk(moved: float, falling: float) -> void:
 		stepped.emit(get_slide_collision(0).get_collider() if get_slide_collision_count() else null)
 
 
-## Ctrl o C. Para levantarse tiene que haber sitio encima.
+## Para levantarse tiene que haber sitio encima.
 func _crouch(delta: float) -> void:
 	if driving:
 		return
-	var down := Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
-	var goal := CROUCH if down else STAND
+	var goal := CROUCH if settings.crouching() else STAND
 	if goal > capsule.height and test_move(transform, Vector3.UP * 0.1):
 		return
 	if capsule.height != goal:
@@ -370,7 +369,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * 0.0025 * settings.sensitivity)
 		hand.rotation.y = clampf(hand.rotation.y + event.relative.x * 0.0006, -0.12, 0.12)
 		hand.rotation.x = clampf(hand.rotation.x + event.relative.y * 0.0006, -0.12, 0.12)
-		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.0025 * settings.sensitivity, -1.4, 1.4)
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.0025 * settings.sensitivity * (-1.0 if settings.invert else 1.0), -1.4, 1.4)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		digging = event.pressed and not placing()
 		if event.pressed and placing():
@@ -378,14 +377,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_scroll(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_E:
+		if event.physical_keycode == settings.keys.use:
 			state.touch()
 			_interact()
 		elif event.physical_keycode >= KEY_1 and event.physical_keycode < KEY_1 + carried().size():
 			select(carried()[event.physical_keycode - KEY_1])
-		elif event.physical_keycode == KEY_R:
+		elif event.physical_keycode == settings.keys.turn:
 			_turn()
-		elif event.physical_keycode == KEY_T and state.levels.detector > 0:
+		elif event.physical_keycode == settings.keys.detect and state.levels.detector > 0:
 			detecting = not detecting
 
 

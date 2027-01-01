@@ -37,7 +37,7 @@ func _process(delta: float) -> void:
 				if drop.item in GameState.RELICS:
 					_show_item(drop)
 					effects.play("groan")
-					hud.say(tr("¡Algo del barco asoma en la arena!\nBájate, acércate y pulsa E.") if player.driving else tr("¡Algo del barco asoma en la arena!\nAcércate y pulsa E."), 6.0)
+					hud.say(tr("¡Algo del barco asoma en la arena!\nBájate, acércate y pulsa [E].") if player.driving else tr("¡Algo del barco asoma en la arena!\nAcércate y pulsa [E]."), 6.0)
 				else:
 					add_crate(drop)
 	elif shown.size() > state.loose.size(): # lo que se llevó el mar
@@ -98,7 +98,7 @@ func _hit_crate(point: Vector3, crate: Interactable, drop: Dictionary) -> bool:
 func _show_item(drop: Dictionary) -> void:
 	var body := Interactable.new(self, Vector3(1.1, 1.1, 1.1), drop.pos + Vector3(0, 0.1, 0))
 	shown[body] = drop
-	body.prompt = func() -> String: return tr("Tienes las manos ocupadas") if player.hands_busy() else "E: recoger"
+	body.prompt = func() -> String: return tr("Tienes las manos ocupadas") if player.hands_busy() else tr("[E]: recoger")
 	body.interact = _pick_up.bind(body, drop)
 	make_item(body, drop.item)
 	var label := Label3D.new()

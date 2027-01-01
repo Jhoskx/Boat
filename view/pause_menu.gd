@@ -41,7 +41,7 @@ func _ready() -> void:
 	Ui.label(box, "PAUSA").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	resume = Ui.button(box, "Continuar", close)
 	box.add_child(panel)
-	Ui.button(box, "Volver al campamento (20 % de tu dinero)", func() -> void:
+	Ui.button(box, "Volver con todo al campamento (20 % de tu dinero)", func() -> void:
 		close()
 		rescue_requested.emit())
 	Ui.button(box, "Pantalla principal", title_requested.emit)

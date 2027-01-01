@@ -17,6 +17,7 @@ const Deck = preload("res://view/deck.gd")
 const Hull = preload("res://view/hull.gd")
 const Pumps = preload("res://view/pumps.gd")
 const Loot = preload("res://view/loot.gd")
+const Stowaway = preload("res://view/stowaway.gd")
 const Inventory = preload("res://view/inventory.gd")
 const Shop = preload("res://view/shop.gd")
 const Camp = preload("res://view/camp.gd")
@@ -56,6 +57,7 @@ var sand := Sand.new(state, player, effects, grains)
 var barrow := Barrow.new(state, player)
 var excavator := Excavator.new(state, player, effects)
 var loot := Loot.new(state, player, effects, hud)
+var stowaway := Stowaway.new(state, player, effects, hud)
 var inventory := Inventory.new(state, player)
 var shop := Shop.new(state, player, effects)
 var camp := Camp.new(state, player, effects, hud, shop)
@@ -78,7 +80,7 @@ func _ready() -> void:
 	next_game = {}
 	var loaded := SaveFile.Result.OK if advanced else SaveFile.load_into(state)
 	_build_world()
-	for part: Node in [effects, music, ship, grains, sand, placed, conveyor, deck, hull, canal, pumps, weather, loot, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
+	for part: Node in [effects, music, ship, grains, sand, placed, conveyor, deck, hull, canal, pumps, weather, loot, stowaway, camp, player, barrow, excavator, hud, inventory, shop, menu, title]:
 		add_child(part)
 	menu.panel.refresh() # también al cambiar de etapa, que no pasa por la pantalla principal
 	if settings.fullscreen and DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN:
@@ -134,7 +136,7 @@ func _physics_process(delta: float) -> void:
 		hud.say(tr("%s Fin de la etapa %d.\n%d paladas y %d viajes. %s%s") % [
 			[tr("¡Apareció el puente del barco!"), tr("¡La cubierta está a la vista!"), tr("¡El casco entero al aire!"), tr("¡El canal está abierto!")][state.stage - 1], state.stage,
 			state.digs, state.trips, tr("Solo faltan %s.") % Hud.weight(GameState.TOTAL_KG - state.removed) if state.can_advance() else "",
-			tr("\nCuando quieras seguir, abre el kiosko.") if state.can_advance() else tr("\nVe al detonador, junto al kiosko, y vuela la última pared.") if state.can_sail() else ""], 60.0)
+			tr("\nCuando quieras seguir, abre el kiosko.") if state.can_advance() else tr("\nVe al detonador, junto al kiosko, y vuela la última pared.") if state.can_sail() else ""] + (tr("\nAlgo ha cedido en el contenedor de los golpes: ya se puede abrir.") if state.stage == 1 and not state.box_open else ""), 60.0)
 
 
 func _step(on: Node) -> void:
@@ -150,7 +152,7 @@ func _next_stage() -> void:
 
 
 func _rescue(reason: String) -> void:
-	hud.say(tr("%s Reapareces en el campamento: pagas $ %s.") % [reason, Hud.money(state.rescue())], 6.0)
+	hud.say(tr("%s Reapareces en el campamento con todo: pagas $ %s.") % [reason, Hud.money(state.rescue())], 6.0)
 	player.respawn()
 
 

@@ -4,6 +4,7 @@ extends VBoxContainer
 const Settings = preload("res://model/settings.gd")
 const Music = preload("res://view/music.gd")
 const Ui = preload("res://support/ui.gd")
+const ControlsPanel = preload("res://view/controls_panel.gd")
 
 ## scale: parte de los puntos de la pantalla que se dibujan en 3D; lo escrito se ve siempre nítido.
 const QUALITY: Array[Dictionary] = [
@@ -16,22 +17,24 @@ var settings: Settings
 var sensitivity: HSlider
 var volume: HSlider
 var music: HSlider
+var controls: ControlsPanel
 var fullscreen := CheckButton.new()
+var guide := CheckButton.new()
 var quality := OptionButton.new()
 var language := OptionButton.new()
 
 
 func _init(the_settings: Settings) -> void:
 	settings = the_settings
-	add_theme_constant_override("separation", 14)
+	controls = ControlsPanel.new(settings)
+	add_theme_constant_override("separation", 12)
 	language.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED # cada idioma, con su propio nombre
 	for code: String in Settings.LANGUAGES:
 		language.add_item(Settings.LANGUAGES[code])
 	language.item_selected.connect(func(i: int) -> void:
 		settings.language = Settings.LANGUAGES.keys()[i]
 		_apply_language())
-	Ui.label(self, "Idioma")
-	add_child(language)
+	_row("Idioma", language)
 	sensitivity = _slider("Sensibilidad del ratón", 0.2, 3.0, func(v: float) -> void: settings.sensitivity = v)
 	volume = _slider("Volumen", 0.0, 1.0, func(v: float) -> void:
 		settings.volume = v
@@ -50,7 +53,12 @@ func _init(the_settings: Settings) -> void:
 		_apply_quality())
 	add_child(fullscreen)
 	add_child(quality)
-	for control: Control in [fullscreen, quality, language]:
+	guide.text = "Mostrar la guía"
+	guide.toggled.connect(func(on: bool) -> void: settings.guide = on)
+	add_child(guide)
+	Ui.button(self, "Controles", controls.open)
+	add_child(controls)
+	for control: Control in [fullscreen, guide, quality, language]:
 		control.add_theme_font_size_override("font_size", 22)
 	for list: OptionButton in [quality, language]:
 		list.get_popup().add_theme_font_size_override("font_size", 22)
@@ -62,6 +70,7 @@ func refresh() -> void:
 	volume.value = settings.volume
 	music.value = settings.music
 	fullscreen.set_pressed_no_signal(settings.fullscreen)
+	guide.set_pressed_no_signal(settings.guide)
 	quality.select(settings.quality)
 	_apply_quality()
 	language.select(Settings.LANGUAGES.keys().find(settings.language))
@@ -86,12 +95,22 @@ func _apply_quality() -> void:
 
 
 func _slider(text: String, low: float, high: float, changed: Callable) -> HSlider:
-	Ui.label(self, text)
 	var slider := HSlider.new()
 	slider.min_value = low
 	slider.max_value = high
 	slider.step = 0.05
 	slider.set_value_no_signal(high)
 	slider.value_changed.connect(changed)
-	add_child(slider)
+	_row(text, slider)
 	return slider
+
+
+## El nombre y su control, en la misma línea: en una pantalla de 16:9 no cabe todo en vertical.
+func _row(text: String, control: Control) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	add_child(row)
+	Ui.label(row, text).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	control.custom_minimum_size.x = 190
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(control)

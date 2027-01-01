@@ -28,6 +28,7 @@ func _init() -> void:
 		var w := t * 400 + 9 * sin(t * 5) + 2.5 * sin(t * 23) # chapa que se dobla: el tono sube y baja
 		return (sin(w) + sin(w * 2.76) * 0.5 + sin(w * 5.4) * 0.25 + sin(w * 0.5) * 0.6) * sin(t / 1.8 * PI) * (0.75 + 0.25 * sin(t * 61)) * 0.25)
 	sounds.knock = _sound(0.18, func(t: float) -> float: return (sin(t * 1150) + sin(t * 1890) * 0.4) * exp(-t * 38) * 0.4) # madera
+	sounds.thump = _sound(0.45, func(t: float) -> float: return (sin(t * 430 + 3.0 * exp(-t * 30)) + sin(t * 1130) * 0.35 * exp(-t * 14) + sin(t * 2710) * 0.15 * exp(-t * 20)) * minf(t * 400, 1.0) * exp(-t * 10) * 0.5) # puñetazo en chapa hueca
 	sounds.motor = _sound(0.3, func(t: float) -> float: return (sin(t * 560) + sin(t * 1120) * 0.3) * sin(t / 0.3 * PI) * 0.14) # zumbido grave
 	sounds.beep = _sound(0.09, func(t: float) -> float: return sin(t * 4400) * sin(t / 0.09 * PI) * 0.13)
 	sounds.coin = _sound(0.3, func(t: float) -> float: return sin(t * (5500 if t < 0.08 else 8300)) * exp(-t * 9) * 0.25)
@@ -108,7 +109,9 @@ func _build_cloud() -> void:
 	add_child(cloud)
 
 
-func play(sound: String) -> void:
+## loud: volumen, de 0 a 1.
+func play(sound: String, loud := 1.0) -> void:
+	sounds[sound].volume_linear = loud
 	sounds[sound].pitch_scale = randf_range(0.9, 1.1)
 	sounds[sound].play()
 

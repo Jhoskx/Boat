@@ -59,6 +59,8 @@ func _run() -> void:
 	await wait(0.4)
 	check(main.player.camera.position.y > 1.6, "y al soltarlo se levanta")
 
+	await check_box_closed()
+	check("Cava en la duna" in main.hud.guide.text and main.hud.guide.visible, "la guía empieza por cavar")
 	await look(Vector3(1, 0, 5), Vector3(0, 0, 3.5))
 	var before: float = state.field.surface(Vector3(1, 0, 5))
 	var seen := {tossed = 0, landed = 0}
@@ -68,6 +70,7 @@ func _run() -> void:
 	await wait(1.6)
 	check(main.hud.get_children().any(func(part: Node) -> bool: return part is Label and part.text == "+4 kg"), "cada palada muestra los kilos que saca")
 	hold(false)
+	check("Llena la carretilla" in main.hud.guide.text, "después pide llenar la carretilla")
 	check(state.digs >= 4 and state.field.surface(Vector3(1, 0, 5)) < before, "mantener el clic cava y hunde la arena")
 	check(is_equal_approx(state.removed, state.load_kg), "lo cavado va a la carretilla")
 	var digs: int = state.digs
@@ -152,6 +155,8 @@ func _run() -> void:
 	for id in ["barrow", "motor"]:
 		await shop(id)
 	check(state.levels.barrow == 1 and state.levels.motor == 1, "se compran las mejoras")
+	await wait(0.05)
+	check(not main.hud.guide.visible, "con una mejora, la guía se retira")
 	await aim(kiosk(), Vector3(0, 0, -2.5))
 	await press(KEY_E)
 	main.shop.tabs["Cavar"].pressed.emit()
@@ -205,6 +210,7 @@ func _run() -> void:
 	state.removed = 2000.0
 	await wait(0.1)
 	check(main.was_done and "Fin de la etapa 1" in main.hud.message.text, "al llegar a 2.000 kg acaba la etapa")
+	await check_box_open()
 	await check_next_stage()
 
 	await check_pause()
@@ -403,7 +409,11 @@ func check_excavator() -> void:
 	state.field.pile(Vector3(0, 0, 8), 60000.0)
 	player.position = Vector3(0, 0.0, 8)
 	await wait(1.3)
-	check(not player.driving and player.position.distance_to(player.CAMP) < 0.3 and state.excavator_buried(), "sepultada, el jugador reaparece y ella se queda enterrada")
+	check(not player.driving and player.position.distance_to(player.CAMP) < 0.3 and state.excavator_pos.distance_to(state.EXCAVATOR_START) < 0.3, "sepultada, el jugador reaparece con ella en el campamento")
+	await aim(main.excavator.body, Vector3(-3.5, 0, 0))
+	await press(KEY_E)
+	check(player.driving, "y se puede volver a subir")
+	player.respawn()
 
 
 func clean() -> void:
@@ -459,7 +469,83 @@ func check_weather() -> void:
 	check(state.weather.kind == "clear" and find(CRATE).size() == crates + state.loose.size(), "si destapa un contenedor, aparece")
 
 
+func check_box_closed() -> void:
+	check(find(CRATE).size() == 5 and not main.stowaway.crab.visible, "el contenedor de los golpes está ahí, cerrado")
+	await aim(main.stowaway.box, Vector3(0, 0, 2.5))
+	check("golpea" in main.hud.prompt.text, "y avisa de que algo golpea")
+	await click()
+	check(not main.state.box_open and "atrancado" in main.hud.message.text, "no se deja abrir")
+	main.stowaway.knock_wait = 0.0
+	var moved := 0.0
+	for i in 8:
+		await wait(0.03)
+		moved = maxf(moved, absf(main.stowaway.look.rotation.z))
+	check(moved > 0.02 and main.effects.sounds.thump.volume_linear > 0.5, "golpea y tiembla")
+	await wait(1.0) # que caiga la arena del golpe: después se cuenta la que cae
+
+
+func check_box_open() -> void:
+	check("ya se puede abrir" in main.hud.message.text, "al acabar la etapa se avisa de que se puede abrir")
+	var money: float = main.state.money
+	main.state.field.replace(main.state.field._untouched.duplicate()) # las pruebas de antes cavaron y amontonaron ahí
+	main.state.box_pos = main.state.BOX_SPOT
+	await wait(1.0)
+	await aim(main.stowaway.box, Vector3(0, 0, 2.5))
+	await click()
+	check(main.state.box_open and main.stowaway.crab.visible and "cangrejo" in main.hud.message.text and main.state.money == money, "sale el cangrejo, y no da dinero")
+	await wait(1.5)
+	var far: float = main.stowaway.crab.position.distance_to(main.stowaway.HOME)
+	await wait(0.6)
+	check(main.stowaway.crab.position.distance_to(main.stowaway.HOME) < far - 0.5, "y se va andando al campamento")
+
+
+## Las teclas se eligen en la pausa, sin que la que se pulsa haga nada más.
+func check_controls() -> void:
+	var controls = main.menu.panel.controls
+	controls.open()
+	await press(KEY_ESCAPE)
+	check(not controls.visible and main.menu.visible and paused, "Esc cierra los controles, no la pausa")
+	controls.open()
+	controls.buttons.use.pressed.emit()
+	await press(KEY_ESCAPE)
+	check(controls.visible and controls.waiting == "" and main.settings.keys.use == KEY_E, "y mientras se espera una tecla, solo la cancela")
+	controls.buttons.use.pressed.emit()
+	await press(KEY_3)
+	check(controls.waiting == "use", "un número no vale")
+	await press(KEY_F)
+	check(main.settings.keys.use == KEY_F and controls.buttons.use.text == "F", "se elige otra tecla")
+	controls.buttons.forward.pressed.emit()
+	await press(KEY_UP)
+	controls.invert.button_pressed = true
+	controls.close()
+	await press(KEY_ESCAPE)
+	main.player.respawn()
+	await aim(kiosk(), Vector3(0, 0, -2.5))
+	check("F: " in main.hud.prompt.text and not "E: " in main.hud.prompt.text, "la ayuda muestra la tecla nueva")
+	await press(KEY_E)
+	check(not main.shop.visible, "la vieja ya no hace nada")
+	await press(KEY_F)
+	check(main.shop.visible and "(F o Esc)" in main.shop.close_button.text, "la nueva abre la tienda")
+	await press(KEY_F)
+	check(not main.shop.visible, "y la cierra")
+	main.player.respawn()
+	main.player.rotation.y = PI / 2
+	var x: float = main.player.position.x
+	key(KEY_UP, true)
+	await wait(0.3)
+	key(KEY_UP, false)
+	check(main.player.position.x < x - 0.5, "se anda con la tecla nueva")
+	main.player.camera.rotation.x = 0.0
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(0, 40)
+	main.player._unhandled_input(motion)
+	check(main.player.camera.rotation.x > 0.0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED, "el ratón se invierte")
+
+
 func check_pause() -> void:
+	await press(KEY_ESCAPE)
+	await check_controls()
 	hold(true)
 	await press(KEY_ESCAPE)
 	var time: float = main.state.time
@@ -497,7 +583,7 @@ func check_pause() -> void:
 	await wait(0.4)
 	main = current_scene
 	check(not paused and main.state.removed == 0.0 and main.state.money == 0.0, "partida nueva empieza de cero")
-	check(main.settings.sensitivity == 1.5 and is_equal_approx(main.settings.music, 0.25) and main.settings.quality == 0 and main.settings.fullscreen and main.settings.language == "fr" and main.tr("Pala") == "Pelle", "partida nueva conserva los ajustes")
+	check(main.settings.sensitivity == 1.5 and is_equal_approx(main.settings.music, 0.25) and main.settings.quality == 0 and main.settings.fullscreen and main.settings.keys.use == KEY_F and main.settings.invert and main.settings.language == "fr" and main.tr("Pala") == "Pelle", "partida nueva conserva los ajustes")
 
 
 func push_and_sell() -> void:

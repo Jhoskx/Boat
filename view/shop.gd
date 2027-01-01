@@ -42,10 +42,10 @@ const ABOUT := {
 	prop = "Sostiene el techo de un túnel.",
 	panel = "A pleno sol. De noche, nada.",
 	lamp = "Se enciende sola de noche y en los túneles.",
-	reflector = "Ilumina una zona grande, hacia donde apunte la flecha.\nSe gira con R y se enciende solo de noche.",
+	reflector = "Ilumina una zona grande, hacia donde apunte la flecha.\nSe gira con [R] y se enciende solo de noche.",
 	vibrator = "Sacude 5 s: tira las cuestas, y también los túneles.",
 	detector = "Pita cerca de lo enterrado. Cada nivel revela 4 contenedores.",
-	excavator = "Se conduce: E para subir, clic para cavar.\nEmpieza floja: con sus 5 mejoras cava casi 15 veces más.",
+	excavator = "Se conduce: [E] para subir, clic para cavar.\nEmpieza floja: con sus 5 mejoras cava casi 15 veces más.",
 	hopper = "Más arena en la excavadora antes de ir a vender.",
 	belt = "Lleva la arena al kiosko sin viajes. Cada tramo la alarga\nhasta 6 m, y puedes descargar en cualquier punto.",
 	belt_motor = "La cinta lleva más arena por segundo y su tolva es más grande.",
@@ -62,7 +62,7 @@ const ABOUT := {
 	drone = "Desatasca las bombas y aparta la arena de la cinta.\nCada mejora trabaja más rápido.",
 	grid = "Pone la energía que te falte, de día y de noche. Primero se usa\nla tuya: con más paneles y molinos pagas menos.\nCada amanecer cobran $ 1.000 fijos más lo gastado; si no pagas, te cortan la luz.",
 	hose = "Deshace la arena a 45 m con un chorro a presión.\nEsa arena se la lleva el agua: cuenta, pero no se vende.",
-	charge = "Haz un hoyo con la barrena, ponla, enciéndela con E y aléjate 16 m.\nSi hay otra cerca, explota detrás. Esa arena no se vende.",
+	charge = "Haz un hoyo con la barrena, ponla, enciéndela con [E] y aléjate 16 m.\nSi hay otra cerca, explota detrás. Esa arena no se vende.",
 	blast_power = "Cada carga se lleva más arena.",
 	dredge = "Barco que saca y vende la arena que esté a la altura del agua.\nSolo avanza por donde tú la hayas bajado.",
 	pipeline = "Tus bombas mandan la arena también al mar y sacan mucha más.\nTe siguen pagando lo mismo: lo que va al mar no se vende.",
@@ -71,6 +71,7 @@ const ABOUT := {
 
 signal stage_requested
 
+var close_button: Button
 var state: GameState
 var player: Player
 var effects: Effects
@@ -132,7 +133,8 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	columns.add_child(scroll)
 	scroll.add_child(list)
-	_paint(Ui.button(page, "Cerrar (E o Esc)", close), ROW)
+	close_button = Ui.button(page, "", close)
+	_paint(close_button, ROW)
 
 
 func _picture(id: String) -> Texture2D:
@@ -142,7 +144,7 @@ func _picture(id: String) -> Texture2D:
 
 
 func _input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_E, KEY_ESCAPE]:
+	if visible and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [player.settings.keys.use, KEY_ESCAPE]:
 		get_viewport().set_input_as_handled()
 		close()
 
@@ -165,6 +167,7 @@ func close() -> void:
 func show_category(name_: String) -> void:
 	category = name_
 	purse.text = "$ " + Hud.money(state.money)
+	close_button.text = player.settings.with_keys("Cerrar ([E] o Esc)")
 	side.visible = category != SELL
 	heading_label.text = "KIOSKO" if category != SELL else tr("RECICLAJE (al %d %%)     ") % roundi(state.resale_share() * 100)
 	tabs[NEXT].visible = state.can_advance()
@@ -206,7 +209,7 @@ func _upgrade_row(id: String) -> void:
 	var next := state.effect(id, level + 1)
 	var detail := "%s  →  %s  (+%d %%)" % [_amount(now, data.unit), _amount(next, data.unit), roundi((next / now - 1.0) * 100)] if now > 0.0 else _amount(next, data.unit)
 	if data.has("bag"):
-		detail += "\nBolsa: " + (Hud.weight(state.pack_size()) + "  →  " if state.has("vacuum") else "") + Hud.weight(state.bag_size(id, level + 1))
+		detail += tr("\nBolsa: ") + (Hud.weight(state.pack_size()) + "  →  " if state.has("vacuum") else "") + Hud.weight(state.bag_size(id, level + 1))
 	var price := "$ %s" % Hud.money(state.cost(id)) + (tr(" + %d piezas") % state.parts_cost(id) if state.parts_cost(id) else "")
 	if state.locked(id):
 		price = _wait(id)
@@ -254,7 +257,7 @@ func _sell_rows() -> void:
 				tr("Vender por $ %s") % Hud.money(state.resale(id)), true, state.sell_tool.bind(id), id)
 	for kind: String in state.stock:
 		if state.stock[kind] > 0:
-			_row("sell:" + kind, "%s   ×%d" % [tr(GameState.BUILDABLES[kind].name), state.stock[kind]], tr("Los que llevas encima. Los colocados, recógelos antes con E."),
+			_row("sell:" + kind, "%s   ×%d" % [tr(GameState.BUILDABLES[kind].name), state.stock[kind]], tr("Los que llevas encima. Los colocados, recógelos antes con [E]."),
 				tr("Vender por $ %s") % Hud.money(state.buildable_resale(kind)), true, state.sell_buildable.bind(kind), kind)
 	if list.get_child_count() == 0:
 		Ui.label(list, tr("No tienes nada que vender. Aquí te compran tus herramientas,\ny los objetos de los contenedores enterrados por su valor completo."), 20).modulate = DIM
@@ -286,7 +289,7 @@ func _row(id: String, title: String, about: String, action: String, enabled: boo
 	if makes > 0.0 or uses > 0.0:
 		var energy := Ui.label(heading, tr("Produce hasta %d W") % makes if makes > 0.0 else tr("Gasta %d W") % roundi(uses), 18)
 		energy.modulate = GREEN if makes > 0.0 else ORANGE
-	Ui.label(texts, about, 16).modulate = DIM
+	Ui.label(texts, player.settings.with_keys(about), 16).modulate = DIM
 	var button := Ui.button(line, action, func() -> void:
 		run.call()
 		effects.play("clang" if id == "dismantle" else "coin")

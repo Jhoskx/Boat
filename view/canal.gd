@@ -289,10 +289,10 @@ func _build_detonator() -> void:
 	Build.box(body, Vector3(0.6, 0.09, 0.09), Vector3(0, 0.55, 0), DARK)
 	body.prompt = func() -> String:
 		if state.can_sail():
-			return tr("E: volar la última pared. ¡Entrará el mar!")
+			return tr("[E]: volar la última pared. ¡Entrará el mar!")
 		if not state.sailed:
 			return tr("Detonador de la última pared: primero abre el canal")
-		return tr("E: subir al puente del barco") if _afloat() else tr("El barco está subiendo…")
+		return tr("[E]: subir al puente del barco") if _afloat() else tr("El barco está subiendo…")
 	body.interact = func() -> void:
 		if state.sail():
 			_blow_wall()
@@ -326,7 +326,7 @@ func _float(delta: float) -> void:
 			hud.say(tr("El barco cruje, se endereza… ¡y flota!"), 8.0)
 		if scene_left <= 0.0:
 			player.camera.make_current()
-			hud.say(tr("Sube al barco: pulsa E otra vez en el detonador."), 20.0)
+			hud.say(tr("Sube al barco: pulsa [E] otra vez en el detonador."), 20.0)
 	if bow.get_child_count() == 0:
 		_build_bow()
 	sailing = sailing and player.aboard != null
@@ -348,7 +348,7 @@ func _float(delta: float) -> void:
 
 func _build_wheel() -> void:
 	var body := Interactable.new(hulls[0], Vector3(0.9, 1.5, 0.4), WHEEL)
-	body.prompt = func() -> String: return (tr("E: tocar la bocina") if sailing or arrived else tr("E: tocar la bocina y zarpar")) if player.aboard else ""
+	body.prompt = func() -> String: return (tr("[E]: tocar la bocina") if sailing or arrived else tr("[E]: tocar la bocina y zarpar")) if player.aboard else ""
 	body.interact = func() -> void:
 		if player.aboard:
 			effects.play("horn")

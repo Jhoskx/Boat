@@ -61,10 +61,12 @@ func _test_languages() -> void:
 			texts[data.name] = true
 			if data.has("gives"):
 				texts[data.gives] = true
+	for name_: String in load("res://view/controls_panel.gd").NAMES.values():
+		texts[name_] = true
 	for about: String in load("res://view/shop.gd").ABOUT.values() + load("res://view/shop.gd").ABOUT_STAGE.values() + load("res://view/shop.gd").CATEGORIES.keys():
 		texts[about] = true
 	check(texts.size() > 250, "se encuentran los textos: %d" % texts.size())
-	var gaps := RegEx.create_from_string("%[sd%]")
+	var gaps := RegEx.create_from_string("%[sd%]|\\[[ERT]\\]")
 	var shape := func(text: String) -> Array: return gaps.search_all(text).map(func(m: RegExMatch) -> String: return m.get_string()) + [text.count("\n")]
 	var all := {}
 	for code: String in Settings.LANGUAGES:
@@ -86,6 +88,10 @@ func _test_languages() -> void:
 func _test_rules() -> void:
 	_test_languages()
 	_test_idle()
+	_test_keys()
+	_test_guide()
+	_test_box()
+	_test_stuck()
 	_test_digging()
 	_test_items()
 	_test_save()
@@ -101,6 +107,105 @@ func _test_rules() -> void:
 	_test_belt()
 	_test_deck()
 	_test_excavator()
+
+
+func _test_keys() -> void:
+	var was := Settings.path
+	Settings.path = "user://prueba_teclas_%d.cfg" % OS.get_process_id()
+	var s := Settings.new()
+	check(s.set_key("use", KEY_F) and s.keys.use == KEY_F, "se cambia una tecla")
+	check(s.set_key("turn", KEY_F) and s.keys.turn == KEY_F and s.keys.use == KEY_R, "si ya se usaba, se intercambian")
+	check(not s.set_key("use", KEY_ESCAPE) and not s.set_key("use", KEY_3) and not s.set_key("use", KEY_NONE) and s.keys.use == KEY_R, "Esc y los números no se pueden elegir")
+	check(s.with_keys("[E]: recoger") == "R: recoger", "los textos muestran la tecla elegida")
+	s.invert = true
+	s.guide = false
+	s.save_file()
+	var copy := Settings.new()
+	copy.load_file()
+	check(copy.keys == s.keys and copy.invert and not copy.guide, "los controles se guardan")
+	copy.keys.jump = copy.keys.use # dos acciones con la misma tecla: solo si se toca el archivo a mano
+	copy.save_file()
+	s.load_file()
+	check(s.keys == Settings.KEYS, "unas teclas repetidas vuelven a las originales")
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = was
+
+
+func _test_guide() -> void:
+	var s := GameState.new()
+	check(s.guide_step() == "dig", "la guía empieza por cavar")
+	s.dig(_at(s, 1, 4))
+	check(s.guide_step() == "fill", "después, llenar la carretilla")
+	s.load_kg = s.stat("barrow")
+	check(s.guide_step() == "sell", "llena, venderla")
+	s.sell_sand()
+	s.money = 0.0
+	check(s.guide_step() == "save" and s.cheapest() > 0.0, "sin dinero, seguir")
+	s.money = s.cheapest()
+	check(s.guide_step() == "buy", "con dinero, mejorar")
+	for id: String in GameState.UPGRADES:
+		if s.can_buy(id):
+			s.buy(id)
+			break
+	check(s.guide_step() == "", "y con una mejora, se acaba")
+	var old := GameState.new()
+	old.removed = GameState.STAGES[0].goal
+	check(old.guide_step() == "", "no sale en partidas avanzadas")
+
+
+func _test_box() -> void:
+	var s := GameState.new()
+	_pass(s, 1.0)
+	check(s.box_pos.distance_to(GameState.BOX_SPOT) < 0.06 and not s.field.inside(s.box_pos + Vector3(0, 0.3, 0)), "el contenedor de los golpes asoma desde el principio")
+	check(not s.open_box() and not s.box_open, "y no se abre antes de tiempo")
+	var money := s.money
+	s.removed = GameState.STAGES[0].goal
+	check(s.open_box() and s.box_open and not s.open_box() and s.money == money and s.perks.is_empty(), "al acabar la etapa 1 se abre, una vez y sin dar nada")
+	var copy := GameState.new()
+	check(copy.from_dict(s.to_dict()) and copy.box_open, "se guarda abierto")
+	for stage in [1, 2]:
+		var old := GameState.new()
+		if stage == 2:
+			old.next_stage()
+		var data := old.to_dict()
+		data.version = 24
+		data.erase("box_pos")
+		data.erase("box_open")
+		copy = GameState.new()
+		check(copy.from_dict(data) and copy.box_open == (stage > 1) and copy.box_pos == GameState.BOX_SPOT, "una partida anterior de la etapa %d recibe el contenedor" % stage)
+	s = GameState.new()
+	s.field.dig(GameState.BOX_SPOT - Vector3(0, 0.6, 0), 400.0)
+	_pass(s, 3.0)
+	check(s.box_pos.y < 0.0 and not s.field.inside(s.box_pos + Vector3(0, 0.3, 0)), "si se cava debajo, baja")
+	var dug := s.to_dict()
+	dug.version = 24
+	copy = GameState.new()
+	check(copy.from_dict(dug) and absf(copy.box_pos.y - s.box_pos.y) < 0.1, "y en una partida anterior no aparece flotando")
+
+
+## Lo que queda donde no se puede sacar vuelve con el rescate, con su carga.
+func _test_stuck() -> void:
+	var s := GameState.new()
+	for i in 3:
+		s.next_stage()
+	var places := {"un hoyo hondo" = Vector3(20, -12, 0), "una bodega" = Vector3(0, -15, -16), "el agua del canal" = Vector3(0, -30, -150), "el borde del mapa" = Vector3(127, 0, -209), "fuera del mapa" = Vector3(400, -80, 300)}
+	for name_: String in places:
+		s.barrow_pos = places[name_]
+		s.excavator_pos = places[name_]
+		s.load_kg = 30.0
+		s.hopper_kg = 200.0
+		s.money = 100.0
+		check(is_equal_approx(s.rescue(), 20.0), "el rescate desde %s cuesta lo de siempre" % name_)
+		_pass(s, 0.5)
+		check(s.barrow_pos.distance_to(GameState.BARROW_CAMP) < 0.1 and s.excavator_pos.distance_to(GameState.EXCAVATOR_START) < 0.1 and s.load_kg == 30.0 and s.hopper_kg == 200.0, "y trae las dos máquinas con su carga desde %s" % name_)
+	s = GameState.new()
+	s.load_kg = s.stat("barrow")
+	s.field.pile(s.barrow_pos, 20000.0)
+	check(s.field.inside(s.barrow_pos + Vector3(0, 0.9, 0)) and not s.store_for(s.barrow_pos), "una carretilla llena y enterrada no se puede desenterrar")
+	s.rescue()
+	s.field.pile(Vector3(2.5, 0, 13.5), 40000.0) # ni una tormenta pegada al campamento la alcanza
+	_pass(s, 2.0)
+	check(not s.field.inside(s.barrow_pos + Vector3(0, 0.1, 0)) and not s.excavator_buried(), "el rescate la deja donde la arena no llega")
 
 
 func _test_stage_3() -> void:

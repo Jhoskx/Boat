@@ -66,7 +66,7 @@ func _process(delta: float) -> void:
 func _prompt() -> String:
 	if player.hands_busy():
 		return tr("Tienes las manos ocupadas")
-	return tr("Está enterrada: quítale la arena") if state.excavator_buried() else tr("E: subir a la excavadora")
+	return tr("Está enterrada: quítale la arena") if state.excavator_buried() else tr("[E]: subir a la excavadora")
 
 
 ## El brazo baja, recoge y vuelve en lo que tarda la palada.
