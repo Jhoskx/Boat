@@ -58,18 +58,18 @@ static func build_pole() -> Node3D:
 		Build.box(made, Vector3(0.2, 5.6, 0.2), Vector3(0, 2.8, z), wood)
 		Build.box(made, Vector3(1.6, 0.14, 0.14), Vector3(0, 5.2, z), wood)
 		for x in [-0.65, 0.65]:
-			Build.box(made, Vector3(0.1, 0.2, 0.1), Vector3(x, 5.36, z), Color(0.85, 0.9, 0.92), false)
+			Build.box(made, Vector3(0.1, 0.2, 0.1), Vector3(x, 5.36, z), Color(0.85, 0.9, 0.92))
 	for x in [-0.65, 0.65]:
-		Build.box(made, Vector3(0.03, 0.03, 14.0), Vector3(x, 5.46, 7.0), Color(0.1, 0.1, 0.12), false)
+		Build.box(made, Vector3(0.03, 0.03, 14.0), Vector3(x, 5.46, 7.0), Color(0.1, 0.1, 0.12))
 	Build.box(made, Vector3(0.45, 0.6, 0.22), Vector3(0, 1.5, -0.2), Color(0.7, 0.73, 0.76))
-	Build.box(made, Vector3(0.26, 0.2, 0.03), Vector3(0, 1.62, -0.32), Color(0.2, 0.5, 0.35), false)
+	Build.box(made, Vector3(0.26, 0.2, 0.03), Vector3(0, 1.62, -0.32), Color(0.2, 0.5, 0.35))
 	return made
 
 
 func _bin_prompt() -> String:
 	if player.driving:
-		return "E: bajar de la excavadora"
-	return "E: vender lo que llevas" if state.held_item else "E: vender lo que ya no uses"
+		return tr("E: bajar de la excavadora")
+	return tr("E: vender lo que llevas") if state.held_item else tr("E: vender lo que ya no uses")
 
 
 ## Contenedor verde con la tapa entreabierta y chatarra que asoma.
@@ -77,7 +77,7 @@ func _build_bin(body: Interactable) -> void:
 	var green := Color(0.25, 0.6, 0.35)
 	Build.box(body, Vector3(2.0, 1.1, 1.2), Vector3(0, -0.1, 0), green)
 	for x in [-0.7, -0.23, 0.23, 0.7]:
-		Build.box(body, Vector3(0.1, 1.0, 0.06), Vector3(x, -0.1, 0.62), green.darkened(0.2), false)
+		Build.box(body, Vector3(0.1, 1.0, 0.06), Vector3(x, -0.1, 0.62), green.darkened(0.2))
 	for x in [-0.8, 0.8]:
 		Build.box(body, Vector3(0.2, 0.12, 1.1), Vector3(x, -0.66, 0), Color(0.2, 0.21, 0.24))
 	for i in 4:
@@ -102,8 +102,8 @@ func _use() -> void:
 			shop.open()
 		return
 	var earned := state.sell_hopper() if player.driving else state.sell_sand() if player.pushing else state.sell_pack()
-	hud.say("Vendidos %s de arena  +$ %s" % [Hud.weight(kg), Hud.money(earned)], 3.0)
-	effects.play("coin")
+	hud.say(tr("Vendidos %s de arena  +$ %s") % [Hud.weight(kg), Hud.money(earned)], 3.0)
+	effects.play("sale")
 
 
 ## Arena que se vendería ahora: la de la tolva, la de la carretilla y la bolsa, o la de la bolsa sola.
@@ -113,10 +113,10 @@ func _carried_kg() -> float:
 
 func _prompt() -> String:
 	if _carried_kg() > 0.0:
-		return "E: vender la arena por $ %s" % Hud.money(state.sand_value(_carried_kg()))
+		return tr("E: vender la arena por $ %s") % Hud.money(state.sand_value(_carried_kg()))
 	if player.pushing:
-		return "La carretilla está vacía"
-	return "E: abrir la tienda"
+		return tr("La carretilla está vacía")
+	return tr("E: abrir la tienda")
 
 
 ## Caseta con toldo, balanza y montones de arena. El cartel va encima del toldo.
@@ -124,7 +124,7 @@ func _build_kiosk(body: Interactable) -> void:
 	var wood := Color(0.55, 0.38, 0.22)
 	Build.box(body, Vector3(3.0, 1.0, 0.9), Vector3(0, -0.9, 0), Color(0.72, 0.5, 0.3))
 	for i in 7: # tablas
-		Build.box(body, Vector3(0.38, 0.92, 0.04), Vector3((i - 3) * 0.42, -0.9, 0.46), Color(0.72, 0.5, 0.3).darkened(0.08 * (i % 2)), false)
+		Build.box(body, Vector3(0.38, 0.92, 0.04), Vector3((i - 3) * 0.42, -0.9, 0.46), Color(0.72, 0.5, 0.3).darkened(0.08 * (i % 2)))
 	Build.box(body, Vector3(3.0, 1.1, 0.12), Vector3(0, 2.02, 0.1), Color(0.15, 0.18, 0.25)) # cartel
 	var label := Label3D.new()
 	label.text = "KIOSKO\ncompra y venta"
@@ -142,12 +142,12 @@ func _build_kiosk(body: Interactable) -> void:
 	awning.rotation.x = 0.16
 	body.add_child(awning)
 	for i in 8:
-		Build.box(awning, Vector3(0.5, 0.08, 2.9), Vector3((i - 3.5) * 0.5, 0, 0), Color(0.85, 0.3, 0.25) if i % 2 else Color(0.95, 0.93, 0.88), false)
+		Build.box(awning, Vector3(0.5, 0.08, 2.9), Vector3((i - 3.5) * 0.5, 0, 0), Color(0.85, 0.3, 0.25) if i % 2 else Color(0.95, 0.93, 0.88))
 	# Balanza
 	Build.box(body, Vector3(0.5, 0.14, 0.4), Vector3(-0.9, -0.24, 0.1), Color(0.35, 0.4, 0.45))
 	Build.box(body, Vector3(0.08, 0.5, 0.08), Vector3(-0.9, 0.05, 0.0), Color(0.35, 0.4, 0.45))
 	Build.box(body, Vector3(0.7, 0.05, 0.4), Vector3(-0.9, 0.3, 0.1), Color(0.75, 0.77, 0.8))
 	# Arena en venta
 	for i in 3:
-		var heap := Build.ball(body, 0.26, Vector3(0.1 + i * 0.6, -0.31, 0.1), Color(0.93, 0.78, 0.5))
+		var heap := Build.ball(body, 0.26, Vector3(0.1 + i * 0.6, -0.31, 0.1), Color(1.0, 0.79, 0.4))
 		heap.scale.y = 0.8 + i * 0.25

@@ -37,7 +37,7 @@ func _process(delta: float) -> void:
 				if drop.item in GameState.RELICS:
 					_show_item(drop)
 					effects.play("groan")
-					hud.say("¡Algo del barco asoma en la arena!\n%s y pulsa E." % ("Bájate, acércate" if player.driving else "Acércate"), 6.0)
+					hud.say(tr("¡Algo del barco asoma en la arena!\nBájate, acércate y pulsa E.") if player.driving else tr("¡Algo del barco asoma en la arena!\nAcércate y pulsa E."), 6.0)
 				else:
 					add_crate(drop)
 	elif shown.size() > state.loose.size(): # lo que se llevó el mar
@@ -78,11 +78,11 @@ func restore() -> void:
 func add_crate(drop: Dictionary) -> void:
 	var crate := Interactable.new(self, Vector3(1.4, 0.9, 0.9), drop.pos)
 	shown[crate] = drop
-	crate.prompt = func() -> String: return "" if player.hands_busy() else "Clic: abrir el contenedor"
+	crate.prompt = func() -> String: return "" if player.hands_busy() else tr("Clic: abrir el contenedor")
 	crate.use_tool = _hit_crate.bind(crate, drop)
 	Build.box(crate, Vector3(1.4, 0.9, 0.9), Vector3.ZERO, Build.CRATE_COLORS.pick_random())
 	for x in [-0.45, -0.15, 0.15, 0.45]:
-		Build.box(crate, Vector3(0.06, 0.78, 0.94), Vector3(x, 0, 0), Color(0.95, 0.93, 0.88), false)
+		Build.box(crate, Vector3(0.06, 0.78, 0.94), Vector3(x, 0, 0), Color(0.95, 0.93, 0.88))
 
 
 func _hit_crate(point: Vector3, crate: Interactable, drop: Dictionary) -> bool:
@@ -98,7 +98,7 @@ func _hit_crate(point: Vector3, crate: Interactable, drop: Dictionary) -> bool:
 func _show_item(drop: Dictionary) -> void:
 	var body := Interactable.new(self, Vector3(1.1, 1.1, 1.1), drop.pos + Vector3(0, 0.1, 0))
 	shown[body] = drop
-	body.prompt = func() -> String: return "Tienes las manos ocupadas" if player.hands_busy() else "E: recoger"
+	body.prompt = func() -> String: return tr("Tienes las manos ocupadas") if player.hands_busy() else "E: recoger"
 	body.interact = _pick_up.bind(body, drop)
 	make_item(body, drop.item)
 	var label := Label3D.new()
@@ -118,7 +118,7 @@ func _pick_up(body: Interactable, drop: Dictionary) -> void:
 		body.queue_free()
 		if drop.item in GameState.RELICS:
 			effects.play("coin")
-			hud.say("%s\n%s" % [GameState.RELICS[drop.item].name, GameState.RELICS[drop.item].gives], 10.0)
+			hud.say("%s\n%s" % [tr(GameState.RELICS[drop.item].name), tr(GameState.RELICS[drop.item].gives)], 10.0)
 
 
 static func make_item(parent: Node3D, item: String) -> void:
@@ -147,7 +147,7 @@ static func make_item(parent: Node3D, item: String) -> void:
 		"plate":
 			Build.box(parent, Vector3(1.0, 0.65, 0.08), Vector3(0, -0.15, 0), c).rotation.x = -0.3
 			for y in [-0.25, -0.1, 0.05]:
-				Build.box(parent, Vector3(0.7, 0.06, 0.04), Vector3(0, y, 0.05 - y * 0.3), c.darkened(0.4), false).rotation.x = -0.3
+				Build.box(parent, Vector3(0.7, 0.06, 0.04), Vector3(0, y, 0.05 - y * 0.3), c.darkened(0.4)).rotation.x = -0.3
 		"compass":
 			for disc: Array in [[0.42, 0.2, -0.4, c], [0.35, 0.03, -0.29, Color(0.95, 0.93, 0.85)]]:
 				var dial := CylinderMesh.new()
@@ -155,7 +155,7 @@ static func make_item(parent: Node3D, item: String) -> void:
 				dial.bottom_radius = disc[0]
 				dial.height = disc[1]
 				Build.mesh(parent, dial, Vector3(0, disc[2], 0), disc[3])
-			Build.box(parent, Vector3(0.06, 0.03, 0.56), Vector3(0, -0.26, 0), Color(0.8, 0.2, 0.15), false).rotation.y = 0.6
+			Build.box(parent, Vector3(0.06, 0.03, 0.56), Vector3(0, -0.26, 0), Color(0.8, 0.2, 0.15)).rotation.y = 0.6
 		"dynamo":
 			var coil := CylinderMesh.new()
 			coil.top_radius = 0.3

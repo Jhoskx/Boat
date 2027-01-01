@@ -34,12 +34,14 @@ func _ready() -> void:
 	box.custom_minimum_size.x = 380
 	box.add_theme_constant_override("separation", 14)
 	add_child(box)
-	Ui.label(box, "EL BARCO\nATASCADO", 72)
+	var heading := Ui.label(box, "EL BARCO\nATASCADO", 72)
 	Ui.label(box, "Mil millones de kilos de arena. Una pala.")
 	notice = Ui.label(box, "")
 	continue_button = Ui.button(box, "", continue_requested.emit)
 	new_button = Ui.button(box, "Partida nueva", _ask_new_game)
-	Ui.button(box, "Ajustes", func() -> void: panel.visible = not panel.visible)
+	Ui.button(box, "Ajustes", func() -> void:
+		panel.visible = not panel.visible
+		heading.visible = not panel.visible) # en una pantalla de 16:9 no cabe todo
 	panel.visible = false
 	box.add_child(panel)
 	Ui.button(box, "Salir", quit_requested.emit)
@@ -55,13 +57,17 @@ func _ready() -> void:
 ## progress: avance de la partida guardada; vacío si no hay ninguna.
 func open(progress: String, warning := "") -> void:
 	continue_button.visible = progress != ""
-	continue_button.text = "Continuar  (%s)" % progress
+	show_progress(progress)
 	notice.visible = warning != ""
 	notice.text = warning
 	panel.refresh()
 	visible = true
 	camera.make_current()
 	(continue_button if continue_button.visible else new_button).grab_focus()
+
+
+func show_progress(progress: String) -> void:
+	continue_button.text = tr("Continuar  (%s)") % progress
 
 
 func _ask_new_game() -> void:

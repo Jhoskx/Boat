@@ -5,8 +5,10 @@ const GameState = preload("res://model/game_state.gd")
 const SandField = preload("res://model/sand_field.gd")
 const Build = preload("res://support/build.gd")
 const Interactable = preload("res://support/interactable.gd")
+const Textures = preload("res://support/textures.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
+const Ship = preload("res://view/ship.gd")
 const Hud = preload("res://view/hud.gd")
 const OCEAN := Rect2(-600, -800, 1200, 800 + SandField.SHORE) # x, z
 const DETONATOR := Vector3(3.8, 0.6, 18.6)
@@ -52,7 +54,11 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 	churn = effects.loop(0.6, 0.05)
 	water.albedo_color = Color(0.12, 0.45, 0.58, 0.88)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water.roughness = 0.15
+	water.roughness = 0.12
+	water.normal_enabled = true
+	water.normal_texture = Textures.relief("waves", 0.012, 5.0, 3)
+	water.normal_scale = 0.6
+	Textures.wrap(water, Vector3.ONE * 0.06, true)
 	water.metallic_specular = 0.6
 	for i in 4:
 		ocean.append(_sheet())
@@ -71,8 +77,8 @@ func _ready() -> void:
 	eye.far = 600.0
 	var deck := SandField.DECK
 	var bed := state.field.origin.y # el lecho donde descansa el barco, que se queda al irse
-	Build.box(self, Vector3(16, SandField.KEEL - bed, deck.size.y), Vector3(0, (SandField.KEEL + bed) / 2, deck.get_center().y), Color(0.78, 0.65, 0.42), false)
-	fall = Build.box(self, Vector3(SandField.CANAL.size.x, 1, 1.5), Vector3.ZERO, Color(0.75, 0.9, 0.95), false)
+	Build.slab(self, Vector3(16, SandField.KEEL - bed, deck.size.y), Vector3(0, (SandField.KEEL + bed) / 2, deck.get_center().y), Color(0.78, 0.65, 0.42))
+	fall = Build.box(self, Vector3(SandField.CANAL.size.x, 1, 1.5), Vector3.ZERO, Color(0.75, 0.9, 0.95))
 	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_jet()
 	_build_detonator()
@@ -82,6 +88,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	level = move_toward(level, state.water_level(), delta * RISE_SPEED)
+	water.uv1_offset += Vector3(0.012, 0, 0.02) * delta
 	_show_booms()
 	_show_jet()
 	_show_dredge(delta)
@@ -135,7 +142,7 @@ func _build_jet() -> void:
 	tube.bottom_radius = 0.05
 	tube.height = 1.0
 	tube.radial_segments = 8
-	jet = Build.mesh(self, tube, Vector3.ZERO, Color.WHITE, false)
+	jet = Build.mesh(self, tube, Vector3.ZERO, Color.WHITE)
 	var foam := StandardMaterial3D.new()
 	foam.albedo_color = Color(0.75, 0.92, 1.0, 0.7)
 	foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -203,7 +210,7 @@ func _explode(at: Vector3, big: float) -> void:
 	sand.position = at
 	add_child(sand)
 	sand.emitting = true
-	var flash := Build.ball(self, 1.0, at, Color(1.0, 0.75, 0.3), false)
+	var flash := Build.ball(self, 1.0, at, Color(1.0, 0.75, 0.3))
 	flash.mesh.material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flash.mesh.material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var fade := create_tween()
@@ -240,7 +247,7 @@ static func build_dredge() -> Node3D:
 		Build.box(made, Vector3(1.6, 1.3, 9.0), Vector3(x, 0.1, 0.5), Color(0.3, 0.33, 0.38))
 	Build.box(made, Vector3(5.6, 0.3, 8.4), Vector3(0, 0.9, 0.6), STEEL)
 	Build.box(made, Vector3(2.8, 2.4, 2.6), Vector3(0, 2.2, 2.6), paint)
-	Build.box(made, Vector3(2.5, 0.8, 0.06), Vector3(0, 2.7, 1.28), Color(0.15, 0.3, 0.42), false)
+	Build.box(made, Vector3(2.5, 0.8, 0.06), Vector3(0, 2.7, 1.28), Color(0.15, 0.3, 0.42))
 	Build.box(made, Vector3(3.2, 0.2, 3.0), Vector3(0, 3.5, 2.6), Color(0.93, 0.93, 0.9))
 	Build.box(made, Vector3(0.5, 1.6, 0.5), Vector3(1.8, 1.8, 3.6), DARK)
 	for x in [-1.1, 1.1]: # pórtico que sostiene el brazo
@@ -277,21 +284,21 @@ static func build_dredge() -> Node3D:
 func _build_detonator() -> void:
 	var body := Interactable.new(self, Vector3(0.9, 1.2, 0.7), DETONATOR)
 	Build.box(body, Vector3(0.8, 0.6, 0.55), Vector3(0, -0.3, 0), Color(0.75, 0.2, 0.18))
-	Build.box(body, Vector3(0.6, 0.2, 0.03), Vector3(0, -0.3, -0.29), Color(0.95, 0.9, 0.7), false)
+	Build.box(body, Vector3(0.6, 0.2, 0.03), Vector3(0, -0.3, -0.29), Color(0.95, 0.9, 0.7))
 	Build.box(body, Vector3(0.08, 0.6, 0.08), Vector3(0, 0.25, 0), STEEL)
 	Build.box(body, Vector3(0.6, 0.09, 0.09), Vector3(0, 0.55, 0), DARK)
 	body.prompt = func() -> String:
 		if state.can_sail():
-			return "E: volar la última pared. ¡Entrará el mar!"
+			return tr("E: volar la última pared. ¡Entrará el mar!")
 		if not state.sailed:
-			return "Detonador de la última pared: primero abre el canal"
-		return "E: subir al puente del barco" if _afloat() else "El barco está subiendo…"
+			return tr("Detonador de la última pared: primero abre el canal")
+		return tr("E: subir al puente del barco") if _afloat() else tr("El barco está subiendo…")
 	body.interact = func() -> void:
 		if state.sail():
 			_blow_wall()
 		elif _afloat():
 			player.go_aboard(hulls[0], SEAT)
-			hud.say("Estás en el puente. Toca la bocina para zarpar.", 10.0)
+			hud.say(tr("Estás en el puente. Toca la bocina para zarpar."), 10.0)
 
 
 func _afloat() -> bool:
@@ -305,7 +312,7 @@ func _blow_wall() -> void:
 	scene_left = WALL_SECONDS + SHIP_SECONDS
 	eye.make_current()
 	eye.look_at_from_position(Vector3(34, 20, -150), Vector3(0, -6, SandField.SHORE))
-	hud.say("¡Cayó la última pared! Entra el mar.", 7.0)
+	hud.say(tr("¡Cayó la última pared! Entra el mar."), 7.0)
 
 
 ## El barco sube con el agua y, con el jugador en el puente, navega.
@@ -316,10 +323,10 @@ func _float(delta: float) -> void:
 		if before > SHIP_SECONDS and scene_left <= SHIP_SECONDS:
 			eye.look_at_from_position(Vector3(-38, 14, -52), Vector3(0, 0, -16))
 			effects.play("groan")
-			hud.say("El barco cruje, se endereza… ¡y flota!", 8.0)
+			hud.say(tr("El barco cruje, se endereza… ¡y flota!"), 8.0)
 		if scene_left <= 0.0:
 			player.camera.make_current()
-			hud.say("Sube al barco: pulsa E otra vez en el detonador.", 20.0)
+			hud.say(tr("Sube al barco: pulsa E otra vez en el detonador."), 20.0)
 	if bow.get_child_count() == 0:
 		_build_bow()
 	sailing = sailing and player.aboard != null
@@ -335,13 +342,13 @@ func _float(delta: float) -> void:
 		arrived = true
 		sailing = false
 		effects.play("horn")
-		hud.say("¡EL BARCO LLEGÓ AL MAR!\n%s de arena, %d paladas y %d viajes en %d h %d min.\nFin. Gracias por desenterrarlo." % [
+		hud.say(tr("¡EL BARCO LLEGÓ AL MAR!\n%s de arena, %d paladas y %d viajes en %d h %d min.\nFin. Gracias por desenterrarlo.") % [
 			Hud.weight(state.removed), state.digs, state.trips, int(state.time / 3600), int(state.time / 60) % 60], 120.0)
 
 
 func _build_wheel() -> void:
 	var body := Interactable.new(hulls[0], Vector3(0.9, 1.5, 0.4), WHEEL)
-	body.prompt = func() -> String: return ("E: tocar la bocina" if sailing or arrived else "E: tocar la bocina y zarpar") if player.aboard else ""
+	body.prompt = func() -> String: return (tr("E: tocar la bocina") if sailing or arrived else tr("E: tocar la bocina y zarpar")) if player.aboard else ""
 	body.interact = func() -> void:
 		if player.aboard:
 			effects.play("horn")
@@ -349,14 +356,10 @@ func _build_wheel() -> void:
 				sailing = true
 	Build.box(body, Vector3(0.25, 1.2, 0.25), Vector3(0, -0.15, 0), Color(0.5, 0.33, 0.2))
 	for i in 4: # timón
-		Build.box(body, Vector3(0.6, 0.04, 0.04), Vector3(0, 0.3, 0.2), Color(0.6, 0.42, 0.24), false).rotation.z = i * PI / 4
+		Build.box(body, Vector3(0.6, 0.04, 0.04), Vector3(0, 0.3, 0.2), Color(0.6, 0.42, 0.24)).rotation.z = i * PI / 4
 
 
 ## La proa: hasta ahora la tapaba la arena.
 func _build_bow() -> void:
 	hulls[0].add_child(bow)
-	var tall := SandField.DECK_Y + 1.2 - SandField.KEEL
-	var wedge := PrismMesh.new()
-	wedge.size = Vector3(SandField.DECK.size.x, 9.0, tall)
-	var made := Build.mesh(bow, wedge, Vector3(0, SandField.KEEL + tall / 2, SandField.DECK.position.y - 4.5), Color(0.62, 0.27, 0.2))
-	made.rotation.x = -PI / 2
+	Ship.build_bow(bow)

@@ -91,12 +91,12 @@ func _build_door(i: int) -> void:
 	var center := gate.get_center()
 	var body := Interactable.new(self, DOOR, Vector3(center.x, SandField.HOLD_FLOOR + DOOR.y / 2, center.y))
 	body.works_pushing = true # también desde la excavadora
-	body.prompt = func() -> String: return "E: abrir la compuerta de la bodega %d. ¡Apártate!" % (i + 1) if state.gate_free(i) else "Compuerta atascada: quita la arena de delante, unos 3 m más abajo"
+	body.prompt = func() -> String: return tr("E: abrir la compuerta de la bodega %d. ¡Apártate!") % (i + 1) if state.gate_free(i) else tr("Compuerta atascada: quita la arena de delante, unos 3 m más abajo")
 	body.interact = func() -> void:
 		if state.open_gate(i):
 			effects.play("groan")
 			effects.play("collapse")
-			hud.say("La compuerta %d está abierta: la arena de la bodega cae hacia aquí.\nY si la bodega está más vacía que esto, entrará la de fuera." % (i + 1), 8.0)
+			hud.say(tr("La compuerta %d está abierta: la arena de la bodega cae hacia aquí.\nY si la bodega está más vacía que esto, entrará la de fuera.") % (i + 1), 8.0)
 	var door := Node3D.new() # se desliza por fuera del casco
 	body.add_child(door)
 	Build.box(door, Vector3(0.3, DOOR.y, DOOR.z), Vector3(-1.1, 0, 0), YELLOW.darkened(0.1))
@@ -113,14 +113,14 @@ func _build_ladder(i: int) -> void:
 	var body := Interactable.new(self, LADDER, Vector3(4.8, SandField.HOLD_FLOOR + LADDER.y / 2, z))
 	body.collision_layer = 4
 	body.works_pushing = true
-	body.prompt = func() -> String: return "E: subir a la cubierta"
+	body.prompt = func() -> String: return tr("E: subir a la cubierta")
 	body.interact = func() -> void:
 		player.position = Vector3(6.0, SandField.DECK_Y + 0.1, z)
 		player.velocity = Vector3.ZERO
 	for side in [-0.5, 0.5]:
 		Build.box(body, Vector3(0.1, LADDER.y, 0.1), Vector3(0, 0, side), YELLOW)
 	for y in 18:
-		Build.box(body, Vector3(0.08, 0.08, 1.0), Vector3(0, -5.2 + y * 0.6, 0), YELLOW, false)
+		Build.box(body, Vector3(0.08, 0.08, 1.0), Vector3(0, -5.2 + y * 0.6, 0), YELLOW)
 
 
 ## La toma de la bomba de una bodega: aquí se pone el motor y está la palanca.
@@ -152,14 +152,14 @@ func _socket_prompt(i: int) -> String:
 	var has_ := state.hold_motors[i] as String
 	var motor := state.motor_for(i)
 	if motor:
-		return "E: %s el motor%s en la bodega %d" % ["cambiar por" if has_ else "instalar", " turbo" if motor == "ship_turbo" else "", i + 1]
+		return (tr("E: cambiar por el motor turbo en la bodega %d") if has_ and motor == "ship_turbo" else tr("E: cambiar por el motor en la bodega %d") if has_ else tr("E: instalar el motor turbo en la bodega %d") if motor == "ship_turbo" else tr("E: instalar el motor en la bodega %d")) % (i + 1)
 	if not has_:
-		return "Bomba de la bodega %d: le falta el motor. Se vende en Bombas" % (i + 1)
+		return tr("Bomba de la bodega %d: le falta el motor. Se vende en Bombas") % (i + 1)
 	if left[i] < 2000.0 and not state.hold_levers[i]:
-		return "Bodega %d vacía" % (i + 1)
+		return tr("Bodega %d vacía") % (i + 1)
 	if state.hold_levers[i]:
-		return "%s    Quedan %s    E: subir la palanca" % ["Bombeando" if state.battery > 0.0 else "Sin batería", Hud.weight(left[i])]
-	return "E: bajar la palanca. Quedan %s en la bodega %d" % [Hud.weight(left[i]), i + 1]
+		return tr("%s    Quedan %s    E: subir la palanca") % [tr("Bombeando") if state.battery > 0.0 else tr("Sin batería"), Hud.weight(left[i])]
+	return tr("E: bajar la palanca. Quedan %s en la bodega %d") % [Hud.weight(left[i]), i + 1]
 
 
 func _use_socket(i: int) -> void:
@@ -171,7 +171,7 @@ func _use_socket(i: int) -> void:
 		effects.play("knock")
 		if state.hold_levers[i]:
 			effects.play("groan")
-			hud.say("¡La arena de la bodega %d sale por la chimenea!" % (i + 1), 5.0)
+			hud.say(tr("¡La arena de la bodega %d sale por la chimenea!") % (i + 1), 5.0)
 
 
 func _build_funnel() -> void:
@@ -179,7 +179,12 @@ func _build_funnel() -> void:
 	tube.top_radius = 0.5
 	tube.bottom_radius = 0.6
 	tube.height = 1.9
-	Build.mesh(self, tube, FUNNEL, Color(0.8, 0.25, 0.18))
+	Build.mesh(self, tube, FUNNEL, Color(1.0, 0.45, 0.12))
+	var stripe := CylinderMesh.new()
+	stripe.top_radius = 0.56
+	stripe.bottom_radius = 0.58
+	stripe.height = 0.4
+	Build.mesh(self, stripe, FUNNEL, Color(0.97, 0.93, 0.84))
 	var band := CylinderMesh.new()
 	band.top_radius = 0.54
 	band.bottom_radius = 0.56
@@ -197,7 +202,7 @@ func _build_funnel() -> void:
 	var grain := BoxMesh.new()
 	grain.size = Vector3.ONE * 0.16
 	var sand := StandardMaterial3D.new()
-	sand.albedo_color = Color(0.93, 0.78, 0.5)
+	sand.albedo_color = Color(1.0, 0.79, 0.4)
 	grain.material = sand
 	jet.mesh = grain
 	jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -212,7 +217,7 @@ func _build_engine() -> void:
 		if state.repair_engine():
 			effects.play("clang")
 			effects.play("groan")
-			hud.say("¡El motor del barco arranca!\nDa %d W de día y de noche, también si te quedas quieto." % GameState.ENGINE_WATTS, 10.0)
+			hud.say(tr("¡El motor del barco arranca!\nDa %d W de día y de noche, también si te quedas quieto.") % GameState.ENGINE_WATTS, 10.0)
 	build_engine(body)
 	pistons.assign(body.get_child(1).get_meta("pistons"))
 	smoke.position = FUNNEL + Vector3(0, 1.0, 0)
@@ -246,9 +251,9 @@ static func build_engine(parent: Node3D) -> void:
 
 func _engine_prompt() -> String:
 	if state.engine:
-		return "El motor del barco da %d W" % GameState.ENGINE_WATTS
+		return tr("El motor del barco da %d W") % GameState.ENGINE_WATTS
 	if not state.engine_free():
-		return "Motor del barco: quita la arena de delante para llegar a él"
+		return tr("Motor del barco: quita la arena de delante para llegar a él")
 	if state.parts < GameState.ENGINE_PARTS:
-		return "Motor averiado: necesita %d piezas y tienes %d. En las bodegas hay contenedores con motores para desmontar" % [GameState.ENGINE_PARTS, state.parts]
-	return "E: reparar el motor con %d piezas" % GameState.ENGINE_PARTS
+		return tr("Motor averiado: necesita %d piezas y tienes %d. En las bodegas hay contenedores con motores para desmontar") % [GameState.ENGINE_PARTS, state.parts]
+	return tr("E: reparar el motor con %d piezas") % GameState.ENGINE_PARTS

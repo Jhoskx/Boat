@@ -16,14 +16,14 @@ func _init(game_state: GameState, the_player: Player) -> void:
 	state = game_state
 	player = the_player
 	body = Interactable.new(self, Vector3(1.0, 0.9, 1.4), Vector3.ZERO)
-	body.prompt = func() -> String: return "Tienes las manos ocupadas" if player.hands_busy() else "E: empujar la carretilla" + (" y vaciar en ella la bolsa" if state.pack_kg > 0.0 and not state.barrow_full() else "")
+	body.prompt = func() -> String: return tr("Tienes las manos ocupadas") if player.hands_busy() else tr("E: empujar la carretilla") + (tr(" y vaciar en ella la bolsa") if state.pack_kg > 0.0 and not state.barrow_full() else "")
 	body.interact = func() -> void:
 		if not player.hands_busy():
 			player.pushing = true
 			state.pour_pack()
 	var look := build()
 	body.add_child(look)
-	heap = Build.ball(look, 0.5, Vector3(0, -0.07, 0), Color(0.93, 0.78, 0.5))
+	heap = Build.ball(look, 0.5, Vector3(0, -0.07, 0), Color(1.0, 0.79, 0.4))
 	heap.mesh.is_hemisphere = true
 	heap.mesh.height = 0.5
 

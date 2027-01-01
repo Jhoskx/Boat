@@ -51,7 +51,7 @@ func _init(game_state: GameState, the_player: Player, effects: Effects) -> void:
 	var clod := BoxMesh.new()
 	clod.size = Vector3.ONE * 0.3
 	var sand := StandardMaterial3D.new()
-	sand.albedo_color = Color(0.93, 0.78, 0.5)
+	sand.albedo_color = Color(1.0, 0.79, 0.4)
 	clod.material = sand
 	spill.mesh = clod
 	add_child(spill)
@@ -94,7 +94,7 @@ func _show_wells() -> void:
 		dark.top_radius = 0.38
 		dark.bottom_radius = 0.38
 		dark.height = 0.02
-		Build.mesh(hole, dark, Vector3(0, 0.45, 0), Color(0.05, 0.04, 0.03), false)
+		Build.mesh(hole, dark, Vector3(0, 0.45, 0), Color(0.05, 0.04, 0.03))
 		add_child(hole)
 		holes.append(hole)
 	for i in holes.size():
@@ -169,11 +169,11 @@ static func build_drone() -> Node3D:
 	var made := Node3D.new()
 	var blades := []
 	Build.box(made, Vector3(0.6, 0.25, 0.6), Vector3.ZERO, Color(0.92, 0.55, 0.15))
-	made.set_meta("eye", Build.box(made, Vector3(0.25, 0.1, 0.05), Vector3(0, 0, -0.32), Color(0.3, 1.0, 0.4), false))
+	made.set_meta("eye", Build.box(made, Vector3(0.25, 0.1, 0.05), Vector3(0, 0, -0.32), Color(0.3, 1.0, 0.4)))
 	for x in [-0.5, 0.5]:
 		for z in [-0.5, 0.5]:
 			Build.box(made, Vector3(0.12, 0.1, 0.12), Vector3(x, 0.05, z), DARK)
-			blades.append(Build.box(made, Vector3(0.7, 0.02, 0.08), Vector3(x, 0.14, z), STEEL, false))
+			blades.append(Build.box(made, Vector3(0.7, 0.02, 0.08), Vector3(x, 0.14, z), STEEL))
 	for turn in [PI / 4, -PI / 4]:
 		Build.box(made, Vector3(1.4, 0.06, 0.08), Vector3.ZERO, DARK).rotation.y = turn
 	made.set_meta("blades", blades)

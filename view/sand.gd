@@ -4,13 +4,14 @@ extends Node3D
 const GameState = preload("res://model/game_state.gd")
 const SandField = preload("res://model/sand_field.gd")
 const Build = preload("res://support/build.gd")
+const Textures = preload("res://support/textures.gd")
 const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
 const Hud = preload("res://view/hud.gd")
 const Grains = preload("res://view/grains.gd")
-const COLOR := Color(0.93, 0.78, 0.5)
-const DULL := 0.84 # a pleno sol, más clara se quema y no se ven las huellas
+const COLOR := Color(1.0, 0.79, 0.4)
+const DULL := 0.92 # a pleno sol, más clara se quema y no se ven las huellas
 const MAX_JOBS := 6
 const REDRAW_SECONDS := 0.05
 const BIG_FALL := 40.0 # bloques caídos casi a la vez para que sea un derrumbe y no unos granos
@@ -34,6 +35,7 @@ var wait := 0.0
 var hum: AudioStreamPlayer # aspiradora
 var last_wall: Array[Node] = [] # la costa que cierra el canal, hasta que se vuela
 var rubble := 0.0 # bloques caídos hace poco
+var toss_to := Vector3.ZERO # adónde va la arena que lleva la pala
 
 
 func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_grains: Grains) -> void:
@@ -44,6 +46,15 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects, the_
 	material.albedo_color = COLOR * DULL
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 1.0
+	material.albedo_texture = Textures.stains("sand", 0.02, Color(0.86, 0.84, 0.82), Color.WHITE, 0.2, 0.7)
+	material.normal_enabled = true
+	material.normal_scale = 0.6
+	material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP # con el sol bajo, las ondas no se vuelven manchas negras
+	material.metallic_specular = 0.2
+	material.normal_texture = Textures.relief("sand_relief", 0.02, 9.0, 5)
+	Textures.wrap(material, Vector3(0.1, 0.25, 0.3), true) # más estrechas en z: ondas como las del viento
+	player.tossed.connect(func(from: Vector3) -> void: grains.throw(from, toss_to))
+	grains.landed.connect(effects.play.bind("pour"))
 
 
 ## El suelo que rodea la arena que se puede cavar, y su fondo.
@@ -54,10 +65,12 @@ func _build_ground() -> void:
 	var canal := SandField.CANAL
 	for edges: Array in [[-600.0, from.x, shore, to.z, 0.0], [to.x, 600.0, shore, to.z, 0.0], [-600.0, 600.0, to.z, 550.0, 0.0], [from.x, canal.position.x, shore, from.z, 0.0], [canal.end.x, to.x, shore, from.z, 0.0],
 			[canal.position.x, canal.end.x, shore, from.z, SandField.CANAL_FLOOR if state.sailed else 0.0], [from.x, to.x, from.z, to.z, from.y]]:
+		if edges[1] <= edges[0]: # en las primeras etapas, el canal es más ancho que el terreno
+			continue
 		var thick: float = edges[4] - from.y + 6.0 # hasta el fondo, para que no se vea por debajo
 		var size := Vector3(edges[1] - edges[0], thick, edges[3] - edges[2])
 		var center := Vector3((edges[0] + edges[1]) / 2, edges[4] - thick / 2, (edges[2] + edges[3]) / 2)
-		Build.box(self, size, center, COLOR, false).mesh.material = material
+		Build.slab(self, size, center, COLOR).mesh.material = material
 		Build.collider(self, size, center)
 		if edges[0] == canal.position.x and not state.sailed:
 			last_wall = [get_child(-2), get_child(-1)]
@@ -149,7 +162,9 @@ func _dig(point: Vector3) -> bool:
 		effects.play("motor")
 	if state.weather.wet < Grains.WET: # mojada no levanta polvo
 		effects.burst(point, COLOR)
-	grains.throw(point, to)
+	if player.driving:
+		grains.throw(point, to)
+	toss_to = to # la pala la lanza al acabar el gesto
 	return true
 
 
@@ -170,34 +185,34 @@ func _store_place(point: Vector3) -> Vector3:
 
 ## Aviso de que lo que se saque de ahí se vende, pero no acerca al final de la etapa.
 func _warning(point: Vector3) -> String:
-	return "" if state.stage_done() or state.field.in_zone(Vector2(point.x, point.z)) else "    Aquí no cuenta para la etapa: solo se vende"
+	return "" if state.stage_done() or state.field.in_zone(Vector2(point.x, point.z)) else tr("    Aquí no cuenta para la etapa: solo se vende")
 
 
 func _prompt() -> String:
 	var point := player.ray.get_collision_point()
 	if player.driving:
 		if state.hopper_full():
-			return "Tolva llena: llévala al kiosko    E: bajar"
-		return "Mantén clic: cavar    E: bajar" + ("    Sin batería: va despacio" if state.battery < state.scoop_energy() else "") + _warning(point)
+			return tr("Tolva llena: llévala al kiosko    E: bajar")
+		return tr("Mantén clic: cavar    E: bajar") + (tr("    Sin batería: va despacio") if state.battery < state.scoop_energy() else "") + _warning(point)
 	if player.hands_busy():
-		return "Tienes las manos ocupadas"
+		return tr("Tienes las manos ocupadas")
 	if player.selected == "auger":
 		var trouble := state.drill_trouble(point)
-		return trouble if trouble else "Mantén clic: perforar un pozo    %s de %s m" % [Hud.decimal(state.well_near(point).get("depth", 0.0)), Hud.decimal(GameState.WELL_DEPTH)] + _warning(point)
+		return trouble if trouble else tr("Mantén clic: perforar un pozo    %s de %s m") % [Hud.decimal(state.well_near(point).get("depth", 0.0)), Hud.decimal(GameState.WELL_DEPTH)] + _warning(point)
 	if player.selected == "hose":
-		return "Mantén clic: deshacer la arena con agua. No se vende" + _warning(point) if state.battery > 0.0 else "El cañón de agua no tiene batería"
+		return tr("Mantén clic: deshacer la arena con agua. No se vende") + _warning(point) if state.battery > 0.0 else tr("El cañón de agua no tiene batería")
 	if player.selected in ["cannon", "quaker"]:
 		if state.battery < state.tool_energy(player.selected):
-			return "Sin batería suficiente: gasta %d julios por golpe" % roundi(state.tool_energy(player.selected))
-		return "Clic: disparar. Esta arena no se vende" + _warning(point) if player.selected == "cannon" else "Clic: sacudir %s m alrededor" % Hud.decimal(state.stat("quaker"))
+			return tr("Sin batería suficiente: gasta %d julios por golpe") % roundi(state.tool_energy(player.selected))
+		return tr("Clic: disparar. Esta arena no se vende") + _warning(point) if player.selected == "cannon" else tr("Clic: sacudir %s m alrededor") % Hud.decimal(state.stat("quaker"))
 	if not state.store_for(point):
 		if state.has("vacuum"):
-			return "Bolsa llena: vende la arena en el kiosko"
-		return "Carretilla llena: llévala al kiosko" if state.barrow_near(point) else "Acerca la carretilla, o compra la aspiradora, que trae bolsa"
+			return tr("Bolsa llena: vende la arena en el kiosko")
+		return tr("Carretilla llena: llévala al kiosko") if state.barrow_near(point) else tr("Acerca la carretilla, o compra la aspiradora, que trae bolsa")
 	if player.selected == "vacuum":
 		var trouble := state.vacuum_trouble()
-		return trouble + "    1: volver a la pala" if trouble else "Mantén clic: aspirar    1: volver a la pala" + _warning(point)
-	return "Mantén clic: cavar" + _warning(point)
+		return trouble + tr("    1: volver a la pala") if trouble else tr("Mantén clic: aspirar    1: volver a la pala") + _warning(point)
+	return tr("Mantén clic: cavar") + _warning(point)
 
 
 # --- Malla ---

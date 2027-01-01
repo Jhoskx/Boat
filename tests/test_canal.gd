@@ -13,6 +13,7 @@ func _run() -> void:
 		quit(1))
 	SaveFile.path = "user://prueba_canal_%d.save" % OS.get_process_id()
 	Settings.path = "user://prueba_canal_%d.cfg" % OS.get_process_id()
+	Settings.system_language = "es"
 	clean()
 	var s := GameState.new()
 	s.removed = 2000.0

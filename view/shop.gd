@@ -166,7 +166,7 @@ func show_category(name_: String) -> void:
 	category = name_
 	purse.text = "$ " + Hud.money(state.money)
 	side.visible = category != SELL
-	heading_label.text = "KIOSKO" if category != SELL else "RECICLAJE (al %d %%)     " % roundi(state.resale_share() * 100)
+	heading_label.text = "KIOSKO" if category != SELL else tr("RECICLAJE (al %d %%)     ") % roundi(state.resale_share() * 100)
 	tabs[NEXT].visible = state.can_advance()
 	for key: String in tabs:
 		_paint(tabs[key], ORANGE if key == category else ROW)
@@ -175,7 +175,7 @@ func show_category(name_: String) -> void:
 		old.queue_free()
 	buttons.clear()
 	if category == ENERGY:
-		Ui.label(list, "Ahora generas %d W de %d W posibles y gastas %d W." % [roundi(state.power()), roundi(state.power_size()), roundi(state.using())], 18)
+		Ui.label(list, tr("Ahora generas %d W de %d W posibles y gastas %d W.") % [roundi(state.power()), roundi(state.power_size()), roundi(state.using())], 18)
 	for id: String in CATEGORIES.get(category, []): # SELL no está
 		if id in GameState.UPGRADES:
 			_upgrade_row(id)
@@ -186,7 +186,7 @@ func show_category(name_: String) -> void:
 	_fit_list.call_deferred()
 	if category == NEXT and state.can_advance():
 		var next := state.stage + 1
-		_row("stage", "Etapa %d: %s" % [next, GameState.STAGES[next - 1].name.to_lower()], ABOUT_STAGE[next], "Empezar", true, stage_requested.emit)
+		_row("stage", tr("Etapa %d: %s") % [next, Hud.inside(tr(GameState.STAGES[next - 1].name))], ABOUT_STAGE[next], tr("Empezar"), true, stage_requested.emit)
 
 
 func _upgrade_row(id: String) -> void:
@@ -195,28 +195,28 @@ func _upgrade_row(id: String) -> void:
 	var data: Dictionary = GameState.UPGRADES[id]
 	var level: int = state.levels[id]
 	var first := 1 if id in GameState.FROM_NOTHING else 0 # nivel sin ninguna mejora
-	var title: String = data.name + ("   mejora %d de %d" % [level - first, data.max - first] if level >= first and data.max > first else "")
+	var title: String = tr(data.name) + (tr("   mejora %d de %d") % [level - first, data.max - first] if level >= first and data.max > first else "")
 	if level >= data.max and data.max == first: # se compra una vez
-		_row(id, title, "%s\nPagas %s." % [ABOUT[id], _amount(state.stat(id), data.unit)], "Ya la tienes", false, Callable())
+		_row(id, title, tr("%s\nPagas %s.") % [tr(ABOUT[id]), _amount(state.stat(id), data.unit)], tr("Ya la tienes"), false, Callable())
 		return
 	if level >= data.max:
-		_row(id, title, "%s\nTienes %s%s." % [ABOUT[id], _amount(state.stat(id), data.unit), " y una bolsa de " + Hud.weight(state.pack_size()) if data.has("bag") else ""], "Al máximo", false, Callable())
+		_row(id, title, tr("%s\nTienes %s%s.") % [tr(ABOUT[id]), _amount(state.stat(id), data.unit), tr(" y una bolsa de ") + Hud.weight(state.pack_size()) if data.has("bag") else ""], tr("Al máximo"), false, Callable())
 		return
 	var now := state.stat(data.get("replaces", id)) if level == 0 else state.effect(id, level)
 	var next := state.effect(id, level + 1)
 	var detail := "%s  →  %s  (+%d %%)" % [_amount(now, data.unit), _amount(next, data.unit), roundi((next / now - 1.0) * 100)] if now > 0.0 else _amount(next, data.unit)
 	if data.has("bag"):
 		detail += "\nBolsa: " + (Hud.weight(state.pack_size()) + "  →  " if state.has("vacuum") else "") + Hud.weight(state.bag_size(id, level + 1))
-	var price := "$ %s" % Hud.money(state.cost(id)) + (" + %d piezas" % state.parts_cost(id) if state.parts_cost(id) else "")
+	var price := "$ %s" % Hud.money(state.cost(id)) + (tr(" + %d piezas") % state.parts_cost(id) if state.parts_cost(id) else "")
 	if state.locked(id):
 		price = _wait(id)
-	_row(id, title, "%s\n%s" % [ABOUT[id], detail], price, state.can_buy(id), state.buy.bind(id))
+	_row(id, title, "%s\n%s" % [tr(ABOUT[id]), detail], price, state.can_buy(id), state.buy.bind(id))
 
 
 ## Por qué no se vende todavía.
 func _wait(id: String) -> String:
 	var needed: int = GameState.FROM_STAGE.get(id, 1)
-	return "En la etapa %d" % needed if state.stage < needed else {excavator = "Falta excavadora", belt = "Falta la cinta", pump = "Falta una bomba"}[state.missing(id)]
+	return tr("En la etapa %d") % needed if state.stage < needed else {excavator = tr("Falta excavadora"), belt = tr("Falta la cinta"), pump = tr("Falta una bomba")}[state.missing(id)]
 
 
 ## Vatios que gasta mientras se usa.
@@ -224,40 +224,40 @@ func _uses(id: String) -> float:
 	return state.tool_use(id) if id in GameState.UPGRADES else GameState.BUILDABLES[id].get("uses", 0.0) if id in GameState.BUILDABLES else 0.0
 
 
-static func _amount(n: float, unit: String) -> String:
-	return Hud.weight(n) if unit == "kg" else "%s %s" % [Hud.decimal(n, 2), unit]
+func _amount(n: float, unit: String) -> String:
+	return Hud.weight(n) if unit == "kg" else "%s %s" % [Hud.decimal(n, 2), tr(unit)]
 
 
 func _buildable_row(id: String) -> void:
 	var placed := state.owned(id) - int(state.stock[id])
 	var growth: float = GameState.BUILDABLES[id].growth
-	var note := "El precio sube con cada uno: después, $ %s." % Hud.money(state.buildable_cost(id) * growth) if growth > 1.0 else "Aparece en tu inventario."
-	var rate := "  Ahora, %s por segundo." % Hud.weight(state.pump_rate(id)) if id in GameState.PUMPS else ""
-	_row(id, GameState.BUILDABLES[id].name, "%s\nLlevas %d y has puesto %d. %s" % [ABOUT[id] + rate, state.stock[id], placed, note],
-		_wait(id) if state.locked(id) else "Ya tienes 4" if state.sold_out(id) else "$ %s" % Hud.money(state.buildable_cost(id)), not state.locked(id) and not state.sold_out(id) and state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
+	var note := tr("El precio sube con cada uno: después, $ %s.") % Hud.money(state.buildable_cost(id) * growth) if growth > 1.0 else tr("Aparece en tu inventario.")
+	var rate := tr("  Ahora, %s por segundo.") % Hud.weight(state.pump_rate(id)) if id in GameState.PUMPS else ""
+	_row(id, GameState.BUILDABLES[id].name, tr("%s\nLlevas %d y has puesto %d. %s") % [tr(ABOUT[id]) + rate, state.stock[id], placed, note],
+		_wait(id) if state.locked(id) else tr("Ya tienes 4") if state.sold_out(id) else "$ %s" % Hud.money(state.buildable_cost(id)), not state.locked(id) and not state.sold_out(id) and state.money >= state.buildable_cost(id), state.buy_buildable.bind(id))
 
 
 ## Todo lo que se puede vender: el objeto de la mano, las herramientas compradas y lo que se lleva sin colocar.
 func _sell_rows() -> void:
 	if state.held_item:
 		var item: Dictionary = GameState.ITEMS[state.held_item]
-		_row("sell", item.name, "Lo encontraste tú: te pagan su valor completo.", "Vender por $ %s" % Hud.money(item.value), true, state.sell_item, state.held_item)
+		_row("sell", item.name, tr("Lo encontraste tú: te pagan su valor completo."), tr("Vender por $ %s") % Hud.money(item.value), true, state.sell_item, state.held_item)
 		if item.parts > 0 and not (state.crane and state.engine):
-			_row("dismantle", "Desmontar", "Las piezas reparan la grúa de la cubierta (%d) y el motor del barco (%d).\nTienes %d." % [GameState.CRANE_PARTS, GameState.ENGINE_PARTS, state.parts],
-				"+ %d pieza%s" % [item.parts, "s" if item.parts > 1 else ""], true, state.dismantle, "scrap")
+			_row("dismantle", tr("Desmontar"), tr("Las piezas reparan la grúa de la cubierta (%d) y el motor del barco (%d).\nTienes %d.") % [GameState.CRANE_PARTS, GameState.ENGINE_PARTS, state.parts],
+				(tr("+ %d piezas") if item.parts > 1 else tr("+ %d pieza")) % item.parts, true, state.dismantle, "scrap")
 	for id: String in GameState.UPGRADES:
 		if state.levels[id] > 0:
-			var about := "Ya no la usas: tienes una mejor." if state.outdated(id) else "La estás usando."
+			var about := tr("Ya no la usas: tienes una mejor.") if state.outdated(id) else tr("La estás usando.")
 			if id not in GameState.FROM_NOTHING:
-				about += " Vendes sus mejoras y te la quedas."
+				about += tr(" Vendes sus mejoras y te la quedas.")
 			_row("sell:" + id, GameState.UPGRADES[id].name, about,
-				"Vender por $ %s" % Hud.money(state.resale(id)), true, state.sell_tool.bind(id), id)
+				tr("Vender por $ %s") % Hud.money(state.resale(id)), true, state.sell_tool.bind(id), id)
 	for kind: String in state.stock:
 		if state.stock[kind] > 0:
-			_row("sell:" + kind, "%s   ×%d" % [GameState.BUILDABLES[kind].name, state.stock[kind]], "Los que llevas encima. Los colocados, recógelos antes con E.",
-				"Vender por $ %s" % Hud.money(state.buildable_resale(kind)), true, state.sell_buildable.bind(kind), kind)
+			_row("sell:" + kind, "%s   ×%d" % [tr(GameState.BUILDABLES[kind].name), state.stock[kind]], tr("Los que llevas encima. Los colocados, recógelos antes con E."),
+				tr("Vender por $ %s") % Hud.money(state.buildable_resale(kind)), true, state.sell_buildable.bind(kind), kind)
 	if list.get_child_count() == 0:
-		Ui.label(list, "No tienes nada que vender. Aquí te compran tus herramientas,\ny los objetos de los contenedores enterrados por su valor completo.", 20).modulate = DIM
+		Ui.label(list, tr("No tienes nada que vender. Aquí te compran tus herramientas,\ny los objetos de los contenedores enterrados por su valor completo."), 20).modulate = DIM
 
 
 ## picture: de qué es la imagen, si no es de id.
@@ -284,7 +284,7 @@ func _row(id: String, title: String, about: String, action: String, enabled: boo
 	var makes: float = GameState.BUILDABLES[id].watts if id in GameState.BUILDABLES else 0.0
 	var uses := _uses(id)
 	if makes > 0.0 or uses > 0.0:
-		var energy := Ui.label(heading, "Produce hasta %d W" % makes if makes > 0.0 else "Gasta %d W" % roundi(uses), 18)
+		var energy := Ui.label(heading, tr("Produce hasta %d W") % makes if makes > 0.0 else tr("Gasta %d W") % roundi(uses), 18)
 		energy.modulate = GREEN if makes > 0.0 else ORANGE
 	Ui.label(texts, about, 16).modulate = DIM
 	var button := Ui.button(line, action, func() -> void:

@@ -32,6 +32,7 @@ func _run() -> void:
 	# Archivos propios de cada ejecución: la partida y los ajustes del jugador no se tocan.
 	SaveFile.path = "user://prueba_partida_%d.save" % OS.get_process_id()
 	Settings.path = "user://prueba_ajustes_%d.cfg" % OS.get_process_id()
+	Settings.system_language = "es"
 	clean()
 	await check_empty_title()
 	var state = main.state
@@ -60,14 +61,20 @@ func _run() -> void:
 
 	await look(Vector3(1, 0, 5), Vector3(0, 0, 3.5))
 	var before: float = state.field.surface(Vector3(1, 0, 5))
+	var seen := {tossed = 0, landed = 0}
+	main.player.tossed.connect(func(_from: Vector3) -> void: seen.tossed += 1)
+	main.grains.landed.connect(func() -> void: seen.landed += 1)
 	hold(true)
 	await wait(1.6)
+	check(main.hud.get_children().any(func(part: Node) -> bool: return part is Label and part.text == "+4 kg"), "cada palada muestra los kilos que saca")
 	hold(false)
 	check(state.digs >= 4 and state.field.surface(Vector3(1, 0, 5)) < before, "mantener el clic cava y hunde la arena")
 	check(is_equal_approx(state.removed, state.load_kg), "lo cavado va a la carretilla")
 	var digs: int = state.digs
 	await wait(0.6)
 	check(state.digs == digs, "al soltar el clic se deja de cavar")
+	await wait(0.4)
+	check(seen.tossed == digs and seen.landed == digs, "la pala lanza la arena de cada palada, y cae: %d y %d de %d" % [seen.tossed, seen.landed, digs])
 
 	state.barrow_pos = Vector3(-7, 0, -7)
 	await click()
@@ -460,6 +467,20 @@ func check_pause() -> void:
 	await wait(0.3)
 	check(paused and main.menu.visible and main.state.time == time, "la pausa detiene el juego")
 	main.settings.sensitivity = 1.5
+	main.menu.panel.music.value = 0.25
+	var panel = main.menu.panel
+	panel.language.item_selected.emit(Settings.LANGUAGES.keys().find("en"))
+	check(main.menu.resume.atr(main.menu.resume.text) == "Continue" and main.tr("Pala") == "Shovel" and main.hud.weight(1234567.0) == "1,234,567 kg", "el idioma se cambia al momento")
+	main.shop.show_category("Cavar")
+	check(main.shop.list.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.begins_with("Wide shovel")), "y la tienda también")
+	panel.language.item_selected.emit(0)
+	check(main.tr("Pala") == "Pala" and main.hud.weight(1234567.0) == "1.234.567 kg", "y se vuelve al español")
+	panel.language.item_selected.emit(Settings.LANGUAGES.keys().find("fr"))
+	main.menu.panel.quality.select(0)
+	main.menu.panel.quality.item_selected.emit(0)
+	check(root.msaa_3d == Viewport.MSAA_DISABLED and root.scaling_3d_scale < 1.0 and main.weather.sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL, "la calidad baja se aplica al momento")
+	main.menu.panel.fullscreen.button_pressed = true
+	check(is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"Música")), 0.25), "el ajuste de la música cambia solo la música")
 	await press(KEY_ESCAPE)
 	await wait(0.2)
 	check(not paused and main.state.time > time and not main.player.digging, "Esc continúa sin seguir cavando")
@@ -476,7 +497,7 @@ func check_pause() -> void:
 	await wait(0.4)
 	main = current_scene
 	check(not paused and main.state.removed == 0.0 and main.state.money == 0.0, "partida nueva empieza de cero")
-	check(main.settings.sensitivity == 1.5, "partida nueva conserva los ajustes")
+	check(main.settings.sensitivity == 1.5 and is_equal_approx(main.settings.music, 0.25) and main.settings.quality == 0 and main.settings.fullscreen and main.settings.language == "fr" and main.tr("Pala") == "Pelle", "partida nueva conserva los ajustes")
 
 
 func push_and_sell() -> void:

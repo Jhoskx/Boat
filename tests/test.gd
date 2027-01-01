@@ -3,6 +3,7 @@ extends SceneTree
 
 const GameState = preload("res://model/game_state.gd")
 const SaveFile = preload("res://model/save_file.gd")
+const Settings = preload("res://model/settings.gd")
 
 var failed := false
 
@@ -46,7 +47,44 @@ func _init() -> void:
 	quit(1 if failed else 0)
 
 
+## Cada texto del juego tiene su traducción en todos los idiomas, con los mismos huecos (%s, %d) y líneas.
+func _test_languages() -> void:
+	var texts := {}
+	var mark := RegEx.create_from_string('\\btr\\("((?:[^"\\\\]|\\\\.)*)"\\)')
+	for folder: String in ["res://", "res://model", "res://view"]:
+		for file in DirAccess.get_files_at(folder):
+			if file.get_extension() == "gd":
+				for found in mark.search_all(FileAccess.get_file_as_string(folder.path_join(file))):
+					texts[found.get_string(1).c_unescape()] = true
+	for table: Dictionary in [GameState.UPGRADES, GameState.BUILDABLES, GameState.ITEMS, GameState.RELICS, GameState.GIFTS]:
+		for data: Dictionary in table.values():
+			texts[data.name] = true
+			if data.has("gives"):
+				texts[data.gives] = true
+	for about: String in load("res://view/shop.gd").ABOUT.values() + load("res://view/shop.gd").ABOUT_STAGE.values() + load("res://view/shop.gd").CATEGORIES.keys():
+		texts[about] = true
+	check(texts.size() > 250, "se encuentran los textos: %d" % texts.size())
+	var gaps := RegEx.create_from_string("%[sd%]")
+	var shape := func(text: String) -> Array: return gaps.search_all(text).map(func(m: RegExMatch) -> String: return m.get_string()) + [text.count("\n")]
+	var all := {}
+	for code: String in Settings.LANGUAGES:
+		if code == "es":
+			continue
+		var words: Translation = load("res://translations/%s.po" % code)
+		check(words.locale == code, "el archivo es de su idioma: " + code)
+		for text in words.get_message_list():
+			all[text] = true
+		for text: String in texts:
+			check(words.get_message(text) != "", "falta en %s: %s" % [code, text])
+	for code: String in Settings.LANGUAGES:
+		if code != "es":
+			var words: Translation = load("res://translations/%s.po" % code)
+			for text: String in all:
+				check(shape.call(words.get_message(text)) == shape.call(text), "mal traducido en %s: %s" % [code, text])
+
+
 func _test_rules() -> void:
+	_test_languages()
 	_test_idle()
 	_test_digging()
 	_test_items()

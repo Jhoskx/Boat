@@ -74,7 +74,7 @@ static func model(id: String) -> Node3D:
 			return Excavator.model()
 		"hopper":
 			Excavator.build_hopper(made, Vector3.ZERO)
-			var heap := Build.ball(made, 0.7, Vector3(0, 0.2, 0), Color(0.93, 0.78, 0.5))
+			var heap := Build.ball(made, 0.7, Vector3(0, 0.2, 0), Color(1.0, 0.79, 0.4))
 			heap.scale = Vector3(1.1, 0.7, 0.65)
 		"tracks":
 			Excavator.build_track(made, Vector3.ZERO)
@@ -112,7 +112,7 @@ static func model(id: String) -> Node3D:
 		"drone":
 			made.add_child(Pumps.build_drone())
 		"stage":
-			Build.box(made, Vector3(1.4, 0.7, 4.4), Vector3.ZERO, Color(0.62, 0.27, 0.2))
+			Build.box(made, Vector3(1.4, 0.7, 4.4), Vector3.ZERO, Color(0.72, 0.19, 0.13))
 			for z in [-1.5, -0.5, 0.5]:
 				Build.box(made, Vector3(0.9, 0.12, 0.7), Vector3(0, 0.38, z), Color(0.4, 0.45, 0.5))
 			Build.box(made, Vector3(1.1, 0.9, 0.7), Vector3(0, 0.8, 1.6), Color(0.93, 0.93, 0.9))

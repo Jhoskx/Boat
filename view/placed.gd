@@ -157,9 +157,9 @@ func _add_arrow(to: Node3D, tall: float) -> void:
 	paint.no_depth_test = true # se ve aunque el suelo suba
 	var point := PrismMesh.new()
 	point.size = Vector3(1.1, 1.0, 0.05)
-	var tip := Build.mesh(to, point, Vector3(0, 0.15 - tall / 2, -3.3), Color.WHITE, false)
+	var tip := Build.mesh(to, point, Vector3(0, 0.15 - tall / 2, -3.3), Color.WHITE)
 	tip.rotation.x = -PI / 2
-	var line := Build.box(to, Vector3(0.35, 0.05, 2.4), Vector3(0, 0.15 - tall / 2, -1.6), Color.WHITE, false)
+	var line := Build.box(to, Vector3(0.35, 0.05, 2.4), Vector3(0, 0.15 - tall / 2, -1.6), Color.WHITE)
 	for part: MeshInstance3D in [tip, line]:
 		part.material_override = paint
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -174,7 +174,7 @@ func _add_ring(to: Node3D, tall: float, reach: float) -> void:
 	var circle := TorusMesh.new()
 	circle.inner_radius = reach - 0.15
 	circle.outer_radius = reach
-	var ring := Build.mesh(to, circle, Vector3(0, 0.15 - tall / 2, 0), Color.WHITE, false)
+	var ring := Build.mesh(to, circle, Vector3(0, 0.15 - tall / 2, 0), Color.WHITE)
 	ring.material_override = paint
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -200,7 +200,7 @@ static func model(kind: String, tall: float) -> Node3D:
 			Build.box(tilted, Vector3(1.6, 0.06, 1.0), Vector3.ZERO, STEEL)
 			for x in 3:
 				for z in 2:
-					Build.box(tilted, Vector3(0.48, 0.03, 0.44), Vector3((x - 1) * 0.51, 0.04, (z - 0.5) * 0.47), Color(0.1, 0.18, 0.42), false)
+					Build.box(tilted, Vector3(0.48, 0.03, 0.44), Vector3((x - 1) * 0.51, 0.04, (z - 0.5) * 0.47), Color(0.1, 0.18, 0.42))
 		"turbine":
 			Build.box(made, Vector3(0.5, 0.12, 0.5), Vector3(0, 0.06 - tall / 2, 0), STEEL.darkened(0.2))
 			Build.box(made, Vector3(0.12, tall, 0.12), Vector3.ZERO, Color(0.9, 0.9, 0.88))
@@ -240,7 +240,7 @@ static func model(kind: String, tall: float) -> Node3D:
 			head.rotation.x = -0.22
 			made.add_child(head)
 			Build.box(head, Vector3(1.8, 0.8, 0.16), Vector3.ZERO, STEEL.darkened(0.5))
-			var leds := Build.box(head, Vector3(1.66, 0.66, 0.04), Vector3(0, 0, -0.09), white, false)
+			var leds := Build.box(head, Vector3(1.66, 0.66, 0.04), Vector3(0, 0, -0.09), white)
 			leds.mesh.material.emission = white
 			var beam := SpotLight3D.new()
 			beam.position.z = -0.3
@@ -267,7 +267,7 @@ static func model(kind: String, tall: float) -> Node3D:
 			Build.box(made, Vector3(0.35, 0.35, 0.35), Vector3(0, tall / 2 - 0.2, 0), STEEL)
 			for side in [-0.65, 0.65]: # bocas
 				_drum(made, 0.16, 0.7, Vector3(side, 0.4 - tall / 2, 0.45), STEEL.darkened(0.2))
-			made.set_meta("eye", Build.box(made, Vector3(0.2, 0.12, 0.05), Vector3(0, 0.75 - tall / 2, -0.56), Color(0.3, 1.0, 0.4), false))
+			made.set_meta("eye", Build.box(made, Vector3(0.2, 0.12, 0.05), Vector3(0, 0.75 - tall / 2, -0.56), Color(0.3, 1.0, 0.4)))
 			made.set_meta("rotor", rotor)
 		"ship_motor", "ship_turbo":
 			var turbo := kind == "ship_turbo"
@@ -288,7 +288,7 @@ static func model(kind: String, tall: float) -> Node3D:
 				_drum(made, 0.33, 0.08, Vector3(0, y * tall, 0), Color(0.15, 0.15, 0.17))
 			Build.box(made, Vector3(0.24, 0.16, 0.24), Vector3(0, tall * 0.32, 0), Color(0.9, 0.75, 0.2))
 			Build.box(made, Vector3(0.03, 0.2, 0.03), Vector3(0, tall * 0.45, 0), Color(0.15, 0.15, 0.17))
-			var spark := Build.ball(made, 0.12, Vector3(0, tall / 2 + 0.08, 0), Color(1.0, 0.35, 0.1), false)
+			var spark := Build.ball(made, 0.12, Vector3(0, tall / 2 + 0.08, 0), Color(1.0, 0.35, 0.1))
 			spark.mesh.material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			spark.visible = false
 			made.set_meta("fuse", spark)
@@ -313,21 +313,21 @@ static func _drum(parent: Node3D, radius: float, height: float, pos: Vector3, co
 
 func _prompt(thing: Dictionary) -> String:
 	if thing.kind == "charge":
-		return "¡Aléjate a %d m! Explota en %d s" % [GameState.BLAST_REACH, ceili(thing.fuse)] if thing.fuse > 0.0 else "E: encender la mecha, de %d s    Clic: recoger" % GameState.FUSE_SECONDS
+		return tr("¡Aléjate a %d m! Explota en %d s") % [GameState.BLAST_REACH, ceili(thing.fuse)] if thing.fuse > 0.0 else tr("E: encender la mecha, de %d s    Clic: recoger") % GameState.FUSE_SECONDS
 	if thing.get("broken", false):
-		return "E: desatascar la bomba"
+		return tr("E: desatascar la bomba")
 	if player.hands_busy():
-		return "Tienes las manos ocupadas"
+		return tr("Tienes las manos ocupadas")
 	var text := "E: recoger"
 	if thing.kind in GameState.PUMPS:
 		var trouble := state.pump_trouble(thing)
-		return (trouble if trouble else "Bombeando %s por segundo" % Hud.weight(state.pump_rate(thing.kind))) + "    " + text
+		return (trouble if trouble else tr("Bombeando %s por segundo") % Hud.weight(state.pump_rate(thing.kind))) + "    " + text
 	if thing.kind == "vibrator":
-		text = "Vibrando: aléjate" if state.vibrating(thing) else "E: recoger    Vuelve a clavarlo para sacudir otra vez"
+		text = tr("Vibrando: aléjate") if state.vibrating(thing) else tr("E: recoger    Vuelve a clavarlo para sacudir otra vez")
 	elif thing.kind in GameState.LIGHTS:
-		text += "" if state.battery > 0.0 else "    Sin batería"
+		text += "" if state.battery > 0.0 else tr("    Sin batería")
 	elif thing.kind != "prop":
-		text = "Tapado por la arena    " + text if state.buried(thing) else "%d W ahora    " % state.watts(thing) + text
+		text = tr("Tapado por la arena    ") + text if state.buried(thing) else "%d W ahora    " % state.watts(thing) + text
 	if thing.kind in GameState.TURNS:
 		text += "    R: girar"
 	return text

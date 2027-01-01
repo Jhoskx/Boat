@@ -1,0 +1,964 @@
+msgid ""
+msgstr ""
+"Language: pt\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "No se pudo leer la partida guardada.\nLa aparté y puedes empezar otra."
+msgstr "Não foi possível ler o jogo salvo.\nEle foi separado e você pode começar outro."
+
+msgid "Tu partida era de la versión anterior del juego.\nLa aparté y puedes empezar otra."
+msgstr "Seu jogo salvo era de uma versão anterior.\nEle foi separado e você pode começar outro."
+
+msgid "Etapa 2. El puente solo era la popa: la cubierta sigue hacia el mar, 5 metros más abajo.\nHay cosas enterradas en ella: busca la grúa que asoma."
+msgstr "Etapa 2. A ponte era só a popa: o convés segue em direção ao mar, 5 metros mais abaixo.\nHá coisas enterradas nele: procure o guindaste que aparece na areia."
+
+msgid "Etapa 3. Las bodegas están abiertas y llenas de arena, y el casco baja 13 metros más.\nFuera, perfora un pozo con la barrena y pon una bomba. Para vaciar las bodegas, compra un motor de bomba para cada una: la arena saldrá por la chimenea."
+msgstr "Etapa 3. Os porões estão abertos e cheios de areia, e o casco desce mais 13 metros.\nDo lado de fora, perfure um poço com a broca e coloque uma bomba. Para esvaziar os porões, compre um motor de bomba para cada um: a areia sairá pela chaminé."
+
+msgid "Etapa 4. Solo queda el camino al mar, desde la proa hasta la última pared.\nHaz hoyos con la barrena y vuela la arena con cargas. Abajo hay agua: donde la arena llegue a ella, trabaja la draga."
+msgstr "Etapa 4. Só falta o caminho até o mar, da proa até a última parede.\nFaça buracos com a broca e exploda a areia com cargas. Lá embaixo há água: onde a areia chegar a ela, a draga trabalha."
+
+msgid "Te sacaron de ahí."
+msgstr "Tiraram você de lá."
+
+msgid "¡Te sepultó la arena!"
+msgstr "A areia soterrou você!"
+
+msgid "¡Te alcanzó la explosión!"
+msgstr "A explosão atingiu você!"
+
+msgid "Bajo esta duna hay un carguero entero. Tienes una pala.\nCava junto a la carretilla y llévala al kiosko cuando se llene."
+msgstr "Há um cargueiro inteiro sob esta duna. Você tem uma pá.\nCave perto do carrinho de mão e leve-o ao quiosque quando encher."
+
+msgid "Dejó de llover: la arena se seca y vuelve a desmoronarse."
+msgstr "Parou de chover: a areia seca e volta a desmoronar."
+
+msgid "¡Viene una tormenta! Traerá arena a lo que has cavado."
+msgstr "Vem aí uma tempestade! Ela vai jogar areia no que você cavou."
+
+msgid "Factura de la luz: $ %s.%s"
+msgstr "Conta de luz: $ %s.%s"
+
+msgid " No te alcanza: te cortan la luz hasta que la pagues."
+msgstr " Você não consegue pagar: a luz fica cortada até você quitar a conta."
+
+msgid "Pasó la tormenta."
+msgstr "A tempestade passou."
+
+msgid " El viento destapó un contenedor cerca de la duna."
+msgstr " O vento descobriu um contêiner perto da duna."
+
+msgid "%s Fin de la etapa %d.\n%d paladas y %d viajes. %s%s"
+msgstr "%s Fim da etapa %d.\n%d pazadas e %d viagens. %s%s"
+
+msgid "¡Apareció el puente del barco!"
+msgstr "A ponte do navio apareceu!"
+
+msgid "¡La cubierta está a la vista!"
+msgstr "O convés está à vista!"
+
+msgid "¡El casco entero al aire!"
+msgstr "O casco inteiro a céu aberto!"
+
+msgid "¡El canal está abierto!"
+msgstr "O canal está aberto!"
+
+msgid "Solo faltan %s."
+msgstr "Só faltam %s."
+
+msgid "\nCuando quieras seguir, abre el kiosko."
+msgstr "\nQuando quiser continuar, abra o quiosque."
+
+msgid "\nVe al detonador, junto al kiosko, y vuela la última pared."
+msgstr "\nVá até o detonador, perto do quiosque, e exploda a última parede."
+
+msgid "%s Reapareces en el campamento: pagas $ %s."
+msgstr "%s Você reaparece no acampamento e paga $ %s."
+
+msgid "No se pudo guardar la partida."
+msgstr "Não foi possível salvar o jogo."
+
+msgid "No se pudo borrar la partida guardada."
+msgstr "Não foi possível apagar o jogo salvo."
+
+msgid "El mástil"
+msgstr "O mastro"
+
+msgid "La cubierta"
+msgstr "O convés"
+
+msgid "El casco"
+msgstr "O casco"
+
+msgid "El camino al mar"
+msgstr "O caminho até o mar"
+
+msgid "Pala"
+msgstr "Pá"
+
+msgid "Pala ancha"
+msgstr "Pá larga"
+
+msgid "Pala a motor"
+msgstr "Pá a motor"
+
+msgid "Aspiradora"
+msgstr "Aspirador"
+
+msgid "Aspiradora industrial"
+msgstr "Aspirador industrial"
+
+msgid "Cañón de aire"
+msgstr "Canhão de ar"
+
+msgid "Martillo sísmico"
+msgstr "Martelo sísmico"
+
+msgid "Cañón de agua"
+msgstr "Canhão de água"
+
+msgid "Potencia de las cargas"
+msgstr "Potência das cargas"
+
+msgid "Draga"
+msgstr "Draga"
+
+msgid "Tubería al mar"
+msgstr "Tubulação até o mar"
+
+msgid "Carretilla"
+msgstr "Carrinho de mão"
+
+msgid "Detector de metales"
+msgstr "Detector de metais"
+
+msgid "Excavadora"
+msgstr "Escavadeira"
+
+msgid "Tolva"
+msgstr "Caçamba"
+
+msgid "paladas"
+msgstr "pazadas"
+
+msgid "Orugas"
+msgstr "Esteiras"
+
+msgid "Motor de la cinta"
+msgstr "Motor da correia"
+
+msgid "Barrena"
+msgstr "Broca"
+
+msgid "Potencia de las bombas"
+msgstr "Potência das bombas"
+
+msgid "Conexión a la red eléctrica"
+msgstr "Ligação à rede elétrica"
+
+msgid "$/s por cada 1.000 W"
+msgstr "$/s por cada 1.000 W"
+
+msgid "Dron reparador"
+msgstr "Drone reparador"
+
+msgid "Puntal"
+msgstr "Escora"
+
+msgid "Panel solar"
+msgstr "Painel solar"
+
+msgid "Molino de viento"
+msgstr "Turbina eólica"
+
+msgid "Lámpara"
+msgstr "Lâmpada"
+
+msgid "Reflector LED"
+msgstr "Refletor LED"
+
+msgid "Vibrador"
+msgstr "Vibrador"
+
+msgid "Tramo de cinta"
+msgstr "Trecho de correia"
+
+msgid "Bomba de arena"
+msgstr "Bomba de areia"
+
+msgid "Bomba de arena turbo"
+msgstr "Bomba de areia turbo"
+
+msgid "Carga explosiva"
+msgstr "Carga explosiva"
+
+msgid "Motor de bomba"
+msgstr "Motor de bomba"
+
+msgid "Motor de bomba turbo"
+msgstr "Motor de bomba turbo"
+
+msgid "Patitos de goma"
+msgstr "Patinhos de borracha"
+
+msgid "Sofá"
+msgstr "Sofá"
+
+msgid "Chatarra"
+msgstr "Sucata"
+
+msgid "Motor"
+msgstr "Motor"
+
+msgid "Zapato tibio"
+msgstr "Sapato morno"
+
+msgid "Placa de bronce"
+msgstr "Placa de bronze"
+
+msgid "El reciclaje te paga el 50 % en vez del 30 %, para siempre."
+msgstr "A reciclagem paga 50 % em vez de 30 %, para sempre."
+
+msgid "Brújula del capitán"
+msgstr "Bússola do capitão"
+
+msgid "Tus próximas 10 ventas de arena valen el doble."
+msgstr "Suas próximas 10 vendas de areia valem o dobro."
+
+msgid "Dinamo del barco"
+msgstr "Dínamo do navio"
+
+msgid "Tus herramientas y máquinas gastan la mitad de energía, para siempre."
+msgstr "Suas ferramentas e máquinas gastam metade da energia, para sempre."
+
+msgid "Baterías de emergencia"
+msgstr "Baterias de emergência"
+
+msgid "Tu batería guarda el doble, para siempre."
+msgstr "Sua bateria guarda o dobro, para sempre."
+
+msgid "Bomba de achique"
+msgstr "Bomba de porão"
+
+msgid "La arena mojada ya no te frena ni atasca la aspiradora."
+msgstr "A areia molhada não atrasa mais você nem entope o aspirador."
+
+msgid "Aceite de la sala de máquinas"
+msgstr "Óleo da casa de máquinas"
+
+msgid "La excavadora va un 25 % más rápida, para siempre."
+msgstr "A escavadeira fica 25 % mais rápida, para sempre."
+
+msgid "Caja de repuestos"
+msgstr "Caixa de peças de reposição"
+
+msgid "Son 3 piezas: sirven para reparar la grúa de la cubierta."
+msgstr "São 3 peças: servem para consertar o guindaste do convés."
+
+msgid "La arena mojada atasca la aspiradora"
+msgstr "A areia molhada entope o aspirador"
+
+msgid "La aspiradora no tiene batería"
+msgstr "O aspirador está sem bateria"
+
+msgid "La arena tapa la cinta"
+msgstr "A areia cobre a correia"
+
+msgid "La cinta no tiene batería"
+msgstr "A correia está sem bateria"
+
+msgid "Bomba atascada"
+msgstr "Bomba entupida"
+
+msgid "La bomba no tiene batería"
+msgstr "A bomba está sem bateria"
+
+msgid "Aquí ya no queda arena: ponla en otro sitio"
+msgstr "Aqui não resta mais areia: coloque-a em outro lugar"
+
+msgid "La barrena no tiene batería"
+msgstr "A broca está sem bateria"
+
+msgid "Pozo listo: elige una bomba y ponla aquí"
+msgstr "Poço pronto: escolha uma bomba e coloque-a aqui"
+
+msgid "Aquí no cabe un pozo"
+msgstr "Aqui não cabe um poço"
+
+msgid "La draga no tiene batería"
+msgstr "A draga está sem bateria"
+
+msgid "La draga espera: baja la arena hasta el agua"
+msgstr "A draga espera: baixe a areia até a água"
+
+msgid "Tienes las manos ocupadas"
+msgstr "Você está com as mãos ocupadas"
+
+msgid "E: empujar la carretilla"
+msgstr "E: empurrar o carrinho de mão"
+
+msgid " y vaciar en ella la bolsa"
+msgstr " e esvaziar a bolsa nele"
+
+msgid "E: bajar de la excavadora"
+msgstr "E: descer da escavadeira"
+
+msgid "E: vender lo que llevas"
+msgstr "E: vender o que você carrega"
+
+msgid "E: vender lo que ya no uses"
+msgstr "E: vender o que você não usa mais"
+
+msgid "RECICLAJE"
+msgstr "RECICLAGEM"
+
+msgid "Vendidos %s de arena  +$ %s"
+msgstr "Vendidos %s de areia  +$ %s"
+
+msgid "E: vender la arena por $ %s"
+msgstr "E: vender a areia por $ %s"
+
+msgid "La carretilla está vacía"
+msgstr "O carrinho de mão está vazio"
+
+msgid "E: abrir la tienda"
+msgstr "E: abrir a loja"
+
+msgid "KIOSKO\ncompra y venta"
+msgstr "QUIOSQUE\ncompra e venda"
+
+msgid "E: volar la última pared. ¡Entrará el mar!"
+msgstr "E: explodir a última parede. O mar vai entrar!"
+
+msgid "Detonador de la última pared: primero abre el canal"
+msgstr "Detonador da última parede: primeiro abra o canal"
+
+msgid "E: subir al puente del barco"
+msgstr "E: subir à ponte do navio"
+
+msgid "El barco está subiendo…"
+msgstr "O navio está subindo…"
+
+msgid "Estás en el puente. Toca la bocina para zarpar."
+msgstr "Você está na ponte. Toque a buzina para zarpar."
+
+msgid "¡Cayó la última pared! Entra el mar."
+msgstr "A última parede caiu! O mar está entrando."
+
+msgid "El barco cruje, se endereza… ¡y flota!"
+msgstr "O navio range, se endireita… e flutua!"
+
+msgid "Sube al barco: pulsa E otra vez en el detonador."
+msgstr "Suba no navio: aperte E de novo no detonador."
+
+msgid "¡EL BARCO LLEGÓ AL MAR!\n%s de arena, %d paladas y %d viajes en %d h %d min.\nFin. Gracias por desenterrarlo."
+msgstr "O NAVIO CHEGOU AO MAR!\n%s de areia, %d pazadas e %d viagens em %d h %d min.\nFim. Obrigado por desenterrá-lo."
+
+msgid "E: tocar la bocina"
+msgstr "E: tocar a buzina"
+
+msgid "E: tocar la bocina y zarpar"
+msgstr "E: tocar a buzina e zarpar"
+
+msgid "Quedan %s por llevar"
+msgstr "Faltam %s por levar"
+
+msgid "E: recoger el último tramo"
+msgstr "E: recolher o último trecho"
+
+msgid "La cinta está llena: espera a que la lleve"
+msgstr "A correia está cheia: espere que ela leve a areia"
+
+msgid "E: echar la arena en la cinta"
+msgstr "E: jogar a areia na correia"
+
+msgid "Descarga aquí la arena: la cinta la lleva a vender"
+msgstr "Descarregue a areia aqui: a correia leva para vender"
+
+msgid "%s en la cinta: te darán $ %s"
+msgstr "%s na correia: você vai receber $ %s"
+
+msgid "E: abrir la escotilla"
+msgstr "E: abrir a escotilha"
+
+msgid "La grúa protege la cubierta de las tormentas"
+msgstr "O guindaste protege o convés das tempestades"
+
+msgid "Grúa rota: desentierra su base para repararla"
+msgstr "Guindaste quebrado: desenterre a base para consertá-lo"
+
+msgid "Grúa rota: necesita %d piezas y tienes %d. Salen de desmontar objetos en el reciclaje"
+msgstr "Guindaste quebrado: precisa de %d peças e você tem %d. Elas vêm de desmontar objetos na reciclagem"
+
+msgid "E: reparar la grúa con %d piezas"
+msgstr "E: consertar o guindaste com %d peças"
+
+msgid "¡La grúa funciona!\nSostiene un toldo: las tormentas devuelven la mitad de arena."
+msgstr "O guindaste funciona!\nEle segura um toldo: as tempestades devolvem metade da areia."
+
+msgid "Está enterrada: quítale la arena"
+msgstr "Está enterrada: tire a areia de cima"
+
+msgid "E: subir a la excavadora"
+msgstr "E: subir na escavadeira"
+
+msgid "LLUVIA\nLa arena se empapa: pesa más, pero no se desmorona"
+msgstr "CHUVA\nA areia fica encharcada: pesa mais, mas não desmorona"
+
+msgid "SE ACERCA UNA TORMENTA DE ARENA"
+msgstr "UMA TEMPESTADE DE AREIA SE APROXIMA"
+
+msgid "TORMENTA DE ARENA\nEstá rellenando lo que cavaste"
+msgstr "TEMPESTADE DE AREIA\nEstá enchendo o que você cavou"
+
+msgid "%s: %s de %s"
+msgstr "%s: %s de %s"
+
+msgid "    Bolsa: %s de %s"
+msgstr "    Bolsa: %s de %s"
+
+msgid "Batería: %d %%    Sol: %d %%    Viento: %d %%\nGenera: %d W    Gasta: %d W%s"
+msgstr "Bateria: %d %%    Sol: %d %%    Vento: %d %%\nGera: %d W    Gasta: %d W%s"
+
+msgid "    (en pausa: estás quieto)"
+msgstr "    (em pausa: você está parado)"
+
+msgid "\n¡Te cortaron la luz! Debes $ %s"
+msgstr "\nCortaram sua luz! Você deve $ %s"
+
+msgid "\nRed eléctrica: hoy llevas $ %s"
+msgstr "\nRede elétrica: hoje já são $ %s"
+
+msgid "\nT: detector  "
+msgstr "\nT: detector  "
+
+msgid "\nArena al doble: quedan %d ventas"
+msgstr "\nAreia em dobro: restam %d vendas"
+
+msgid "\nCinta: quedan %s%s"
+msgstr "\nCorreia: faltam %s%s"
+
+msgid "    ¡Parada! "
+msgstr "    Parada! "
+
+msgid "\nBombeas %s por segundo%s%s"
+msgstr "\nVocê bombeia %s por segundo%s%s"
+
+msgid "    Atascadas: %d"
+msgstr "    Entupidas: %d"
+
+msgid "    Sin arena: %d"
+msgstr "    Sem areia: %d"
+
+msgid "La draga saca %s por segundo"
+msgstr "A draga tira %s por segundo"
+
+msgid "ETAPA %d: %s\n%s de %s"
+msgstr "ETAPA %d: %s\n%s de %s"
+
+msgid "Para llegar al mar faltan %s"
+msgstr "Para chegar ao mar faltam %s"
+
+msgid "EL BARCO FLOTA\n%s quitados"
+msgstr "O NAVIO FLUTUA\n%s retirados"
+
+msgid "E: soltar la carretilla"
+msgstr "E: soltar o carrinho de mão"
+
+msgid "Llévalo al reciclaje, junto al kiosko"
+msgstr "Leve à reciclagem, perto do quiosque"
+
+msgid "Clic: poner %s%s    %d: volver a la pala"
+msgstr "Clique: colocar %s%s    %d: voltar à pá"
+
+msgid "Apunta al suelo cerca de la punta de la cinta"
+msgstr "Aponte para o chão perto da ponta da correia"
+
+msgid "La cinta sale de la izquierda del kiosko: apunta cerca de ahí"
+msgstr "A correia sai da esquerda do quiosque: aponte perto dali"
+
+msgid "La bomba va sobre un pozo: hazlo con la barrena"
+msgstr "A bomba vai sobre um poço: faça-o com a broca"
+
+msgid "La bomba va sobre un pozo: compra la barrena para hacerlo"
+msgstr "A bomba vai sobre um poço: compre a broca para fazê-lo"
+
+msgid "La carga va en un hoyo: hazlo con la barrena"
+msgstr "A carga vai em um buraco: faça-o com a broca"
+
+msgid "La carga va en un hoyo: compra la barrena para hacerlo"
+msgstr "A carga vai em um buraco: compre a broca para fazê-lo"
+
+msgid "Llévalo a la toma de una bodega, en la cubierta, y pulsa E"
+msgstr "Leve-o à tomada de um porão, no convés, e aperte E"
+
+msgid "Aquí no cabe: el puntal va dentro de un túnel"
+msgstr "Não cabe aqui: a escora vai dentro de um túnel"
+
+msgid "Aquí no cabe: %s"
+msgstr "Não cabe aqui: %s"
+
+msgid "E: abrir la compuerta de la bodega %d. ¡Apártate!"
+msgstr "E: abrir a comporta do porão %d. Afaste-se!"
+
+msgid "Compuerta atascada: quita la arena de delante, unos 3 m más abajo"
+msgstr "Comporta emperrada: tire a areia da frente, uns 3 m mais abaixo"
+
+msgid "La compuerta %d está abierta: la arena de la bodega cae hacia aquí.\nY si la bodega está más vacía que esto, entrará la de fuera."
+msgstr "A comporta %d está aberta: a areia do porão cai para cá.\nE se o porão estiver mais vazio que aqui, a areia de fora vai entrar."
+
+msgid "E: subir a la cubierta"
+msgstr "E: subir ao convés"
+
+msgid "E: cambiar por el motor turbo en la bodega %d"
+msgstr "E: trocar pelo motor turbo no porão %d"
+
+msgid "E: cambiar por el motor en la bodega %d"
+msgstr "E: trocar pelo motor no porão %d"
+
+msgid "E: instalar el motor turbo en la bodega %d"
+msgstr "E: instalar o motor turbo no porão %d"
+
+msgid "E: instalar el motor en la bodega %d"
+msgstr "E: instalar o motor no porão %d"
+
+msgid "Bomba de la bodega %d: le falta el motor. Se vende en Bombas"
+msgstr "Bomba do porão %d: falta o motor. Ele é vendido em Bombas"
+
+msgid "Bodega %d vacía"
+msgstr "Porão %d vazio"
+
+msgid "%s    Quedan %s    E: subir la palanca"
+msgstr "%s    Restam %s    E: levantar a alavanca"
+
+msgid "Bombeando"
+msgstr "Bombeando"
+
+msgid "Sin batería"
+msgstr "Sem bateria"
+
+msgid "E: bajar la palanca. Quedan %s en la bodega %d"
+msgstr "E: baixar a alavanca. Restam %s no porão %d"
+
+msgid "¡La arena de la bodega %d sale por la chimenea!"
+msgstr "A areia do porão %d está saindo pela chaminé!"
+
+msgid "¡El motor del barco arranca!\nDa %d W de día y de noche, también si te quedas quieto."
+msgstr "O motor do navio pegou!\nEle dá %d W de dia e de noite, mesmo com você parado."
+
+msgid "El motor del barco da %d W"
+msgstr "O motor do navio dá %d W"
+
+msgid "Motor del barco: quita la arena de delante para llegar a él"
+msgstr "Motor do navio: tire a areia da frente para chegar a ele"
+
+msgid "Motor averiado: necesita %d piezas y tienes %d. En las bodegas hay contenedores con motores para desmontar"
+msgstr "Motor avariado: precisa de %d peças e você tem %d. Nos porões há contêineres com motores para desmontar"
+
+msgid "E: reparar el motor con %d piezas"
+msgstr "E: consertar o motor com %d peças"
+
+msgid "¡Algo del barco asoma en la arena!\nBájate, acércate y pulsa E."
+msgstr "Algo do navio aparece na areia!\nDesça, chegue perto e aperte E."
+
+msgid "¡Algo del barco asoma en la arena!\nAcércate y pulsa E."
+msgstr "Algo do navio aparece na areia!\nChegue perto e aperte E."
+
+msgid "Clic: abrir el contenedor"
+msgstr "Clique: abrir o contêiner"
+
+msgid "PAUSA"
+msgstr "PAUSA"
+
+msgid "Continuar"
+msgstr "Continuar"
+
+msgid "Volver al campamento (20 % de tu dinero)"
+msgstr "Voltar ao acampamento (20 % do seu dinheiro)"
+
+msgid "Pantalla principal"
+msgstr "Tela principal"
+
+msgid "Guardar y salir"
+msgstr "Salvar e sair"
+
+msgid "¡Aléjate a %d m! Explota en %d s"
+msgstr "Afaste-se %d m! Explode em %d s"
+
+msgid "E: encender la mecha, de %d s    Clic: recoger"
+msgstr "E: acender o pavio, de %d s    Clique: recolher"
+
+msgid "E: desatascar la bomba"
+msgstr "E: desentupir a bomba"
+
+msgid "Bombeando %s por segundo"
+msgstr "Bombeando %s por segundo"
+
+msgid "Vibrando: aléjate"
+msgstr "Vibrando: afaste-se"
+
+msgid "E: recoger    Vuelve a clavarlo para sacudir otra vez"
+msgstr "E: recolher    Crave de novo para sacudir outra vez"
+
+msgid "    Sin batería"
+msgstr "    Sem bateria"
+
+msgid "Tapado por la arena    "
+msgstr "Coberto pela areia    "
+
+msgid "    Aquí no cuenta para la etapa: solo se vende"
+msgstr "    Aqui não conta para a etapa: só se vende"
+
+msgid "Tolva llena: llévala al kiosko    E: bajar"
+msgstr "Caçamba cheia: leve-a ao quiosque    E: descer"
+
+msgid "Mantén clic: cavar    E: bajar"
+msgstr "Segure o clique: cavar    E: descer"
+
+msgid "    Sin batería: va despacio"
+msgstr "    Sem bateria: vai devagar"
+
+msgid "Mantén clic: perforar un pozo    %s de %s m"
+msgstr "Segure o clique: perfurar um poço    %s de %s m"
+
+msgid "Mantén clic: deshacer la arena con agua. No se vende"
+msgstr "Segure o clique: desfazer a areia com água. Não se vende"
+
+msgid "El cañón de agua no tiene batería"
+msgstr "O canhão de água está sem bateria"
+
+msgid "Sin batería suficiente: gasta %d julios por golpe"
+msgstr "Bateria insuficiente: gasta %d joules por golpe"
+
+msgid "Clic: disparar. Esta arena no se vende"
+msgstr "Clique: disparar. Esta areia não se vende"
+
+msgid "Clic: sacudir %s m alrededor"
+msgstr "Clique: sacudir %s m ao redor"
+
+msgid "Bolsa llena: vende la arena en el kiosko"
+msgstr "Bolsa cheia: venda a areia no quiosque"
+
+msgid "Carretilla llena: llévala al kiosko"
+msgstr "Carrinho cheio: leve-o ao quiosque"
+
+msgid "Acerca la carretilla, o compra la aspiradora, que trae bolsa"
+msgstr "Aproxime o carrinho, ou compre o aspirador, que vem com bolsa"
+
+msgid "    1: volver a la pala"
+msgstr "    1: voltar à pá"
+
+msgid "Mantén clic: aspirar    1: volver a la pala"
+msgstr "Segure o clique: aspirar    1: voltar à pá"
+
+msgid "Mantén clic: cavar"
+msgstr "Segure o clique: cavar"
+
+msgid "Calidad gráfica: baja"
+msgstr "Qualidade gráfica: baixa"
+
+msgid "Calidad gráfica: media"
+msgstr "Qualidade gráfica: média"
+
+msgid "Calidad gráfica: alta"
+msgstr "Qualidade gráfica: alta"
+
+msgid "Sensibilidad del ratón"
+msgstr "Sensibilidade do mouse"
+
+msgid "Volumen"
+msgstr "Volume"
+
+msgid "Pantalla completa"
+msgstr "Tela cheia"
+
+msgid "Energía y luz"
+msgstr "Energia e luz"
+
+msgid "Máquinas"
+msgstr "Máquinas"
+
+msgid "Vender"
+msgstr "Vender"
+
+msgid "Siguiente etapa"
+msgstr "Próxima etapa"
+
+msgid "Cavar"
+msgstr "Cavar"
+
+msgid "Llevar"
+msgstr "Carregar"
+
+msgid "Arena y túneles"
+msgstr "Areia e túneis"
+
+msgid "Bombas"
+msgstr "Bombas"
+
+msgid "Canal"
+msgstr "Canal"
+
+msgid "Buscar"
+msgstr "Procurar"
+
+msgid "Bajo el puente hay 44 m de cubierta. El terreno crece\ny abajo la arena está más apretada: cada palada abulta menos.\nConservas el dinero, las mejoras y todo lo que has puesto."
+msgstr "Sob a ponte há 44 m de convés. O terreno cresce\ne lá embaixo a areia é mais compacta: cada pazada ocupa menos.\nVocê mantém o dinheiro, as melhorias e tudo o que colocou."
+
+msgid "Falta el casco: 13 m más de hondo, con 4 bodegas llenas de arena.\nAbajo la arena pesa como la de verdad: a mano es imposible.\nTendrás bombas, los conductos del barco y herramientas nuevas."
+msgstr "Falta o casco: mais 13 m de profundidade, com 4 porões cheios.\nLá embaixo a areia pesa como a de verdade: à mão é impossível.\nVocê terá bombas, os dutos do navio e ferramentas novas."
+
+msgid "El canal hasta el mar: 170 m de largo, 48 de ancho y 24 de hondo.\nTendrás explosivos, un cañón de agua y una draga.\nCuando esté abierto, volarás la última pared y entrará el mar."
+msgstr "O canal até o mar: 170 m de comprimento, 48 de largura e 24 de fundo.\nVocê terá explosivos, um canhão de água e uma draga.\nQuando estiver aberto, vai explodir a última parede e o mar entrará."
+
+msgid "Más arena en cada palada."
+msgstr "Mais areia em cada pazada."
+
+msgid "Llega a 9 m. Con la arena mojada se atasca.\nTrae bolsa; cada mejora aspira más rápido y la agranda."
+msgstr "Alcança 9 m. Com areia molhada, entope.\nVem com bolsa; cada melhoria aspira mais rápido e a aumenta."
+
+msgid "Hoja más grande: sustituye a la pala."
+msgstr "Lâmina maior: substitui a pá."
+
+msgid "Menos viajes al kiosko."
+msgstr "Menos viagens ao quiosque."
+
+msgid "Cavas más rápido mientras haya batería."
+msgstr "Você cava mais rápido enquanto houver bateria."
+
+msgid "Sostiene el techo de un túnel."
+msgstr "Sustenta o teto de um túnel."
+
+msgid "A pleno sol. De noche, nada."
+msgstr "Em pleno sol. À noite, nada."
+
+msgid "Se enciende sola de noche y en los túneles."
+msgstr "Acende sozinha à noite e nos túneis."
+
+msgid "Ilumina una zona grande, hacia donde apunte la flecha.\nSe gira con R y se enciende solo de noche."
+msgstr "Ilumina uma área grande, para onde a seta aponta.\nGira com R e acende sozinho só à noite."
+
+msgid "Sacude 5 s: tira las cuestas, y también los túneles."
+msgstr "Sacode por 5 s: derruba as encostas, e também os túneis."
+
+msgid "Pita cerca de lo enterrado. Cada nivel revela 4 contenedores."
+msgstr "Apita perto do que está enterrado. Cada nível revela 4 contêineres."
+
+msgid "Se conduce: E para subir, clic para cavar.\nEmpieza floja: con sus 5 mejoras cava casi 15 veces más."
+msgstr "Você dirige: E para subir, clique para cavar.\nComeça fraca: com as 5 melhorias cava quase 15 vezes mais."
+
+msgid "Más arena en la excavadora antes de ir a vender."
+msgstr "Mais areia na escavadeira antes de ir vender."
+
+msgid "Lleva la arena al kiosko sin viajes. Cada tramo la alarga\nhasta 6 m, y puedes descargar en cualquier punto."
+msgstr "Leva a areia ao quiosque sem viagens. Cada trecho a alonga\naté 6 m, e você pode descarregar em qualquer ponto."
+
+msgid "La cinta lleva más arena por segundo y su tolva es más grande."
+msgstr "A correia leva mais areia por segundo e sua caçamba é maior."
+
+msgid "La excavadora va más rápido."
+msgstr "A escavadeira anda mais rápido."
+
+msgid "Sustituye a la aspiradora: 40 veces más rápida.\nTrae una bolsa enorme. También se atasca con arena mojada."
+msgstr "Substitui o aspirador: 40 vezes mais rápido.\nVem com uma bolsa enorme. Também entope com areia molhada."
+
+msgid "Lanza la arena al desierto desde 30 m.\nRápido, pero esa arena no se vende."
+msgstr "Lança a areia no deserto a partir de 30 m.\nRápido, mas essa areia não se vende."
+
+msgid "Golpea el suelo y las cuestas de alrededor se vienen abajo,\nhacia tus bombas o tu excavadora. Cuidado con los túneles."
+msgstr "Golpeia o chão e as encostas ao redor desabam,\nem direção às suas bombas ou à escavadeira. Cuidado com os túneis."
+
+msgid "Taladro en espiral: perfora los pozos donde van las bombas.\nCada mejora perfora más rápido."
+msgstr "Broca em espiral: perfura os poços onde vão as bombas.\nCada melhoria perfura mais rápido."
+
+msgid "Chupa sola la arena de 10 m alrededor y la vende por un tubo.\nVa sobre un pozo hecho con la barrena. A veces se atasca."
+msgstr "Suga sozinha a areia 10 m ao redor e a vende por um tubo.\nVai sobre um poço feito com a broca. Às vezes entope."
+
+msgid "Como la normal, pero saca el triple."
+msgstr "Como a normal, mas tira o triplo."
+
+msgid "Todas tus bombas de arena sacan más por segundo."
+msgstr "Todas as suas bombas de areia tiram mais por segundo."
+
+msgid "Hace falta uno por bodega: instálalo en su toma y baja\nla palanca. La arena sale por la chimenea. 1.000 kg/s."
+msgstr "É preciso um por porão: instale-o na tomada e baixe\na alavanca. A areia sai pela chaminé. 1.000 kg/s."
+
+msgid "Como el normal, pero con el triple de presión: 3.000 kg/s.\nSi ya había uno normal, te lo devuelve."
+msgstr "Como o normal, mas com o triplo da pressão: 3.000 kg/s.\nSe já havia um normal, você o recebe de volta."
+
+msgid "Desatasca las bombas y aparta la arena de la cinta.\nCada mejora trabaja más rápido."
+msgstr "Desentope as bombas e tira a areia da correia.\nCada melhoria trabalha mais rápido."
+
+msgid "Pone la energía que te falte, de día y de noche. Primero se usa\nla tuya: con más paneles y molinos pagas menos.\nCada amanecer cobran $ 1.000 fijos más lo gastado; si no pagas, te cortan la luz."
+msgstr "Fornece a energia que faltar, de dia e de noite. Primeiro se usa\na sua: com mais painéis e turbinas você paga menos.\nA cada amanhecer cobram $ 1.000 fixos mais o gasto; se não pagar, cortam a luz."
+
+msgid "Deshace la arena a 45 m con un chorro a presión.\nEsa arena se la lleva el agua: cuenta, pero no se vende."
+msgstr "Desfaz a areia a 45 m com um jato de pressão.\nA água leva essa areia: ela conta, mas não se vende."
+
+msgid "Haz un hoyo con la barrena, ponla, enciéndela con E y aléjate 16 m.\nSi hay otra cerca, explota detrás. Esa arena no se vende."
+msgstr "Faça um buraco com a broca, coloque-a, acenda com E e afaste-se 16 m.\nSe houver outra perto, ela explode em seguida. Essa areia não se vende."
+
+msgid "Cada carga se lleva más arena."
+msgstr "Cada carga leva mais areia."
+
+msgid "Barco que saca y vende la arena que esté a la altura del agua.\nSolo avanza por donde tú la hayas bajado."
+msgstr "Barco que tira e vende a areia que está na altura da água.\nSó avança por onde você a tiver baixado."
+
+msgid "Tus bombas mandan la arena también al mar y sacan mucha más.\nTe siguen pagando lo mismo: lo que va al mar no se vende."
+msgstr "Suas bombas também mandam areia ao mar e tiram muito mais.\nVocê recebe o mesmo: o que vai para o mar não se vende."
+
+msgid "A todo viento, también de noche."
+msgstr "Com vento total, também à noite."
+
+msgid "Cerrar (E o Esc)"
+msgstr "Fechar (E ou Esc)"
+
+msgid "KIOSKO"
+msgstr "QUIOSQUE"
+
+msgid "RECICLAJE (al %d %%)     "
+msgstr "RECICLAGEM (a %d %%)     "
+
+msgid "Ahora generas %d W de %d W posibles y gastas %d W."
+msgstr "Agora você gera %d W de %d W possíveis e gasta %d W."
+
+msgid "Etapa %d: %s"
+msgstr "Etapa %d: %s"
+
+msgid "Empezar"
+msgstr "Começar"
+
+msgid "   mejora %d de %d"
+msgstr "   melhoria %d de %d"
+
+msgid "%s\nPagas %s."
+msgstr "%s\nVocê paga %s."
+
+msgid "Ya la tienes"
+msgstr "Você já tem"
+
+msgid "%s\nTienes %s%s."
+msgstr "%s\nVocê tem %s%s."
+
+msgid " y una bolsa de "
+msgstr " e uma bolsa de "
+
+msgid "Al máximo"
+msgstr "No máximo"
+
+msgid " + %d piezas"
+msgstr " + %d peças"
+
+msgid "En la etapa %d"
+msgstr "Na etapa %d"
+
+msgid "Falta excavadora"
+msgstr "Falta escavadeira"
+
+msgid "Falta la cinta"
+msgstr "Falta a correia"
+
+msgid "Falta una bomba"
+msgstr "Falta uma bomba"
+
+msgid "El precio sube con cada uno: después, $ %s."
+msgstr "O preço sobe a cada um: depois, $ %s."
+
+msgid "Aparece en tu inventario."
+msgstr "Aparece no seu inventário."
+
+msgid "  Ahora, %s por segundo."
+msgstr "  Agora, %s por segundo."
+
+msgid "%s\nLlevas %d y has puesto %d. %s"
+msgstr "%s\nVocê carrega %d e colocou %d. %s"
+
+msgid "Ya tienes 4"
+msgstr "Você já tem 4"
+
+msgid "Lo encontraste tú: te pagan su valor completo."
+msgstr "Você encontrou: pagam o valor completo."
+
+msgid "Vender por $ %s"
+msgstr "Vender por $ %s"
+
+msgid "Desmontar"
+msgstr "Desmontar"
+
+msgid "Las piezas reparan la grúa de la cubierta (%d) y el motor del barco (%d).\nTienes %d."
+msgstr "As peças consertam o guindaste do convés (%d) e o motor do navio (%d).\nVocê tem %d."
+
+msgid "+ %d piezas"
+msgstr "+ %d peças"
+
+msgid "+ %d pieza"
+msgstr "+ %d peça"
+
+msgid "Ya no la usas: tienes una mejor."
+msgstr "Você não usa mais: tem uma melhor."
+
+msgid "La estás usando."
+msgstr "Você está usando."
+
+msgid " Vendes sus mejoras y te la quedas."
+msgstr " Você vende as melhorias e fica com ela."
+
+msgid "Los que llevas encima. Los colocados, recógelos antes con E."
+msgstr "Os que você carrega. Os colocados, recolha antes com E."
+
+msgid "No tienes nada que vender. Aquí te compran tus herramientas,\ny los objetos de los contenedores enterrados por su valor completo."
+msgstr "Você não tem nada para vender. Aqui compram suas ferramentas,\ne os objetos dos contêineres enterrados pelo valor completo."
+
+msgid "Produce hasta %d W"
+msgstr "Produz até %d W"
+
+msgid "Gasta %d W"
+msgstr "Gasta %d W"
+
+msgid "EL BARCO\nATASCADO"
+msgstr "O NAVIO\nENCALHADO"
+
+msgid "Mil millones de kilos de arena. Una pala."
+msgstr "Um bilhão de quilos de areia. Uma pá."
+
+msgid "Partida nueva"
+msgstr "Novo jogo"
+
+msgid "Ajustes"
+msgstr "Configurações"
+
+msgid "Salir"
+msgstr "Sair"
+
+msgid "Se borrará la partida guardada. ¿Empezar de nuevo?"
+msgstr "O jogo salvo será apagado. Começar de novo?"
+
+msgid "Borrar y empezar"
+msgstr "Apagar e começar"
+
+msgid "Cancelar"
+msgstr "Cancelar"
+
+msgid "Continuar  (%s)"
+msgstr "Continuar  (%s)"
+
+msgid "Música"
+msgstr "Música"
+
+msgid "\nBolsa: "
+msgstr "\nBolsa: "
+
+msgid "E: recoger"
+msgstr "E: recolher"
+
+msgid "%d W ahora    "
+msgstr "%d W agora    "
+
+msgid "    R: girar"
+msgstr "    R: girar"
+
+msgid "apagado"
+msgstr "desligado"
+
+msgid "Idioma"
+msgstr "Idioma"

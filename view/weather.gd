@@ -2,9 +2,12 @@ extends Node3D
 ## El cielo: día y noche, nubes, lluvia y tormentas de arena, con su luz y su sonido.
 
 const GameState = preload("res://model/game_state.gd")
+const SandField = preload("res://model/sand_field.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
 const CLOUDS := 18
+const HAZE := 0.0009 # calima de un día normal: lo lejano se funde con el cielo
+const SEA_HEARD := 110.0 # m
 
 var state: GameState
 var player: Player
@@ -18,6 +21,8 @@ var clouds: Array[Node3D] = []
 var cloud_material := StandardMaterial3D.new()
 var wind_sound: AudioStreamPlayer
 var rain_sound: AudioStreamPlayer
+var sea_sound: AudioStreamPlayer
+var cricket_sound: AudioStreamPlayer
 ## Cuánto se nota cada cosa ahora mismo, de 0 a 1: así no cambian de golpe.
 var rain_now := 0.0
 var storm_now := 0.0
@@ -41,6 +46,8 @@ func _init(game_state: GameState, the_player: Player, effects: Effects) -> void:
 	add_child(dust)
 	wind_sound = effects.loop(3.0, 0.03)
 	rain_sound = effects.loop(2.0, 0.6)
+	sea_sound = effects.loop(2.5, 0.25)
+	cricket_sound = effects.crickets()
 	_build_clouds()
 	_build_disc()
 
@@ -59,7 +66,11 @@ func _process(delta: float) -> void:
 	if repaint <= 0.0:
 		repaint = 0.1
 		_paint_sky()
-	wind_sound.volume_linear = storm_now + warning_now * 0.45 + rain_now * 0.1
+	wind_sound.volume_linear = storm_now + warning_now * 0.45 + rain_now * 0.1 + 0.04 + 0.1 * state.wind()
+	var calm := (1.0 - storm_now) * (1.0 - rain_now)
+	var near_sea := clampf(1.0 - (player.position.z - SandField.SHORE) / SEA_HEARD, 0.0, 1.0)
+	sea_sound.volume_linear = near_sea * (0.16 + 0.12 * sin(state.time * 0.9)) # las olas van y vienen
+	cricket_sound.volume_linear = move_toward(cricket_sound.volume_linear, 0.07 * calm if state.sunlight() <= 0.0 and not state.sailed else 0.0, delta * 0.05)
 	rain_sound.volume_linear = rain_now * 0.8
 	rain.emitting = state.raining()
 	dust.emitting = state.weather.kind == "storm"
@@ -73,8 +84,8 @@ func _paint_sky() -> void:
 	var cover: float = state.weather.clouds
 	var dusk := exp(-pow(height / 0.2, 2.0)) * (1.0 - cover)
 	var gray := Color(0.55, 0.59, 0.64) * lerpf(0.16, lerpf(1.0, 0.7, rain_now), day)
-	var top := Color(0.03, 0.04, 0.1).lerp(Color(0.25, 0.55, 0.9), day).lerp(gray, cover * 0.9)
-	var horizon := Color(0.08, 0.1, 0.18).lerp(Color(0.8, 0.9, 0.95), day)
+	var top := Color(0.03, 0.05, 0.14).lerp(Color(0.05, 0.4, 0.88), day).lerp(gray, cover * 0.9)
+	var horizon := Color(0.1, 0.13, 0.26).lerp(Color(0.6, 0.83, 0.98), day)
 	horizon = horizon.lerp(Color(0.95, 0.5, 0.28), dusk * 0.75).lerp(gray * 1.1, cover * 0.9)
 	var sky: ProceduralSkyMaterial = env.sky.sky_material
 	sky.sky_top_color = top
@@ -90,15 +101,16 @@ func _paint_sky() -> void:
 	disc.scale = Vector3.ONE * (1.0 if height >= 0.0 else 0.55)
 	disc_material.albedo_color = (Color(1, 0.95, 0.8).lerp(Color(1, 0.6, 0.3), dusk) if height >= 0.0 else Color(0.75, 0.8, 0.95)) * (1.0 - 0.85 * cover) * (1.0 - storm_now)
 	var strength := minf(1.0, absf(height) * 6.0) * (1.0 - 0.65 * cover) * (1.0 - 0.5 * storm_now)
-	sun.light_energy = strength * (0.55 if height >= 0.0 else 0.12)
+	sun.light_energy = strength * (0.78 if height >= 0.0 else 0.12)
 	sun.light_color = Color(1, 0.95, 0.85).lerp(Color(1, 0.6, 0.35), dusk) if height >= 0.0 else Color(0.6, 0.7, 1.0)
-	env.ambient_light_color = Color(0.45, 0.55, 0.9).lerp(Color(0.75, 0.8, 0.95), day)
-	env.ambient_light_energy = lerpf(0.2, 0.45, day)
+	env.ambient_light_color = Color(0.4, 0.5, 0.95).lerp(Color(0.76, 0.82, 1.0), day) # azulada: así son las sombras
+	env.ambient_light_energy = lerpf(0.22, 0.62, day)
 
-	env.fog_density = storm_now * 0.09 + (rain_now + warning_now) * 0.012
-	env.fog_enabled = env.fog_density > 0.0005
+	env.fog_density = HAZE + storm_now * 0.09 + (rain_now + warning_now) * 0.012
+	var thick := clampf(storm_now + rain_now + warning_now, 0.0, 1.0)
+	env.fog_sky_affect = 0.7 * thick # la calima no tapa el cielo
 	var sandy := clampf(storm_now + warning_now, 0.0, 1.0)
-	env.fog_light_color = gray.lerp(Color(0.73, 0.53, 0.31) * lerpf(0.2, 1.0, day), sandy)
+	env.fog_light_color = horizon.lerp(gray, thick).lerp(Color(0.73, 0.53, 0.31) * lerpf(0.2, 1.0, day), sandy)
 
 	cloud_material.albedo_color = Color(0.12, 0.13, 0.2).lerp(Color(1, 1, 1).lerp(Color(0.62, 0.65, 0.7) * lerpf(1.0, 0.55, rain_now), cover), day).lerp(Color(1, 0.7, 0.55), dusk * 0.5)
 	for i in clouds.size():
@@ -137,18 +149,28 @@ func _build_disc() -> void:
 func _build_clouds() -> void:
 	cloud_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cloud_material.disable_fog = true
+	var shade := Gradient.new() # blancas arriba y azuladas en la base
+	shade.offsets = PackedFloat32Array([0.45, 1.0])
+	shade.colors = PackedColorArray([Color.WHITE, Color(0.72, 0.82, 0.93)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = shade
+	texture.fill_to = Vector2(0, 1)
+	texture.width = 4
+	cloud_material.albedo_texture = texture
+	cloud_material.cull_mode = BaseMaterial3D.CULL_DISABLED # son medias bolas: desde abajo se ve el hueco
 	for i in CLOUDS:
 		var cloud := Node3D.new()
 		var z := randf_range(110, 260) * (-1.0 if i % 3 else 1.0)
 		cloud.set_meta("start", Vector3(-260 + 520.0 * (i * 7 % CLOUDS) / CLOUDS, randf_range(55, 95), z))
-		for k in 5:
+		for k in 6:
 			var puff := MeshInstance3D.new()
 			var ball := SphereMesh.new()
-			ball.radius = randf_range(8, 14)
-			ball.height = ball.radius * 1.1
+			ball.radius = [7.0, 10.0, 13.0, 12.0, 9.0, 6.0][k] * randf_range(0.85, 1.15)
+			ball.is_hemisphere = true
+			ball.height = ball.radius * 0.8
 			ball.material = cloud_material
 			puff.mesh = ball
-			puff.position = Vector3((k - 2) * 9.0, randf_range(-2, 3), randf_range(-5, 5))
+			puff.position = Vector3((k - 2.5) * 8.5, 0, randf_range(-4, 4))
 			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cloud.add_child(puff)
 		clouds.append(cloud)

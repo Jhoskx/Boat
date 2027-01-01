@@ -8,6 +8,8 @@ const WET := 0.4 # humedad a partir de la cual se pega
 const STREAMS := 6
 const LUMPS := 6
 
+signal landed # llegó lo lanzado
+
 var state: GameState
 var streams: Array[CPUParticles3D] = []
 var lumps: Array[RigidBody3D] = []
@@ -61,6 +63,7 @@ func throw(from: Vector3, to: Vector3) -> void:
 	var start := from + Vector3(0, 0.25, 0)
 	var seconds := 0.45 + from.distance_to(to) * 0.05
 	var velocity := (to - start) / seconds + Vector3.UP * gravity * seconds / 2.0
+	get_tree().create_timer(seconds, false).timeout.connect(landed.emit)
 	if state.weather.wet < WET:
 		_pour(start, velocity, seconds, 0.16, 3.0)
 		return

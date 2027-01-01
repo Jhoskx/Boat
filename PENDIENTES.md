@@ -30,7 +30,7 @@ Regla: **al principio nada avanza solo; la automatización se gana y gasta energ
 - [x] Hallazgos del barco a los 500, 1.000 y 1.500 kg, que dan ayudas y no dinero
 - [ ] Más eventos, si estos funcionan: calor, niebla o derrumbes
 - [ ] Que el usuario la juegue y diga qué divierte y qué cansa
-- [ ] Mejorar cómo se siente cavar: arena que vuela a la carretilla, mejores sonidos
+- [x] Mejorar cómo se siente cavar: la pala sale cargada y lanza la arena, kilos junto a la mira, mejores sonidos
 
 ## Energía para las herramientas
 
@@ -72,5 +72,31 @@ Cada herramienta debe resolver un problema distinto: una que solo sea «la pala,
 ## Demo
 
 - [ ] El contenedor sin número que golpea desde dentro
-- [ ] Arte propio y música
-- [ ] Página de Steam y prueba con jugadores
+- [x] Música, sonidos y estilo visual propios, hechos por código
+- [ ] Prueba con jugadores
+
+## Vender en Steam
+
+Según la documentación de Steamworks (31-12-2026).
+
+Lo que hace el usuario:
+
+- [ ] Alta en Steamworks con su nombre legal: banco a ese mismo nombre, datos fiscales e identidad. La verificación fiscal puede tardar hasta 30 días
+- [ ] Pagar 100 USD por el juego. Se recuperan al llegar a 1.000 USD de ingresos. Desde el pago hay que esperar para publicar: una página de Valve dice 21 días y otra, 30
+- [ ] Precio, y nombre definitivo del juego y del barco
+- [ ] Encuesta de contenido. Pregunta por el arte, sonido o textos hechos con ayuda de IA que lleva el juego: hay que declararlo, y sale en la página de la tienda
+
+Lo que se hace en el proyecto:
+
+- [ ] Ejecutable para Windows, y mejor también para Linux y Steam Deck
+- [x] Ajustes de pantalla completa y calidad
+- [ ] Subtítulos o avisos para lo que solo se oye
+- [x] Idiomas: español, inglés, portugués, francés, alemán e italiano
+- [ ] Que un nativo revise cada traducción. Chino, japonés, coreano y ruso, más adelante: los tres primeros necesitan otra letra
+- [ ] Al hacer el ejecutable, comprobar que incluye `translations/*.po`
+- [ ] Mando, para Steam Deck
+- [ ] Logros y guardado en la nube (opcional)
+- [ ] Imágenes: 920 × 430, 462 × 174, 1232 × 706 y 748 × 896 para la tienda; 600 × 900, 920 × 430, 3840 × 1240 y logo transparente de 1280 de ancho para la biblioteca
+- [ ] Al menos 5 capturas del juego y un tráiler
+
+Orden y plazos: revisión de la página, de 3 a 5 días hábiles (enviarla con 7 de margen); página «Próximamente» visible al menos 2 semanas; revisión del ejecutable; publicar.

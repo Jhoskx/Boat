@@ -3,6 +3,7 @@ extends Node3D
 
 const GameState = preload("res://model/game_state.gd")
 const Build = preload("res://support/build.gd")
+const Merged = preload("res://support/merged.gd")
 const Interactable = preload("res://support/interactable.gd")
 const Effects = preload("res://view/effects.gd")
 const Player = preload("res://view/player.gd")
@@ -50,10 +51,10 @@ func _build_hatch(i: int) -> void:
 	var body := Interactable.new(self, HATCH, state.hatch_spot(i) + Vector3(0, HATCH.y / 2, 0))
 	body.collision_layer = 4 # se puede apuntar, pero no estorba a la excavadora
 	body.works_pushing = true # también desde la cabina
-	body.prompt = func() -> String: return "" if state.hatches.has(i) else "E: abrir la escotilla"
+	body.prompt = func() -> String: return "" if state.hatches.has(i) else tr("E: abrir la escotilla")
 	body.interact = _open.bind(i)
 	Build.box(body, Vector3(1.8, 0.4, 1.8), Vector3(0, -0.1, 0), YELLOW.darkened(0.15))
-	Build.box(body, Vector3(1.4, 0.02, 1.4), Vector3(0, 0.11, 0), DARK, false)
+	Build.box(body, Vector3(1.4, 0.02, 1.4), Vector3(0, 0.11, 0), DARK)
 	var lid := Node3D.new()
 	lid.position = Vector3(0, 0.12, -0.8)
 	body.add_child(lid)
@@ -68,7 +69,7 @@ func _open(i: int) -> void:
 	if gift:
 		effects.play("groan")
 		effects.play("coin")
-		hud.say("%s\n%s" % [GameState.GIFTS[gift].name, GameState.GIFTS[gift].gives], 10.0)
+		hud.say("%s\n%s" % [tr(GameState.GIFTS[gift].name), tr(GameState.GIFTS[gift].gives)], 10.0)
 
 
 func _build_crane() -> void:
@@ -77,29 +78,45 @@ func _build_crane() -> void:
 	body.works_pushing = true
 	body.prompt = _crane_prompt
 	body.interact = _repair
-	Build.box(body, Vector3(0.6, tall, 0.6), Vector3.ZERO, YELLOW)
-	Build.box(body, Vector3(1.5, 1.2, 1.5), Vector3(0, 0.6 - tall / 2, 0), RUST)
+	var base := Merged.new()
+	base.tube(0.95, 0.75, 1.2, Vector3(0, 0.6 - tall / 2, 0), DARK, Vector3.ZERO, 16)
+	base.tube(0.42, 0.34, tall, Vector3.ZERO, YELLOW, Vector3.ZERO, 16)
+	for i in 9: # escalera
+		base.box(Vector3(0.5, 0.05, 0.06), Vector3(0, 1.4 - tall / 2 + i * 0.5, 0.45), DARK)
+	base.show(body)
 	arm = Node3D.new()
 	arm.position.y = tall / 2
 	arm.rotation_order = EULER_ORDER_YXZ
 	body.add_child(arm)
-	Build.box(arm, Vector3(0.8, 0.6, 0.8), Vector3.ZERO, RUST)
-	Build.box(arm, Vector3(0.35, 0.35, 5.0), Vector3(0, 0, -2.5), YELLOW)
-	Build.box(arm, Vector3(0.7, 0.5, 0.9), Vector3(0, 0, 0.7), DARK)
+	var boom := Merged.new()
+	boom.box(Vector3(1.0, 0.9, 1.1), Vector3.ZERO, YELLOW) # cabina
+	boom.box(Vector3(0.86, 0.42, 0.06), Vector3(0, 0.14, -0.55), Color(0.16, 0.34, 0.5))
+	for x: float in [-0.5, 0.5]:
+		boom.box(Vector3(0.06, 0.42, 0.7), Vector3(x, 0.14, -0.1), Color(0.16, 0.34, 0.5))
+		boom.rod(Vector3(x * 0.5, -0.35, -0.4), Vector3(x * 0.5, -0.1, -5.4), 0.06, YELLOW) # la pluma, de celosía
+		for i in 8:
+			var z := -0.5 - i * 0.6
+			boom.rod(Vector3(x * 0.5, -0.33 + i * 0.03, z), Vector3(0, 0.3 - i * 0.03, z - 0.3), 0.03, YELLOW)
+			boom.rod(Vector3(0, 0.3 - i * 0.03, z - 0.3), Vector3(x * 0.5, -0.3 + i * 0.03, z - 0.6), 0.03, YELLOW)
+	boom.rod(Vector3(0, 0.35, -0.5), Vector3(0, 0.05, -5.4), 0.06, YELLOW)
+	boom.box(Vector3(0.8, 0.7, 0.9), Vector3(0, -0.05, 0.95), DARK) # contrapeso
+	boom.rod(Vector3(0, 0.0, -5.4), Vector3(0, -0.9, -5.4), 0.03, DARK)
+	boom.ring(0.1, 0.22, Vector3(0, -1.05, -5.4), RUST, Vector3(0, 0, PI / 2))
+	boom.show(arm)
 
 
 func _crane_prompt() -> String:
 	if state.crane:
-		return "La grúa protege la cubierta de las tormentas"
+		return tr("La grúa protege la cubierta de las tormentas")
 	if not state.crane_free():
-		return "Grúa rota: desentierra su base para repararla"
+		return tr("Grúa rota: desentierra su base para repararla")
 	if state.parts < GameState.CRANE_PARTS:
-		return "Grúa rota: necesita %d piezas y tienes %d. Salen de desmontar objetos en el reciclaje" % [GameState.CRANE_PARTS, state.parts]
-	return "E: reparar la grúa con %d piezas" % GameState.CRANE_PARTS
+		return tr("Grúa rota: necesita %d piezas y tienes %d. Salen de desmontar objetos en el reciclaje") % [GameState.CRANE_PARTS, state.parts]
+	return tr("E: reparar la grúa con %d piezas") % GameState.CRANE_PARTS
 
 
 func _repair() -> void:
 	if state.repair_crane():
 		effects.play("clang")
 		effects.play("groan")
-		hud.say("¡La grúa funciona!\nSostiene un toldo: las tormentas devuelven la mitad de arena.", 10.0)
+		hud.say(tr("¡La grúa funciona!\nSostiene un toldo: las tormentas devuelven la mitad de arena."), 10.0)

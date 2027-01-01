@@ -43,9 +43,9 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
 
 - **Modelo, `model/game_state.gd`**: todas las reglas y todo lo que habrá que guardar, incluidos los contenedores y objetos (`loose`), el de la mano (`held_item`) y la carretilla. No conoce nodos ni vistas.
 - **Arena, `model/sand_field.gd`**: la arena en bloques 3D: cavar, avalanchas, derrumbes y pisadas.
-- **Guardado, `model/save_file.gd`**: escribe y lee la partida (`user://partida.save`). `model/settings.gd` guarda aparte sensibilidad y volumen.
+- **Guardado, `model/save_file.gd`**: escribe y lee la partida (`user://partida.save`). `model/settings.gd` guarda aparte idioma, sensibilidad, volumen, música, pantalla completa y calidad gráfica.
 - **Vistas, `view/`**: muestran el modelo y le piden cambios con sus funciones; no contienen reglas ni economía.
-  - `ship.gd`: mástil, puente y, en la etapa 2, la cubierta.
+  - `ship.gd`: mástil, puente, cubierta, casco y proa, con sus adornos.
   - `sand.gd`: malla y colisión de la arena y del suelo, y cavar.
   - `barrow.gd`: carretilla.
   - `excavator.gd`: la excavadora: su modelo, el brazo y el motor.
@@ -60,6 +60,8 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `inventory.gd`: la barra de inventario.
   - `pictures.gd`: imágenes de la tienda y del inventario: fotos de los propios modelos, encuadradas solas.
   - `grains.gd`: arena en el aire: granos finos si está seca, un pedazo compacto si está mojada.
+  - `scenery.gd`: el paisaje de alrededor: dunas, montañas, palmeras, matas y rocas.
+  - `music.gd`: la música, que se compone sola según la hora, el clima y el final.
   - `weather.gd`: día y noche, nubes, lluvia y tormentas, con su luz y su sonido.
   - `loot.gd`: contenedores y objetos, enterrados y en la mano, y el pitido del detector.
   - `player.gd`: movimiento, salto, agacharse, huellas, quedar sepultado, cámara, pala y si empuja la carretilla.
@@ -67,9 +69,9 @@ Decisión del usuario (29-12-2026). Se eligió para poder probar las reglas sin 
   - `effects.gd`: sonidos y polvo.
   - `title_screen.gd`: pantalla principal, con continuar, partida nueva, ajustes y salir. El juego está en pausa detrás.
   - `pause_menu.gd`: pausa con Esc, ajustes, volver a la pantalla principal y salir.
-  - `settings_panel.gd`: sensibilidad y volumen, compartido por las dos anteriores.
+  - `settings_panel.gd`: idioma, sensibilidad, volumen, música, pantalla completa y calidad gráfica (`QUALITY`), compartido por las dos anteriores.
 - **Coordinador, `main.gd`** (en la raíz, con `main.tscn`): crea el modelo, las vistas y el escenario; lleva la pantalla principal, la pausa, el guardado y el final de la etapa.
-- **Apoyo, `support/`**: `build.gd` (mallas y colisiones), `interactable.gd` y `ui.gd` (textos y botones de los menús).
+- **Apoyo, `support/`**: `build.gd` (piezas y colisiones), `rounded_box.gd` (la caja redondeada), `merged.gd` (muchos adornos en una malla), `textures.gd` (ruido para arena, olas y óxido), `interactable.gd` y `ui.gd` (textos y botones de los menús).
 
 Cada vista recibe en `_init()` lo que necesita. Los scripts se cargan con `preload`, sin `class_name`; evita que dos se carguen mutuamente. `main.tscn` es un nodo vacío y todo se genera por código, sin recursos importados. Cuando haya arte propio, cada vista puede pasar a ser una escena sin tocar el modelo.
 
@@ -85,6 +87,7 @@ Cada carpeta es una capa. Antes de crear un archivo, elige su carpeta con esta t
 | Muestra algo, suena o recibe lo que hace el jugador | `view/` |
 | Es una función o clase base que comparten varias vistas | `support/` |
 | Comprueba que algo funciona | `tests/` |
+| Traduce los textos a un idioma (`.po`) | `translations/` |
 | Es un modelo 3D, imagen, sonido o fuente | `assets/` (créala con el primer recurso) |
 
 - En la raíz solo van `project.godot`, `main.tscn`, `main.gd`, la documentación y la configuración. No dejes ahí otros scripts.
@@ -200,6 +203,26 @@ El jugador no debe limitarse a esperar: más de la mitad de la arena sale de lo 
 Se guarda cada 10 s, al salir o volver a la pantalla principal desde la pausa y al cerrar la ventana. Un dato nuevo que deba conservarse se añade a `SAVED` en `game_state.gd`; si cambia el formato, sube `SAVE_VERSION` y convierte las partidas viejas en `_upgraded()`, porque hoy rechaza cualquier otra versión. Una partida ilegible se aparta como `.danada`, y una de un formato viejo, como `.anterior`.
 
 Todo script que abra `main.tscn` debe cambiar antes `SaveFile.path` y `Settings.path`, como hace `test_main.gd`: si no, sobrescribe la partida del jugador. El juego abre en la pantalla principal y en pausa: para jugar, llama a `_play()` o pulsa uno de sus botones.
+
+### Aspecto
+
+El estilo lo eligió el usuario (como *Too Many Lemons*): colores vivos, piezas redondeadas con algo de brillo, sin contorno, y sombras azuladas.
+
+- `Build.box()` da cajas redondeadas; `Build.slab()`, de bordes vivos, para lo que va pegado a otra pieza (terreno y paredes del casco).
+- Un modelo con muchos adornos fijos va en un `Merged`: se dibuja de una vez. Los adornos del barco no chocan con nada: lo macizo lo decide `SandField`.
+- Lo que forma parte del barco debe colgar de `ship`, `deck` o `hull`, que son los que navegan.
+- La interfaz usa las placas de `hud.gd` (`_look()`), con el dinero grande y amarillo.
+
+### Idiomas
+
+El texto en español del código es la clave; `translations/` tiene un `.po` por idioma y `Settings.LANGUAGES`, la lista. La primera vez se usa el idioma del sistema, o inglés si no está.
+
+- Un texto que se monta con `%` o con `+` va en `tr("…")`; uno fijo que se pone tal cual en un `Label` o un botón lo traduce Godot solo, también al cambiar de idioma.
+- En una `const` no cabe `tr()`: se traduce donde se usa (`tr(data.name)`).
+- No partas frases en trozos ni montes plurales con una «s»: en otros idiomas no encajan. Escribe cada variante entera.
+- Los números, siempre con `Hud.money()`, `Hud.weight()` o `Hud.decimal()`: los signos cambian con el idioma.
+- Al añadir o cambiar un texto, ponlo en todos los `.po`, con los mismos `%s` y saltos de línea: `_test_languages()` lo comprueba para lo que va en `tr()` y en las tablas, pero no para los textos fijos de los menús.
+- Las pruebas que abren el juego fijan `Settings.system_language = "es"`.
 
 ### Interacción
 

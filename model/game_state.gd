@@ -886,8 +886,8 @@ func pour_pack() -> void:
 ## Por qué no se puede aspirar ahora, o vacío.
 func vacuum_trouble() -> String:
 	if weather.wet > CLOG_WET and not has_gift("pump"):
-		return "La arena mojada atasca la aspiradora"
-	return "La aspiradora no tiene batería" if battery <= 0.0 else ""
+		return tr("La arena mojada atasca la aspiradora")
+	return tr("La aspiradora no tiene batería") if battery <= 0.0 else ""
 
 
 ## Aspira durante unos instantes. Devuelve los kg.
@@ -1172,8 +1172,8 @@ func funnel_size() -> float:
 ## Por qué está parada, o vacío.
 func belt_trouble() -> String:
 	if chain_block("belt") != NOWHERE:
-		return "La arena tapa la cinta"
-	return "La cinta no tiene batería" if battery <= 0.0 else ""
+		return tr("La arena tapa la cinta")
+	return tr("La cinta no tiene batería") if battery <= 0.0 else ""
 
 
 func belt_running() -> bool:
@@ -1227,10 +1227,10 @@ func take_belt() -> void:
 ## Por qué está parada una bomba de fuera, o vacío.
 func pump_trouble(thing: Dictionary) -> String:
 	if thing.broken:
-		return "Bomba atascada"
+		return tr("Bomba atascada")
 	if battery <= 0.0:
-		return "La bomba no tiene batería"
-	return "Aquí ya no queda arena: ponla en otro sitio" if thing.dry else ""
+		return tr("La bomba no tiene batería")
+	return tr("Aquí ya no queda arena: ponla en otro sitio") if thing.dry else ""
 
 
 func pump_rate(kind: String) -> float:
@@ -1338,11 +1338,11 @@ func _well_spot(point: Vector3) -> Dictionary:
 ## Por qué no se puede perforar ahí, o vacío.
 func drill_trouble(point: Vector3) -> String:
 	if battery <= 0.0:
-		return "La barrena no tiene batería"
+		return tr("La barrena no tiene batería")
 	var well := well_near(point)
 	if well:
-		return "Pozo listo: elige una bomba y ponla aquí" if well.depth >= WELL_DEPTH else ""
-	return "" if _well_spot(point) else "Aquí no cabe un pozo"
+		return tr("Pozo listo: elige una bomba y ponla aquí") if well.depth >= WELL_DEPTH else ""
+	return "" if _well_spot(point) else tr("Aquí no cabe un pozo")
 
 
 ## Perfora un rato. Al acabar los WELL_DEPTH metros, el pozo admite una bomba.
@@ -1480,8 +1480,8 @@ func _run_charges(delta: float) -> void:
 ## Por qué está parada la draga, o vacío.
 func dredge_trouble() -> String:
 	if battery <= 0.0:
-		return "La draga no tiene batería"
-	return "La draga espera: baja la arena hasta el agua" if dredge_goal == NOWHERE else ""
+		return tr("La draga no tiene batería")
+	return tr("La draga espera: baja la arena hasta el agua") if dredge_goal == NOWHERE else ""
 
 
 ## Navega hasta la arena más cercana que ya esté a la altura del agua, y la saca y la vende.

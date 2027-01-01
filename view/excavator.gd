@@ -36,7 +36,7 @@ func _init(game_state: GameState, the_player: Player, the_effects: Effects) -> v
 	made = model()
 	made.position.y = -SIZE.y / 2
 	body.add_child(made)
-	heap = Build.ball(made, 0.48, Vector3(0, 1.05, 0.62), Color(0.93, 0.78, 0.5))
+	heap = Build.ball(made, 0.48, Vector3(0, 1.05, 0.62), Color(1.0, 0.79, 0.4))
 	rumble = effects.loop(0.5, 0.03)
 	player.scooped.connect(_scoop)
 
@@ -65,8 +65,8 @@ func _process(delta: float) -> void:
 
 func _prompt() -> String:
 	if player.hands_busy():
-		return "Tienes las manos ocupadas"
-	return "Está enterrada: quítale la arena" if state.excavator_buried() else "E: subir a la excavadora"
+		return tr("Tienes las manos ocupadas")
+	return tr("Está enterrada: quítale la arena") if state.excavator_buried() else tr("E: subir a la excavadora")
 
 
 ## El brazo baja, recoge y vuelve en lo que tarda la palada.
@@ -93,7 +93,7 @@ static func model() -> Node3D:
 	Build.box(it, Vector3(0.9, 0.2, 0.9), Vector3(0, 0.38, 0), DARK)
 	_drum(it, 0.42, 0.14, Vector3(0, 0.56, 0), STEEL) # corona sobre la que gira
 	Build.box(it, Vector3(1.45, 0.16, 2.1), Vector3(0, 0.71, 0.2), paint)
-	Build.box(it, Vector3(1.49, 0.05, 2.14), Vector3(0, 0.64, 0.2), DARK, false)
+	Build.box(it, Vector3(1.49, 0.05, 2.14), Vector3(0, 0.64, 0.2), DARK)
 
 	var tray := Node3D.new()
 	tray.position = Vector3(0, 1.1, 0.62)
@@ -105,23 +105,23 @@ static func model() -> Node3D:
 	Build.box(it, Vector3(1.45, 0.62, 0.3), Vector3(0, 1.08, 1.17), paint)
 	Build.box(it, Vector3(1.3, 0.08, 0.32), Vector3(0, 1.42, 1.17), shade)
 	for y in [1.05, 1.13, 1.21, 1.29]: # rejillas
-		Build.box(it, Vector3(0.8, 0.035, 0.03), Vector3(0, y, 1.33), DARK, false)
+		Build.box(it, Vector3(0.8, 0.035, 0.03), Vector3(0, y, 1.33), DARK)
 	for i in 8: # franjas de aviso
-		Build.box(it, Vector3(1.4 / 8, 0.12, 0.02), Vector3(-0.6125 + i * 0.175, 0.86, 1.33), YELLOW if i % 2 == 0 else DARK, false)
+		Build.box(it, Vector3(1.4 / 8, 0.12, 0.02), Vector3(-0.6125 + i * 0.175, 0.86, 1.33), YELLOW if i % 2 == 0 else DARK)
 	for x in [-0.6, 0.6]: # pilotos
-		Build.box(it, Vector3(0.12, 0.08, 0.03), Vector3(x, 1.25, 1.33), Color(0.9, 0.35, 0.15), false)
+		Build.box(it, Vector3(0.12, 0.08, 0.03), Vector3(x, 1.25, 1.33), Color(0.9, 0.35, 0.15))
 	_drum(it, 0.05, 0.5, Vector3(-0.5, 1.68, 1.17), STEEL)
 	_drum(it, 0.07, 0.06, Vector3(-0.5, 1.95, 1.17), DARK)
 
 	# Cabina, abierta para ver bien.
 	for x in [-0.45, 0.45]:
 		for z in [-0.75, 0.18]:
-			Build.box(it, Vector3(0.06, 1.55, 0.06), Vector3(x, 1.56, z), DARK, false)
+			Build.box(it, Vector3(0.06, 1.55, 0.06), Vector3(x, 1.56, z), DARK)
 		Build.box(it, Vector3(0.05, 0.36, 0.87), Vector3(x, 0.97, -0.28), paint)
-		Build.box(it, Vector3(0.03, 0.03, 0.87), Vector3(x, 1.18, -0.28), STEEL, false)
+		Build.box(it, Vector3(0.03, 0.03, 0.87), Vector3(x, 1.18, -0.28), STEEL)
 		_drum(it, 0.07, 0.07, Vector3(x * 0.8, 2.36, -0.84), Color(0.85, 0.87, 0.8), Vector3(PI / 2, 0, 0)) # faros, de adorno
 	Build.box(it, Vector3(1.0, 0.08, 1.08), Vector3(0, 2.38, -0.28), paint)
-	Build.box(it, Vector3(0.7, 0.04, 0.7), Vector3(0, 2.44, -0.28), shade, false)
+	Build.box(it, Vector3(0.7, 0.04, 0.7), Vector3(0, 2.44, -0.28), shade)
 	_drum(it, 0.06, 0.1, Vector3(0.3, 2.5, 0.05), Color(1.0, 0.55, 0.1))
 	Build.box(it, Vector3(0.84, 0.3, 0.05), Vector3(0, 0.94, -0.75), paint)
 	Build.box(it, Vector3(0.42, 0.12, 0.42), Vector3(0, 1.0, -0.05), DARK) # asiento
@@ -130,12 +130,12 @@ static func model() -> Node3D:
 	for x in [-0.14, 0.0, 0.14]:
 		_drum(it, 0.045, 0.02, Vector3(x, 1.25, -0.66), Color(0.9, 0.92, 0.85))
 	for x in [-0.28, 0.28]: # palancas
-		Build.box(it, Vector3(0.03, 0.36, 0.03), Vector3(x, 1.12, -0.38), STEEL, false).rotation.x = -0.2
-		Build.ball(it, 0.045, Vector3(x, 1.31, -0.42), Color(0.1, 0.1, 0.12), false)
+		Build.box(it, Vector3(0.03, 0.36, 0.03), Vector3(x, 1.12, -0.38), STEEL).rotation.x = -0.2
+		Build.ball(it, 0.045, Vector3(x, 1.31, -0.42), Color(0.1, 0.1, 0.12))
 	Build.box(it, Vector3(0.24, 0.3, 0.7), Vector3(-0.6, 0.94, -0.42), shade) # caja de herramientas
-	Build.box(it, Vector3(0.02, 0.05, 0.16), Vector3(-0.73, 0.98, -0.42), STEEL, false)
-	Build.box(it, Vector3(0.2, 0.04, 0.34), Vector3(-0.72, 0.6, 0.0), STEEL, false) # estribo
-	Build.box(it, Vector3(0.16, 0.03, 0.03), Vector3(-0.54, 1.9, -0.78), DARK, false) # retrovisor
+	Build.box(it, Vector3(0.02, 0.05, 0.16), Vector3(-0.73, 0.98, -0.42), STEEL)
+	Build.box(it, Vector3(0.2, 0.04, 0.34), Vector3(-0.72, 0.6, 0.0), STEEL) # estribo
+	Build.box(it, Vector3(0.16, 0.03, 0.03), Vector3(-0.54, 1.9, -0.78), DARK) # retrovisor
 	Build.box(it, Vector3(0.1, 0.15, 0.03), Vector3(-0.66, 1.9, -0.78), DARK)
 
 	# Brazo, a la derecha: dos piezas en ángulo, el balancín y la cuchara.
@@ -161,7 +161,7 @@ static func model() -> Node3D:
 	for x in [-0.29, 0.29]:
 		Build.box(stick, Vector3(0.03, 0.32, 0.42), Vector3(x, -0.04, -1.12), steel)
 	for x in [-0.24, -0.08, 0.08, 0.24]: # dientes
-		Build.box(stick, Vector3(0.07, 0.17, 0.05), Vector3(x, -0.3, -1.33), STEEL, false)
+		Build.box(stick, Vector3(0.07, 0.17, 0.05), Vector3(x, -0.3, -1.33), STEEL)
 	it.set_meta("arm", arm)
 	it.set_meta("stick", stick)
 	it.set_meta("rams", [
@@ -196,7 +196,7 @@ static func _drum(parent: Node3D, radius: float, height: float, pos: Vector3, co
 	shape.bottom_radius = radius
 	shape.height = height
 	shape.radial_segments = 20
-	var node := Build.mesh(parent, shape, pos, color, false)
+	var node := Build.mesh(parent, shape, pos, color)
 	node.rotation = turn
 	return node
 
@@ -216,7 +216,7 @@ static func build_track(parent: Node3D, pos: Vector3) -> void:
 	for y in [-0.23, 0.23]:
 		Build.box(parent, Vector3(0.34, 0.05, 1.6), pos + Vector3(0, y, 0), rubber)
 		for i in 9: # tacos
-			Build.box(parent, Vector3(0.38, 0.04, 0.09), pos + Vector3(0, y * 1.17, -0.8 + i * 0.2), DARK, false)
+			Build.box(parent, Vector3(0.38, 0.04, 0.09), pos + Vector3(0, y * 1.17, -0.8 + i * 0.2), DARK)
 	for z in [-0.8, 0.8]:
 		_drum(parent, 0.25, 0.34, pos + Vector3(0, 0, z), rubber, across)
 		_drum(parent, 0.18, 0.36, pos + Vector3(0, 0, z), STEEL, across)
@@ -224,6 +224,6 @@ static func build_track(parent: Node3D, pos: Vector3) -> void:
 		for i in 4: # tacos de la curva
 			var angle := (i + 0.5) * PI / 4 - PI / 2
 			var out := Vector3(0, sin(angle), cos(angle) * signf(z))
-			Build.box(parent, Vector3(0.38, 0.04, 0.09), pos + Vector3(0, 0, z) + out * 0.26, DARK, false).rotation.x = atan2(out.z, out.y)
+			Build.box(parent, Vector3(0.38, 0.04, 0.09), pos + Vector3(0, 0, z) + out * 0.26, DARK).rotation.x = atan2(out.z, out.y)
 	for z in [-0.45, -0.15, 0.15, 0.45]: # rodillos
 		_drum(parent, 0.1, 0.32, pos + Vector3(0, -0.11, z), STEEL, across)

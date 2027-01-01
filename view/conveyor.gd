@@ -8,7 +8,7 @@ const Effects = preload("res://view/effects.gd")
 const Excavator = preload("res://view/excavator.gd")
 const Player = preload("res://view/player.gd")
 const Hud = preload("res://view/hud.gd")
-const SAND := Color(0.93, 0.78, 0.5)
+const SAND := Color(1.0, 0.79, 0.4)
 const STEEL := Color(0.55, 0.58, 0.62)
 const BLUE := Color(0.2, 0.45, 0.65)
 const FUNNEL := Vector3(2.0, 1.7, 2.0)
@@ -139,7 +139,7 @@ static func section() -> Node3D:
 	for x in [-0.45, 0.45]:
 		Build.box(made, Vector3(0.1, 0.24, 1.0), Vector3(x, 0, 0), BLUE)
 	for i in int(GameState.CHAINS.belt.length):
-		var lump := Build.ball(made, 0.26, Vector3(0, 0.08, 0), SAND, false)
+		var lump := Build.ball(made, 0.26, Vector3(0, 0.08, 0), SAND)
 		lump.scale.y = 0.6
 		lump.visible = false
 		lump.set_meta("at", i * LUMP_GAP)
@@ -176,23 +176,23 @@ func _section_prompt() -> String:
 	if state.carried_sand(player.driving, player.pushing) > 0.0:
 		return _funnel_prompt()
 	if player.hands_busy():
-		return "Tienes las manos ocupadas"
+		return tr("Tienes las manos ocupadas")
 	var trouble := state.belt_trouble()
 	if not _can_take():
-		return "Quedan %s por llevar" % Hud.weight(state.belt_kg)
-	return (trouble + "    " if trouble else "") + "E: recoger el último tramo"
+		return tr("Quedan %s por llevar") % Hud.weight(state.belt_kg)
+	return (trouble + "    " if trouble else "") + tr("E: recoger el último tramo")
 
 
 func _funnel_prompt() -> String:
 	var kg := state.carried_sand(player.driving, player.pushing)
 	var trouble := state.belt_trouble()
 	if kg > 0.0 and state.funnel_size() - state.belt_kg < 1.0:
-		return trouble if trouble else "La cinta está llena: espera a que la lleve"
+		return trouble if trouble else tr("La cinta está llena: espera a que la lleve")
 	if kg > 0.0:
-		return "E: echar la arena en la cinta" + ("    " + trouble if trouble else "")
+		return tr("E: echar la arena en la cinta") + ("    " + trouble if trouble else "")
 	if trouble:
 		return trouble
-	return "Quedan %s por llevar" % Hud.weight(state.belt_kg) if state.belt_kg > 0.0 else "Descarga aquí la arena: la cinta la lleva a vender"
+	return tr("Quedan %s por llevar") % Hud.weight(state.belt_kg) if state.belt_kg > 0.0 else tr("Descarga aquí la arena: la cinta la lleva a vender")
 
 
 func _unload() -> bool:
@@ -200,5 +200,5 @@ func _unload() -> bool:
 	var kg := state.feed_belt(player.driving, player.pushing)
 	if kg > 0.0:
 		effects.play("dig")
-		hud.say("%s en la cinta: te darán $ %s" % [Hud.weight(kg), Hud.money(state.belt_value - before)], 3.0)
+		hud.say(tr("%s en la cinta: te darán $ %s") % [Hud.weight(kg), Hud.money(state.belt_value - before)], 3.0)
 	return kg > 0.0
